@@ -18,7 +18,21 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 		);
 		writeFileSync(
 			path.join(vault, 'nested/note.md'),
-			'# Second Note\n\nplainvaultcanarybody\n\n[[index|Home]]\n'
+			[
+				'---',
+				'title: Second Note',
+				'sources: ["https://example.org/reference", "[[index|Home note]]"]',
+				'answer_source: instructor',
+				'stats: { attempts: 0, complete: false, missing: null }',
+				'unsafe: "javascript:alert(1)"',
+				'---',
+				'# Second Note',
+				'',
+				'plainvaultcanarybody',
+				'',
+				'[[index|Home]]',
+				''
+			].join('\n')
 		);
 		writeFileSync(path.join(vault, 'picture.png'), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 		const sourceFiles = ['index.md', 'nested/note.md', 'picture.png'];
@@ -52,6 +66,7 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 		expect(JSON.parse(JSON.stringify(compiledFull.manifest))).toEqual(full);
 		expect(Object.keys(full.pages).sort()).toEqual(['index', 'nested/note']);
 		expect(full.pages['nested/note'].publication.public).toBe(false);
+		expect(full.pages['nested/note']).not.toHaveProperty('properties');
 		expect(readFileSync(path.join(site, 'build/generated/pages/index.json'), 'utf8')).toContain(
 			'/nested/note'
 		);
@@ -72,6 +87,7 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 		expect(
 			!existsSync(hiddenDoc) || !readFileSync(hiddenDoc, 'utf8').includes('plainvaultcanarybody')
 		).toBe(true);
+		expect(JSON.parse(readFileSync(hiddenDoc, 'utf8'))).not.toHaveProperty('properties');
 		configure('public');
 		const compiledPublished = await compileContent({
 			siteDir: site,
@@ -84,7 +100,37 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 		expect(JSON.parse(JSON.stringify(compiledPublished.manifest))).toEqual(published);
 		expect(published.pages['nested/note'].publication.public).toBe(true);
 		expect(published.pages['nested/note'].locked).not.toBe(true);
-		expect(readFileSync(hiddenDoc, 'utf8')).toContain('plainvaultcanarybody');
+		const doc = JSON.parse(readFileSync(hiddenDoc, 'utf8'));
+		expect(doc.html).toContain('plainvaultcanarybody');
+		expect(doc.properties).toEqual([
+			{
+				name: 'sources',
+				value: {
+					kind: 'list',
+					values: [
+						{
+							kind: 'link',
+							href: 'https://example.org/reference',
+							label: 'https://example.org/reference'
+						},
+						{ kind: 'link', href: '/', label: 'Home note' }
+					]
+				}
+			},
+			{ name: 'answer_source', value: 'instructor' },
+			{
+				name: 'stats',
+				value: {
+					kind: 'map',
+					entries: [
+						{ name: 'attempts', value: 0 },
+						{ name: 'complete', value: false },
+						{ name: 'missing', value: null }
+					]
+				}
+			},
+			{ name: 'unsafe', value: 'javascript:alert(1)' }
+		]);
 		expect(existsSync(path.join(site, 'build/generated/public-assets/picture.png'))).toBe(true);
 		expect(sourceHashes()).toEqual(original);
 		expect(existsSync(path.join(vault, '.git'))).toBe(false);

@@ -173,6 +173,10 @@ test('public provider rejects a private PageDoc accidentally placed in its names
 	expect(locked.locked).toBe(true);
 	expect(locked.heading).toBe('Public heading outline');
 	expect(locked.toc).toEqual(doc.toc);
+	doc.properties = [{ name: 'private', value: 'Secret metadata' }];
+	await expect(
+		assetContentProvider(platform({ ...lockedAssets }, context('public'))).page(doc.slug)
+	).rejects.toThrow('Private content');
 });
 
 test('Unicode and literal percent filenames are encoded once and failed reads retry', async () => {

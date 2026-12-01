@@ -10,6 +10,9 @@ Use ordinary Markdown with Obsidian wikilinks. Give each note a descriptive titl
 ---
 title: My first note
 tags: [example]
+sources:
+  - "https://example.org/reference"
+  - "[[another-note]]"
 ---
 
 # My first note
@@ -20,6 +23,8 @@ See [[another-note|a related idea]].
 ```
 
 Wikilinks connect notes; aliases change the visible link text. Transclusions embed another note or heading. Attachments can be embedded with `![[image.png]]`. Keep attachment paths inside the vault.
+
+Custom YAML frontmatter appears in a **Properties** panel on readable notes. Properties support text, numbers, booleans, lists and nested mappings. Standalone HTTP(S) URLs and quoted wikilinks become links. Twiki's standard page fields, such as title and tags, keep their usual presentation. Properties on published notes are visible to anyone who can read the note.
 
 Math uses `$x^2$` inline or double-dollar fences for blocks. Mermaid diagrams use fenced `mermaid` blocks. Try [[examples/connected-notes|Connected notes]] to see these features rendered together.
 

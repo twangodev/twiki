@@ -155,9 +155,13 @@ test('content-only changes alter snapshot and affected HTML key without altering
 	expect(readFileSync(path.join(output, '_app/immutable/main.js'), 'utf8')).toBe('neutral app');
 });
 
-test.each(['html', 'clipboardMarkdown'])(
+test.each([
+	['html', 'Private HTML'],
+	['clipboardMarkdown', 'Private clipboard Markdown'],
+	['properties', [{ name: 'private', value: 'Private metadata' }]]
+] as const)(
 	'public snapshots reject locked pages containing private %s',
-	(field) => {
+	(field, privateContent) => {
 		const { site, output } = fixture();
 		edition(site, 'public');
 		write(site, 'build/generated/pages/course/private.json', {
@@ -165,7 +169,7 @@ test.each(['html', 'clipboardMarkdown'])(
 			publication: { public: false },
 			locked: true,
 			html: '',
-			[field]: 'Private content'
+			[field]: privateContent
 		});
 		expect(() => captureRuntimeEdition(site, 'public', path.join(site, 'build/refused'))).toThrow(
 			'publication'
