@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/twangodev/twiki/compare/v0.8.2...v0.9.0) (2026-12-01)
+
+
+### Features
+
+* show structured note properties ([#23](https://github.com/twangodev/twiki/issues/23)) ([e1ccb7d](https://github.com/twangodev/twiki/commit/e1ccb7d4b8ad733fc78cef6f21a13565e38d6b67))
+* streamline note copying and chat handoff ([#22](https://github.com/twangodev/twiki/issues/22)) ([e59cfea](https://github.com/twangodev/twiki/commit/e59cfea953cccfec8421d5955f11be68ee3b9433))
+
+
+### Bug Fixes
+
+* render math with the site's KaTeX ([#20](https://github.com/twangodev/twiki/issues/20)) ([96b0b5b](https://github.com/twangodev/twiki/commit/96b0b5b40556163d0f28d30dbc6a0b8fffecac67))
+
 ## [0.8.2](https://github.com/twangodev/twiki/compare/v0.8.1...v0.8.2) (2026-11-12)
 
 
