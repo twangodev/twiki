@@ -3,10 +3,12 @@ import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkMath from 'remark-math';
 import remarkRehype from 'remark-rehype';
-import rehypeKatex from 'rehype-katex';
+import katex from 'katex';
+import { toHtml } from 'hast-util-to-html';
 import { toString } from 'hast-util-to-string';
 import type { Root } from 'hast';
 import { preserveCurrency } from '../../tooling/lib/currency';
+import { rehypeMath } from '../../src/lib/rehype-math';
 
 async function render(source: string) {
 	const processor = unified()
@@ -14,7 +16,7 @@ async function render(source: string) {
 		.use(remarkMath)
 		.use(() => preserveCurrency(source))
 		.use(remarkRehype)
-		.use(rehypeKatex);
+		.use(rehypeMath);
 	return (await processor.run(processor.parse(source))) as Root;
 }
 
@@ -39,9 +41,9 @@ test('escaped prices render exactly with spaces and all five dollar signs', asyn
 });
 
 test('math still renders alongside currency', async () => {
-	const tree = await render(String.raw`Costs \$5 and \$10; compute $2 + 3$.`);
+	const tree = await render(String.raw`Costs \$5 and \$10; compute $x^2$.`);
 	expect(toString(tree)).toContain('Costs $5 and $10; compute');
-	expect(JSON.stringify(tree)).toContain('katex');
+	expect(toHtml(tree)).toContain(katex.renderToString('x^2'));
 });
 
 test('code and ordinary math retain their meanings', async () => {

@@ -75,6 +75,22 @@ test('prose renders math safely and resolves authorized course images', async ()
 	expect(relativeFile('a.Rmd', '../secret')).toBeUndefined();
 });
 
+test('Rmd renders display and fenced math and recovers from invalid formulas', async () => {
+	const source = [
+		'An invalid formula $x^{$. A valid formula $x^2$.',
+		'$$\n\\frac{1}{2}\n$$',
+		'```math\n\\sqrt{x}\n```'
+	].join('\n\n');
+	const { blocks } = await parseRmd(source, 'course', 'notes/test.Rmd', []);
+	const html = blocks.map((block) => (block.kind === 'markdown' ? block.html : '')).join('');
+
+	expect(html).toContain('class="katex-error"');
+	expect(html).toContain('>x^{</span>');
+	expect(html.match(/class="katex"/g)).toHaveLength(3);
+	expect(html.match(/class="katex-display"/g)).toHaveLength(2);
+	expect(html).not.toContain('<pre>');
+});
+
 test('Rmd wikilinks resolve notes and worksheet files without changing code or math', async () => {
 	const source = [
 		'[[course/lectures/lecture-01#Sampling Methods|Lecture 1]]',
