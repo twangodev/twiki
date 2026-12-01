@@ -14,7 +14,7 @@ const { clipboardMarkdown }: PageDoc = JSON.parse(
 	readFileSync(`build/generated/pages/${note.slug}.json`, 'utf8')
 );
 
-test('copy note writes the published Markdown and offers both chat destinations', async ({
+test('copy note writes the full Markdown and puts only the public note URL in chat prompts', async ({
 	page,
 	context
 }) => {
@@ -29,16 +29,40 @@ test('copy note writes the published Markdown and offers both chat destinations'
 	expect((await actions.boundingBox())?.height).toBe(before?.height);
 	expect(clipboardMarkdown).toBeTruthy();
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(clipboardMarkdown);
-	for (const [name, url] of [
-		['ChatGPT', 'https://chatgpt.com/'],
-		['Claude', 'https://claude.ai/new']
+	const canonicalUrl = await page.locator('link[rel="canonical"]').getAttribute('href');
+	expect(canonicalUrl).toBeTruthy();
+	const prompt = encodeURIComponent(
+		`Use this public note as context for my next question.\n\n${canonicalUrl}`
+	);
+	for (const [name, url, parameter] of [
+		['ChatGPT', 'https://chatgpt.com/', 'prompt'],
+		['Claude', 'https://claude.ai/new', 'q']
 	]) {
 		const link = notification.getByRole('link', { name, exact: true });
-		await expect(link).toHaveAttribute('href', url);
+		await expect(link).toHaveAttribute('href', `${url}?${parameter}=${prompt}`);
 		await expect(link).toHaveAttribute('target', '_blank');
 	}
 	await notification.getByRole('button', { name: 'Close toast' }).click();
 	await expect(notification.getByText('Note copied', { exact: true })).toBeHidden();
+});
+
+test('private notes offer paste-only links to chat providers', async ({ page, context }) => {
+	const privateNote = Object.values(manifest.pages).find(
+		(page) => !page.publication.public && !page.locked && page.slug !== 'index'
+	);
+	test.skip(!privateNote, 'Requires an authenticated edition with a private note');
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto('/' + privateNote!.slug.replace(/\/index$/, ''));
+	await page.getByRole('button', { name: 'Copy note', exact: true }).click();
+	const notification = page.getByRole('region', { name: /Notifications/ });
+	await expect(notification.getByRole('link', { name: 'ChatGPT', exact: true })).toHaveAttribute(
+		'href',
+		'https://chatgpt.com/'
+	);
+	await expect(notification.getByRole('link', { name: 'Claude', exact: true })).toHaveAttribute(
+		'href',
+		'https://claude.ai/new'
+	);
 });
 
 test('View Markdown bypasses Svelte page routing', async ({ page }) => {

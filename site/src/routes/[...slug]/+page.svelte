@@ -12,7 +12,7 @@
 	import { enhanceArticle } from '$lib/components/doc/enhancements';
 	import { linkPopovers } from '$lib/components/popover';
 	import type { PageData } from './$types';
-	import { curator, noteSchema, pageAuthor } from '$lib/metadata';
+	import { canonicalUrl, curator, noteSchema, pageAuthor } from '$lib/metadata';
 	import { socialImageUrl } from '$lib/social-image';
 
 	interface Props {
@@ -125,7 +125,11 @@
 				{/if}
 			{:else}
 				{#key data.page.slug}
-					<NoteActions slug={data.page.slug} clipboardMarkdown={data.clipboardMarkdown} />
+					<NoteActions
+						slug={data.page.slug}
+						clipboardMarkdown={data.clipboardMarkdown}
+						publicNoteUrl={data.page.publication.public ? canonicalUrl(canonical) : undefined}
+					/>
 				{/key}
 				{@html body}
 			{/if}

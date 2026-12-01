@@ -8,17 +8,26 @@
 	import { prepareDiagramsForPrint } from '$lib/components/embeds/mermaid';
 	import PasteIntoChat from './PasteIntoChat.svelte';
 
-	let { slug, clipboardMarkdown }: { slug: string; clipboardMarkdown?: string } = $props();
+	let {
+		slug,
+		clipboardMarkdown,
+		publicNoteUrl
+	}: { slug: string; clipboardMarkdown?: string; publicNoteUrl?: string } = $props();
 	let copyState = $state<'ready' | 'copying' | 'manual'>('ready');
 	let manualCopy = $state<HTMLTextAreaElement>();
 	let printing = $state(false);
 
 	const actionClass =
 		'inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs text-muted no-underline hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50';
-	const copyToastOptions = { id: 'copy-note', description: PasteIntoChat, duration: 10_000 };
 
 	async function copyNote() {
 		if (clipboardMarkdown === undefined || copyState === 'copying') return;
+		const copyToastOptions = {
+			id: 'copy-note',
+			description: PasteIntoChat,
+			componentProps: { publicNoteUrl },
+			duration: 10_000
+		};
 		copyState = 'copying';
 		try {
 			await navigator.clipboard.writeText(clipboardMarkdown);
