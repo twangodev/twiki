@@ -155,20 +155,24 @@ test('content-only changes alter snapshot and affected HTML key without altering
 	expect(readFileSync(path.join(output, '_app/immutable/main.js'), 'utf8')).toBe('neutral app');
 });
 
-test('unsafe public PageDocs fail before any immutable snapshot or current descriptor is installed', () => {
-	const { site, output } = fixture();
-	edition(site, 'public');
-	write(site, 'build/generated/pages/course/private.json', {
-		slug: 'course/private',
-		publication: { public: false },
-		locked: true,
-		html: 'Secret leaked body'
-	});
-	expect(() => captureRuntimeEdition(site, 'public', path.join(site, 'build/refused'))).toThrow(
-		'publication'
-	);
-	expect(existsSync(path.join(output, '_content/current.json'))).toBe(false);
-});
+test.each(['html', 'clipboardMarkdown'])(
+	'public snapshots reject locked pages containing private %s',
+	(field) => {
+		const { site, output } = fixture();
+		edition(site, 'public');
+		write(site, 'build/generated/pages/course/private.json', {
+			slug: 'course/private',
+			publication: { public: false },
+			locked: true,
+			html: '',
+			[field]: 'Private content'
+		});
+		expect(() => captureRuntimeEdition(site, 'public', path.join(site, 'build/refused'))).toThrow(
+			'publication'
+		);
+		expect(existsSync(path.join(output, '_content/current.json'))).toBe(false);
+	}
+);
 
 test('runtime promotion failure restores the previous complete canonical product', () => {
 	const { site } = fixture();

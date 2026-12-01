@@ -4,9 +4,16 @@ import type {
 	FolderListing,
 	ManifestPage,
 	NavNode,
+	PageDoc,
 	TreeNode
 } from '../types';
 import { site } from '../config';
+
+export function isLockedPageOutline(page: PageDoc): boolean {
+	return Boolean(
+		page.locked && !page.html && !page.markdown && !page.clipboardMarkdown && !page.description
+	);
+}
 
 export function createContentModel(manifest: ContentManifest) {
 	const getManifest = () => manifest;

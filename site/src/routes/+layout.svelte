@@ -4,7 +4,8 @@
 	import { onMount, setContext, type Snippet } from 'svelte';
 	import { dev } from '$app/environment';
 	import { invalidate, invalidateAll } from '$app/navigation';
-	import { ModeWatcher } from 'mode-watcher';
+	import { mode, ModeWatcher } from 'mode-watcher';
+	import { Toaster } from 'svelte-sonner';
 	import { site } from '$lib/config';
 	import { invalidateGraph } from '$lib/components/graph/graph-data';
 	import DocShell from '$lib/components/doc/DocShell.svelte';
@@ -60,3 +61,10 @@
 <DocShell {nav}>
 	{@render children()}
 </DocShell>
+
+<Toaster
+	theme={mode.current ?? 'light'}
+	class="print:hidden"
+	style="--normal-bg: var(--color-bg); --normal-text: var(--color-text); --normal-border: var(--color-border);"
+	closeButton
+/>

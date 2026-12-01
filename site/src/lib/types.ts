@@ -84,6 +84,7 @@ export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 	toc: RawTocEntry[];
 	html: string;
 	markdown?: string;
+	clipboardMarkdown?: string;
 }
 
 /** A folder-tree node from `content-manifest.json` `tree`. */

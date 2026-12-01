@@ -15,7 +15,7 @@ import {
 import path from 'node:path';
 import type { ContentManifest, PageDoc } from '../../src/lib/types';
 import { fileRoute } from '../../src/lib/files';
-import { createContentModel } from '../../src/lib/server/content-model';
+import { createContentModel, isLockedPageOutline } from '../../src/lib/server/content-model';
 import { captureAssetHashes } from './asset-hash-cache';
 import { sha256 } from './deployment-config';
 import {
@@ -96,9 +96,7 @@ export function captureRuntimeEdition(
 		if (
 			page.slug !== slug ||
 			page.publication.public !== manifest.pages[slug].publication.public ||
-			(edition === 'public' &&
-				!page.publication.public &&
-				(!page.locked || page.html || page.markdown || page.description))
+			(edition === 'public' && !page.publication.public && !isLockedPageOutline(page))
 		)
 			throw new Error('Runtime PageDoc publication does not match its edition');
 		copy(source, path.join(metadata, name));
