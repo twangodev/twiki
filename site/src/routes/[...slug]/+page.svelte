@@ -129,6 +129,7 @@
 						slug={data.page.slug}
 						clipboardMarkdown={data.clipboardMarkdown}
 						publicNoteUrl={data.page.publication.public ? canonicalUrl(canonical) : undefined}
+						properties={data.page.properties}
 					/>
 				{/key}
 				{@html body}

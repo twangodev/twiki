@@ -2,17 +2,29 @@
 	import Copy from '@lucide/svelte/icons/copy';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import Printer from '@lucide/svelte/icons/printer';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import List from '@lucide/svelte/icons/list';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { textExportUrl } from '$lib/text-exports';
+	import type { NoteProperty } from '$lib/types';
 	import { prepareDiagramsForPrint } from '$lib/components/embeds/mermaid';
+	import NoteProperties from './NoteProperties.svelte';
 	import PasteIntoChat from './PasteIntoChat.svelte';
 
 	let {
 		slug,
 		clipboardMarkdown,
-		publicNoteUrl
-	}: { slug: string; clipboardMarkdown?: string; publicNoteUrl?: string } = $props();
+		publicNoteUrl,
+		properties
+	}: {
+		slug: string;
+		clipboardMarkdown?: string;
+		publicNoteUrl?: string;
+		properties?: NoteProperty[];
+	} = $props();
+	const propertiesId = $props.id();
+	let propertiesOpen = $state(false);
 	let copyState = $state<'ready' | 'copying' | 'manual'>('ready');
 	let manualCopy = $state<HTMLTextAreaElement>();
 	let printing = $state(false);
@@ -88,7 +100,25 @@
 		>
 			<Printer class="size-3.5" aria-hidden="true" />{printing ? 'Preparing…' : 'Print / PDF'}
 		</button>
+		{#if properties?.length}
+			<button
+				type="button"
+				class={actionClass}
+				aria-expanded={propertiesOpen}
+				aria-controls={propertiesId}
+				onclick={() => (propertiesOpen = !propertiesOpen)}
+			>
+				<List class="size-3.5" aria-hidden="true" />Properties
+				<ChevronDown class="size-3 {propertiesOpen ? 'rotate-180' : ''}" aria-hidden="true" />
+			</button>
+		{/if}
 	</div>
+
+	{#if properties?.length}
+		<div id={propertiesId} hidden={!propertiesOpen} class="min-w-0 px-2 text-xs">
+			<NoteProperties {properties} />
+		</div>
+	{/if}
 
 	{#if copyState === 'manual'}
 		<textarea

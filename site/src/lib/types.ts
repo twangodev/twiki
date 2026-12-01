@@ -78,10 +78,25 @@ export interface ManifestPage {
 	relativePath: string;
 }
 
+export interface NoteProperty {
+	name: string;
+	value: NotePropertyValue;
+}
+
+export type NotePropertyValue =
+	| string
+	| number
+	| boolean
+	| null
+	| { kind: 'link'; href: string; label: string }
+	| { kind: 'list'; values: NotePropertyValue[] }
+	| { kind: 'map'; entries: NoteProperty[] };
+
 /** Full page document (`pages/<slug>.json`): manifest meta + rendered HTML. */
 export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 	backlinks: BacklinkRef[];
 	toc: RawTocEntry[];
+	properties?: NoteProperty[];
 	html: string;
 	markdown?: string;
 	clipboardMarkdown?: string;

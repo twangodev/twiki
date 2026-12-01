@@ -11,7 +11,12 @@ import { site } from '../config';
 
 export function isLockedPageOutline(page: PageDoc): boolean {
 	return Boolean(
-		page.locked && !page.html && !page.markdown && !page.clipboardMarkdown && !page.description
+		page.locked &&
+			!page.html &&
+			!page.markdown &&
+			!page.clipboardMarkdown &&
+			!page.description &&
+			page.properties === undefined
 	);
 }
 

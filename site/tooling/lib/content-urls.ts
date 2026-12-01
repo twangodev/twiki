@@ -18,7 +18,7 @@ function isLocalContentUrl(value: string): boolean {
 	);
 }
 
-function resolveContentUrl(
+export function resolveContentUrl(
 	value: string,
 	pageUrl: URL,
 	assetPaths: ReadonlyMap<string, string>

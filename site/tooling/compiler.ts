@@ -1,4 +1,5 @@
-import { htmlAssetPaths, rewriteContentUrls } from './lib/content-urls';
+import { htmlAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
+import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import type { ContentManifest, ManifestPage, TreeNode } from '../src/lib/types';
 import { browsablePath, assetExtensions, imageExtensions } from './lib/file-policy';
@@ -1358,7 +1359,26 @@ export async function compileContent(
 
 			const outPath = path.join(OUT_DIR, 'pages', page.slug + '.json');
 			wantedPages.add(outPath);
-			const documentKey = contentHash(JSON.stringify([meta, page.toc, pageBacklinks, record.body]));
+			const pageUrl = new URL('/' + stripSlashes(simple, true), 'https://content.invalid');
+			const properties = noteProperties(page.frontmatter, (target) => {
+				if (target.startsWith('#')) return splitAnchor(target)[1];
+				if (!target || isAbsoluteUrl(target) || target.startsWith('//')) return undefined;
+				try {
+					const resolved = transformLink(page.slug, target, transformOptions);
+					const url = new URL(resolved, pageUrl);
+					const destination = decodeURIComponent(stripSlashes(url.pathname, true));
+					const full = destination as FullSlug;
+					const file = fileRoutes.get(full);
+					if (file) return file + url.hash;
+					if (catalogSlugs.has(full) || catalogSlugs.has(joinSegments(full, 'index')))
+						return resolveContentUrl(resolved, pageUrl, assetPaths);
+				} catch (error) {
+					if (!(error instanceof URIError || error instanceof TypeError)) throw error;
+				}
+			});
+			const documentKey = contentHash(
+				JSON.stringify([meta, page.toc, pageBacklinks, record.body, properties])
+			);
 			const size = emitContentDocument(
 				CACHE_DIR,
 				edition,
@@ -1371,6 +1391,7 @@ export async function compileContent(
 						...meta,
 						toc: page.toc,
 						backlinks: pageBacklinks,
+						...(properties.length ? { properties } : {}),
 						html: body.html,
 						markdown: body.markdown,
 						clipboardMarkdown: body.clipboardMarkdown
