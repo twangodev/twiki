@@ -5,7 +5,13 @@ import katex, { type KatexOptions } from 'katex';
 import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 
-type MathOptions = Pick<KatexOptions, 'macros' | 'output'>;
+type MathOptions = Pick<KatexOptions, 'macros' | 'output'> & { preserveTexSource?: boolean };
+
+declare module 'hast' {
+	interface Data {
+		texSource?: { expression: string; displayMode: boolean };
+	}
+}
 
 function hasClass(element: Element, className: string) {
 	const classes = element.properties.className;
@@ -26,12 +32,13 @@ function findMath(element: Element) {
 }
 
 export const rehypeMath: Plugin<[MathOptions?], Root> = (options) => (tree, file) => {
+	const { preserveTexSource, ...katexOptions } = options ?? {};
 	function renderMath(
 		expression: string,
 		displayMode: boolean,
 		position: Element['position']
 	): ElementContent[] {
-		const renderOptions: KatexOptions = { ...options, displayMode, trust: false };
+		const renderOptions: KatexOptions = { ...katexOptions, displayMode, trust: false };
 		let html: string;
 		try {
 			html = katex.renderToString(expression, { ...renderOptions, throwOnError: true });
@@ -73,6 +80,14 @@ export const rehypeMath: Plugin<[MathOptions?], Root> = (options) => (tree, file
 		if (!math) return;
 		const expression = toText(element, { whitespace: 'pre' });
 		const rendered = renderMath(expression, math.displayMode, math.sourceNode.position);
+		const mathElement = rendered[0];
+		if (preserveTexSource && mathElement?.type === 'element') {
+			mathElement.data ??= { position: {} };
+			mathElement.data.texSource = {
+				expression: expression.trim(),
+				displayMode: math.displayMode
+			};
+		}
 		parent.children.splice(index, 1, ...rendered);
 		return [SKIP, index + rendered.length];
 	});

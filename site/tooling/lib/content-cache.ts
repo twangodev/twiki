@@ -40,6 +40,7 @@ export interface ContentCacheIndex {
 export interface ContentBody {
 	html: string;
 	markdown: string;
+	clipboardMarkdown: string;
 }
 
 export function contentHash(bytes: string | Uint8Array) {
@@ -223,7 +224,9 @@ export function readContentBody(cache: string, relative: string, edition: Conten
 			'html' in body &&
 			typeof body.html === 'string' &&
 			'markdown' in body &&
-			typeof body.markdown === 'string'
+			typeof body.markdown === 'string' &&
+			'clipboardMarkdown' in body &&
+			typeof body.clipboardMarkdown === 'string'
 		)
 			return body as ContentBody;
 	} catch {

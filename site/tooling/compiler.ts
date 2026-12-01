@@ -79,6 +79,7 @@ import {
 	projectIdentity
 } from './lib/project-config';
 import { contentSourceReader } from './lib/content-source';
+import { renderClipboardMarkdown } from './lib/clipboard-markdown';
 import {
 	contentHash,
 	readContentBodies,
@@ -592,7 +593,7 @@ export async function compileContent(
 			.use(collectToc)
 			.use(rehypeShiki)
 			.use(captureDescription)
-			.use(rehypeMath, { output: 'html', macros: {} });
+			.use(rehypeMath, { output: 'html', macros: {}, preserveTexSource: true });
 
 		const mdast = processor.parse(text) as MdRoot;
 
@@ -1149,6 +1150,7 @@ export async function compileContent(
 			JSON.stringify([
 				'content-resolution-v1',
 				[project.discovery, project.publication],
+				project.site.url,
 				edition,
 				allSlugs,
 				[...emittedSlugs],
@@ -1315,11 +1317,16 @@ export async function compileContent(
 
 			const record = currentRecords[page.rel];
 			if (renderDirty.has(page.slug)) {
-				// Apply after cached parses and transclusions have been resolved.
 				ofmCheckboxes()(page.tree);
+				const noteRoute = stripSlashes(simplifySlug(page.slug), true);
+				const sourceUrl = new URL(
+					'/' + noteRoute.split('/').map(encodeURIComponent).join('/'),
+					project.site.url
+				).href;
 				const body = {
 					html: toHtml(page.tree, { allowDangerousHtml: true }),
-					markdown: page.markdown
+					markdown: page.markdown,
+					clipboardMarkdown: renderClipboardMarkdown(page.tree, page.title, sourceUrl)
 				};
 				bodies.set(page.rel, () => body);
 				record.body = writeContentObject(CACHE_DIR, edition, 'bodies', JSON.stringify(body));
@@ -1365,7 +1372,8 @@ export async function compileContent(
 						toc: page.toc,
 						backlinks: pageBacklinks,
 						html: body.html,
-						markdown: body.markdown
+						markdown: body.markdown,
+						clipboardMarkdown: body.clipboardMarkdown
 					};
 				},
 				options.development,

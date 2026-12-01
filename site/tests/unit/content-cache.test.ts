@@ -78,7 +78,7 @@ function page(slug: string, targets: string[] = []): ContentCachePage {
 
 test('body references validate changed files, reject symlinks and release obsolete selections without retaining HTML', () => {
 	const cache = mkdtempSync(path.join(tmpdir(), 'twiki-body-references-'));
-	const body = { html: '<p>original</p>', markdown: 'original' };
+	const body = { html: '<p>original</p>', markdown: 'original', clipboardMarkdown: 'original' };
 	const relative = writeContentObject(cache, 'full', 'bodies', JSON.stringify(body));
 	const file = path.join(cache, relative);
 	const read = () => readContentBodies(cache, 'full', [relative], true);
@@ -102,7 +102,10 @@ test('body references validate changed files, reject symlinks and release obsole
 		}
 		const reference = read().get(relative)!;
 		const stamp = fs.statSync(file);
-		writeFileSync(file, JSON.stringify({ html: '<p>modified</p>', markdown: 'modified' }));
+		writeFileSync(
+			file,
+			JSON.stringify({ html: '<p>modified</p>', markdown: 'modified', clipboardMarkdown: 'modified' })
+		);
 		fs.utimesSync(file, stamp.atime, stamp.mtime);
 		expect(() => reference()).toThrow('changed after validation');
 		expect(read().has(relative)).toBe(false);
@@ -128,7 +131,7 @@ test('body references validate changed files, reject symlinks and release obsole
 test('first development validation rereads bodies on demand and rejects later corruption', () => {
 	const cache = mkdtempSync(path.join(tmpdir(), 'twiki-first-body-reader-'));
 	try {
-		const body = { html: '<p>original</p>', markdown: 'original' };
+		const body = { html: '<p>original</p>', markdown: 'original', clipboardMarkdown: 'original' };
 		const relative = writeContentObject(cache, 'full', 'bodies', JSON.stringify(body));
 		const reader = readContentBodies(cache, 'full', [relative], true).get(relative)!;
 		expect(reader()).toEqual(body);
@@ -142,7 +145,11 @@ test('first development validation rereads bodies on demand and rejects later co
 
 test('saved body validation skips unchanged bytes but cannot bless later edits or another edition', () => {
 	const cache = mkdtempSync(path.join(tmpdir(), 'twiki-restored-body-'));
-	const body = { html: '<p>private body payload</p>', markdown: 'private body payload' };
+	const body = {
+		html: '<p>private body payload</p>',
+		markdown: 'private body payload',
+		clipboardMarkdown: 'private body payload'
+	};
 	try {
 		const relative = writeContentObject(cache, 'full', 'bodies', JSON.stringify(body));
 		const file = path.join(cache, relative);
@@ -379,7 +386,7 @@ test('compact index and actual-byte objects survive relocation, enforce edition 
 			cache,
 			'full',
 			'bodies',
-			JSON.stringify({ html: '<p>cached</p>', markdown: 'cached' })
+			JSON.stringify({ html: '<p>cached</p>', markdown: 'cached', clipboardMarkdown: 'cached' })
 		);
 		const document = writeContentObject(cache, 'full', 'docs', '{"html":"cached"}');
 		const record = { ...page('course/note'), body, document, documentKey: 'b'.repeat(64) };
@@ -393,7 +400,8 @@ test('compact index and actual-byte objects survive relocation, enforce edition 
 		expect(readContentIndex(cache, 'full', 'different-renderer')).toBeUndefined();
 		expect(readContentBody(cache, body, 'full')).toEqual({
 			html: '<p>cached</p>',
-			markdown: 'cached'
+			markdown: 'cached',
+			clipboardMarkdown: 'cached'
 		});
 		expect(readContentObject(cache, document, 'public')).toBeUndefined();
 		expect(readContentObject(cache, '../outside.json', 'full')).toBeUndefined();

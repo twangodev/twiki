@@ -1,6 +1,6 @@
 import type { ContentManifest, NavNode, PageDoc } from '../types';
 import type { FileIconTheme } from '../file-icons';
-import { createContentModel } from './content-model';
+import { createContentModel, isLockedPageOutline } from './content-model';
 
 export interface ContentContext {
 	edition: 'public' | 'full';
@@ -168,11 +168,7 @@ function provider(
 			if (page.slug !== slug) throw new Error('Content page does not match snapshot');
 			if (page.publication.public !== manifest.pages[slug].publication.public)
 				throw new Error('Content publication does not match snapshot');
-			if (
-				context.edition === 'public' &&
-				!page.publication.public &&
-				(!page.locked || page.html || page.markdown || page.description)
-			)
+			if (context.edition === 'public' && !page.publication.public && !isLockedPageOutline(page))
 				throw new Error('Private content in public snapshot');
 			return page;
 		},

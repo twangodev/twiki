@@ -15,9 +15,9 @@ export const load: PageServerLoad = async ({ params, platform, depends }) => {
 	const model = await content.model();
 	const slug = model.pageSlugForRoute(route);
 	if (slug) {
-		const { markdown: _markdown, ...page } = await content.page(slug);
+		const { markdown: _markdown, clipboardMarkdown, ...page } = await content.page(slug);
 		const toc: TocEntry[] = page.toc.map((t) => ({ id: t.slug, text: t.text, level: t.depth + 1 }));
-		return { kind: 'page' as const, route, page, toc };
+		return { kind: 'page' as const, route, page, toc, clipboardMarkdown };
 	}
 	const listing = model.folderListing(route);
 	if (listing) return { kind: 'folder' as const, route, listing, toc: [] as TocEntry[] };

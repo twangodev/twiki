@@ -125,7 +125,7 @@
 				{/if}
 			{:else}
 				{#key data.page.slug}
-					<NoteActions slug={data.page.slug} />
+					<NoteActions slug={data.page.slug} clipboardMarkdown={data.clipboardMarkdown} />
 				{/key}
 				{@html body}
 			{/if}
