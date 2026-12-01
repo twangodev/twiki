@@ -20,7 +20,7 @@ import remarkMath from 'remark-math';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
 import rehypeSlug from 'rehype-slug';
-import rehypeKatex from 'rehype-katex';
+import { rehypeMath } from '../src/lib/rehype-math';
 import { SKIP as SKIP_VISIT, visit } from 'unist-util-visit';
 import { visitElements } from './lib/visit-elements';
 import { toString as mdastToString } from 'mdast-util-to-string';
@@ -378,7 +378,7 @@ export async function compileContent(
 				const classNames = (code.properties?.className ?? []) as string[];
 				if (classNames.includes('mermaid')) return; // client-side island
 				// $$ math blocks: remark-math emits <pre><code class="language-math math-display">,
-				// consumed by rehype-katex downstream — leave untouched
+				// consumed by the math renderer downstream — leave untouched
 				if (classNames.includes('math-display') || classNames.includes('math-inline')) return;
 				let lang =
 					classNames
@@ -592,7 +592,7 @@ export async function compileContent(
 			.use(collectToc)
 			.use(rehypeShiki)
 			.use(captureDescription)
-			.use(rehypeKatex, { output: 'html', macros: {} });
+			.use(rehypeMath, { output: 'html', macros: {} });
 
 		const mdast = processor.parse(text) as MdRoot;
 

@@ -5,13 +5,13 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import remarkRehype from 'remark-rehype';
-import rehypeKatex from 'rehype-katex';
 import { toHtml } from 'hast-util-to-html';
 import { SKIP, visit } from 'unist-util-visit';
 import { parse } from 'yaml';
 import type { Root as HtmlRoot } from 'hast';
 import type { Root, RootContent } from 'mdast';
 import { fileRoute, type CourseFile } from './files';
+import { rehypeMath } from './rehype-math';
 
 export type RmdBlock =
 	| { kind: 'markdown'; html: string }
@@ -78,7 +78,7 @@ export async function parseRmd(source: string, course: string, path: string, fil
 				return destination + (heading ? `#${slug(heading)}` : '');
 			}
 		});
-	const renderer = unified().use(remarkRehype).use(rehypeKatex);
+	const renderer = unified().use(remarkRehype).use(rehypeMath);
 	const tree = parser.parse(source);
 	// Keep our authorization and safe-HTML policy around the library's parsed nodes.
 	visit(tree, (node, index, parent) => {
