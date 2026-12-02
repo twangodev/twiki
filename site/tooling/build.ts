@@ -80,7 +80,8 @@ async function runtimeBuild(appOnly: boolean) {
 		const { contentInputFingerprint } = await import('./lib/dev-state');
 		const environment = app.applicationEnvironment();
 		const identity = app.applicationCacheIdentity(site, environment);
-		const contentRepo = resolveProject(site).root;
+		const project = resolveProject(site);
+		const contentRepo = project.root;
 		const contentInputs = appOnly
 			? ''
 			: await contentInputFingerprint(contentRepo, identity.identity);
@@ -169,13 +170,18 @@ async function runtimeBuild(appOnly: boolean) {
 			JSON.parse(readFileSync(path.join(product, 'application-assets.json'), 'utf8')),
 			identity.identity
 		);
+		const scopeOutput = path.join(staging, 'scoped-bodies');
+		const scoped = readDeploymentConfig(site).d1_databases?.some(
+			(database) => database.binding === 'DB'
+		);
 		const editions: import('./lib/runtime-packaging').CapturedEdition[] = [];
 		for (const edition of ['public', 'full'] as const) {
 			const editionStarted = performance.now();
 			const selected = {
 				...environment,
 				TWIKI_CONTENT_REPO: contentRepo,
-				VITE_PUBLIC_EDITION: String(edition === 'public')
+				VITE_PUBLIC_EDITION: String(edition === 'public'),
+				TWIKI_SCOPE_OUTPUT: scoped && edition === 'full' ? scopeOutput : ''
 			};
 			await command('bun', ['tooling/prepare.ts'], selected, abort.signal);
 			const search = path.join(staging, `search-${edition}`);
@@ -185,6 +191,17 @@ async function runtimeBuild(appOnly: boolean) {
 			);
 			console.log(
 				`build: ${edition} content completed in ${((performance.now() - editionStarted) / 1000).toFixed(2)}s`
+			);
+		}
+		if (scoped) {
+			const { captureCoursePackages } = await import('./lib/course-packaging');
+			const searchPlan = path.join(staging, 'course-search.json');
+			captureCoursePackages(editions[1], scopeOutput, searchPlan, project.site.navigation);
+			await command(
+				'node',
+				['tooling/search.js', '--courses', searchPlan],
+				environment,
+				abort.signal
 			);
 		}
 		if (

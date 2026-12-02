@@ -1,5 +1,5 @@
 import { createAuth, type AuthEnv } from './auth';
-import { accessForUser } from './access';
+import { accessForUser, type ReaderAccess } from './access';
 import { copyCookies, handleAuthEndpoint, redirect, signIn, signOut } from './auth-routes';
 import { loginPage, returnPath } from './login';
 import { publicResponse } from './publication';
@@ -37,7 +37,7 @@ async function routeRequest(
 	env: AuthEnv,
 	cookies: Headers,
 	servePublic?: () => Promise<Response | null>
-): Promise<Response | null> {
+): Promise<Response | ReaderAccess | null> {
 	const url = new URL(request.url);
 	if (url.origin !== env.ORIGIN) return new Response('Misdirected request', { status: 421 });
 	if (isInternalContentPath(url.pathname)) return new Response('Not found', { status: 404 });
@@ -102,19 +102,22 @@ async function routeRequest(
 		return new Response(
 			request.method === 'HEAD'
 				? null
-				: JSON.stringify({ role: access, githubUsername: session?.user.githubUsername ?? null }),
+				: JSON.stringify({
+						role: typeof access === 'string' ? access : 'member',
+						githubUsername: session?.user.githubUsername ?? null
+					}),
 			{
 				headers: { 'Content-Type': 'application/json' }
 			}
 		);
 	}
-	return null;
+	return access;
 }
 
 export async function authenticateRequest(
 	request: Request,
 	env: AuthEnv,
-	serve: () => Promise<Response>,
+	serve: (access: ReaderAccess | null) => Promise<Response>,
 	servePublic?: () => Promise<Response | null>
 ) {
 	const cookies = new Headers();
@@ -126,16 +129,16 @@ export async function authenticateRequest(
 			if (response) published = true;
 			return response;
 		});
-	let response: Response | null;
+	let response: Response | ReaderAccess | null;
 	try {
 		response = await routeRequest(request, env, cookies, publication);
 	} catch {
 		console.error('Authentication request failed');
 		response = new Response('Authentication temporarily unavailable', { status: 503 });
 	}
-	if (response === null) {
+	if (!(response instanceof Response)) {
 		try {
-			response = await serve();
+			response = await serve(response);
 		} catch {
 			console.error('Content request failed');
 			response = new Response('Content temporarily unavailable', { status: 500 });

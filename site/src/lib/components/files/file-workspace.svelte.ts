@@ -6,7 +6,9 @@ import { page } from '$app/state';
 
 const context = Symbol('file-workspace');
 function storageKey() {
-	return page.data.edition === 'public' ? 'wisconsin-public-file-tabs' : 'wisconsin-file-tabs';
+	if (page.data.edition === 'public') return 'wisconsin-public-file-tabs';
+	if (page.data.edition === 'scoped') return 'wisconsin-scoped-file-tabs:' + page.data.scopeKey;
+	return 'wisconsin-file-tabs';
 }
 
 class FileWorkspace {

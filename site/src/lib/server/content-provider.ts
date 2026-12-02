@@ -1,12 +1,11 @@
 import type { ContentManifest, NavNode, PageDoc } from '../types';
 import type { FileIconTheme } from '../file-icons';
 import { createContentModel, isLockedPageOutline } from './content-model';
+import type { ContentContext } from '../../../worker/content-runtime';
+import { scopedContentProvider } from './scoped-content';
+import { coursePackagePath } from '../../../worker/course-packages';
 
-export interface ContentContext {
-	edition: 'public' | 'full';
-	snapshot: string;
-	applicationVersion: string;
-}
+export type { ContentContext } from '../../../worker/content-runtime';
 
 export interface ContentProvider {
 	context: ContentContext;
@@ -221,6 +220,38 @@ export function assetContentProvider(platform: ContentPlatform): ContentProvider
 	const assets = platform.env.ASSETS;
 	if (!assets || typeof assets.fetch !== 'function')
 		throw new Error('Missing content assets binding');
+	if (context.scope) {
+		const scope = context.scope;
+		const base = assetContentProvider({
+			env: { ASSETS: assets, WISCONSIN_CONTENT_CONTEXT: { ...context, scope: undefined } }
+		});
+		const full = assetContentProvider({
+			env: {
+				ASSETS: assets,
+				WISCONSIN_CONTENT_CONTEXT: {
+					edition: 'full',
+					snapshot: scope.full,
+					applicationVersion: context.applicationVersion
+				}
+			}
+		});
+		return scopedContentProvider(context, scope, base, full, (course, slug) =>
+			readBounded(async () => {
+				const response = await assets.fetch(
+					new Request(
+						'https://wisconsin-content.internal/_content/full/' +
+							scope.full +
+							'/' +
+							coursePackagePath(course) +
+							'/' +
+							pageFile(slug)
+					)
+				);
+				if (response.status !== 200) throw new Error('Scoped content page unavailable');
+				return (await response.json()) as PageDoc;
+			})
+		);
+	}
 	let snapshots = providers.get(assets);
 	if (!snapshots) providers.set(assets, (snapshots = new Map()));
 	const key = `${context.edition}:${context.snapshot}:${context.applicationVersion}`;

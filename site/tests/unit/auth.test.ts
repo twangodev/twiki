@@ -7,7 +7,7 @@ import { getMigrations } from 'better-auth/db/migration';
 import { createAuth, isOwner, type AuthEnv } from '../../worker/auth';
 import { authenticateRequest } from '../../worker/gate';
 import { loginPage, returnPath } from '../../worker/login';
-import { revokeAccess } from '../../src/lib/server/access-admin';
+import { revokeAccess, saveGrant } from '../../src/lib/server/access-admin';
 import { cachedHtml, type HtmlCache } from '../../worker/content-runtime';
 
 describe('private Worker gate', () => {
@@ -313,6 +313,25 @@ describe('private Worker gate', () => {
 			githubUsername: null
 		});
 		expect(await isOwner(env.DB, user.id, env.OWNER_GITHUB_ID)).toBe(false);
+		const accessAtWorker = async () => {
+			const response = await authenticateRequest(
+				new Request(origin + '/graph.json', { headers }),
+				env,
+				async (access) => Response.json(access)
+			);
+			return response.json();
+		};
+		expect(await accessAtWorker()).toBe('member');
+		await saveGrant(env, '12345', 'member', ['fa24-cs300']);
+		expect(await accessAtWorker()).toEqual({ courses: ['fa24-cs300'] });
+		expect(
+			await env.DB.prepare('SELECT 1 FROM siteAccess WHERE githubId = ?').bind('12345').first()
+		).toBeNull();
+		await saveGrant(env, '12345', 'member', ['fa24-cs300', 'fa25-cs300']);
+		expect(await accessAtWorker()).toEqual({ courses: ['fa24-cs300', 'fa25-cs300'] });
+		await saveGrant(env, '12345', 'member', null);
+		expect(await accessAtWorker()).toBe('member');
+		await saveGrant(env, '12345', 'member', ['fa25-cs300']);
 		await env.DB.prepare(
 			"CREATE TRIGGER fail_revoke BEFORE DELETE ON session BEGIN SELECT RAISE(ABORT, 'test rollback'); END"
 		).run();

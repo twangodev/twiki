@@ -2,6 +2,7 @@
 	import { Command, Dialog } from 'bits-ui';
 	import { site } from '$lib/config';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import Search from '@lucide/svelte/icons/search';
 	import {
 		ensureIndex,
@@ -28,6 +29,15 @@
 		if (parsedQuery.tag) f.tag = [parsedQuery.tag];
 		else if (tag) f.tag = [tag];
 		return f;
+	});
+
+	$effect(() => {
+		if (searchState.open) {
+			void page.data.edition;
+			void page.data.contentVersion;
+			void page.data.scopeKey;
+			void ensureIndex();
+		}
 	});
 
 	$effect(() => {

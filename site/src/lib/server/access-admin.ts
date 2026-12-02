@@ -3,7 +3,7 @@ import { createAuth, type AuthEnv } from '../../../worker/auth';
 import { isOwner } from '../../../worker/access';
 import { and, eq, inArray } from 'drizzle-orm';
 import { database } from '../../../database';
-import { account, session, siteAccess } from '../../../database/schema';
+import { account, courseAccess, session, siteAccess } from '../../../database/schema';
 
 export async function requireOwner(event: RequestEvent) {
 	const env = event.platform?.env;
@@ -20,6 +20,7 @@ export async function revokeAccess(env: AuthEnv, githubId: string) {
 	const db = database(env.DB);
 	await db.batch([
 		db.delete(siteAccess).where(eq(siteAccess.githubId, githubId)),
+		db.delete(courseAccess).where(eq(courseAccess.githubId, githubId)),
 		db.delete(session).where(
 			inArray(
 				session.userId,
@@ -30,4 +31,34 @@ export async function revokeAccess(env: AuthEnv, githubId: string) {
 			)
 		)
 	]);
+}
+
+export async function saveGrant(
+	env: AuthEnv,
+	githubId: string,
+	githubLogin: string,
+	courses: string[] | null
+) {
+	const db = database(env.DB);
+	const grant = { githubId, githubLogin, createdAt: Date.now() };
+	if (courses) {
+		await db.batch([
+			db.delete(siteAccess).where(eq(siteAccess.githubId, githubId)),
+			db
+				.insert(courseAccess)
+				.values({ ...grant, courses })
+				.onConflictDoUpdate({
+					target: courseAccess.githubId,
+					set: { githubLogin, courses }
+				})
+		]);
+	} else {
+		await db.batch([
+			db.delete(courseAccess).where(eq(courseAccess.githubId, githubId)),
+			db.insert(siteAccess).values(grant).onConflictDoUpdate({
+				target: siteAccess.githubId,
+				set: { githubLogin }
+			})
+		]);
+	}
 }

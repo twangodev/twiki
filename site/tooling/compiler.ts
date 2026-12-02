@@ -149,6 +149,7 @@ export async function compileContent(
 		.update(await stageFingerprint('parser'))
 		.update(project.discovery)
 		.digest('hex');
+	const scopedBodies = process.env.TWIKI_SCOPE_OUTPUT;
 	const publicEdition = options.publicEdition ?? process.env.VITE_PUBLIC_EDITION === 'true';
 	const edition = publicEdition ? 'public' : 'full';
 	const CONTENT_DIR = project.contentDir;
@@ -830,7 +831,8 @@ export async function compileContent(
 		slug: FullSlug,
 		pagesBySlug: Map<string, PageParse>,
 		depth: number,
-		rel: string
+		rel: string,
+		canInline?: (page: PageParse) => boolean
 	) {
 		if (depth > 3) return;
 		visitElements(root, (node): typeof SKIP_VISIT | undefined => {
@@ -845,6 +847,10 @@ export async function compileContent(
 			const page = pagesBySlug.get(transcludeTarget);
 			if (!page) {
 				warn(`transclude target not found: ${rel} -> ${transcludeTarget}`);
+				return SKIP_VISIT;
+			}
+			if (canInline && !canInline(page)) {
+				node.children = [linkToOriginal(inner)];
 				return SKIP_VISIT;
 			}
 			if (transcludeTarget === slug) {
@@ -923,10 +929,25 @@ export async function compileContent(
 				slug,
 				pagesBySlug,
 				depth + 1,
-				rel
+				rel,
+				canInline
 			);
 			return SKIP_VISIT;
 		});
+	}
+
+	function renderBody(page: PageParse, tree: HtmlRoot): ContentBody {
+		ofmCheckboxes()(tree);
+		const noteRoute = stripSlashes(simplifySlug(page.slug), true);
+		const sourceUrl = new URL(
+			'/' + noteRoute.split('/').map(encodeURIComponent).join('/'),
+			project.site.url
+		).href;
+		return {
+			html: toHtml(tree, { allowDangerousHtml: true }),
+			markdown: page.markdown,
+			clipboardMarkdown: renderClipboardMarkdown(tree, page.title, sourceUrl)
+		};
 	}
 
 	function linkToOriginal(inner: Element): ElementContent {
@@ -1228,6 +1249,52 @@ export async function compileContent(
 
 		// transclusions (after link resolution, mirrors quartz render order)
 		const pagesBySlug = new Map<string, PageParse>(pages.map((p) => [p.slug as string, p]));
+		if (scopedBodies && !publicEdition) {
+			const prepared = new Set<string>();
+			const variants: string[] = [];
+			async function prepareDependencies(page: PageParse) {
+				if (prepared.has(page.slug)) return;
+				prepared.add(page.slug);
+				if (!loaded.has(page.rel)) {
+					await hydrate(page);
+					const start = warnings.length;
+					crawlLinks(page, transformOptions, catalogSlugs, droppedSlugs, fileRoutes);
+					warnings.length = start;
+				}
+				for (const { target } of currentRecords[page.rel].transcludes) {
+					const dependency = pagesBySlug.get(target);
+					if (dependency) await prepareDependencies(dependency);
+				}
+			}
+			for (const page of pages) {
+				if (
+					!page.rel.includes('/') ||
+					publicationFor(page.rel).public ||
+					!currentRecords[page.rel].transcludes.length
+				)
+					continue;
+				await prepareDependencies(page);
+				const tree = structuredClone(page.tree);
+				const course = page.rel.split('/')[0];
+				const start = warnings.length;
+				inlineTranscludes(
+					tree,
+					page.slug,
+					pagesBySlug,
+					1,
+					page.rel,
+					(source) => source.rel.startsWith(course + '/') || publicationFor(source.rel).public
+				);
+				warnings.length = start;
+				rewriteContentUrls(tree, page.slug, assetPaths);
+				const output = path.join(scopedBodies, page.slug + '.json');
+				fs.mkdirSync(path.dirname(output), { recursive: true });
+				fs.writeFileSync(output, JSON.stringify(renderBody(page, tree)));
+				variants.push(page.slug);
+			}
+			fs.mkdirSync(scopedBodies, { recursive: true });
+			fs.writeFileSync(path.join(scopedBodies, 'variants.json'), JSON.stringify(variants));
+		}
 		for (const page of pages) {
 			const record = currentRecords[page.rel];
 			if (fullResolve || loaded.has(page.rel)) {
@@ -1318,17 +1385,7 @@ export async function compileContent(
 
 			const record = currentRecords[page.rel];
 			if (renderDirty.has(page.slug)) {
-				ofmCheckboxes()(page.tree);
-				const noteRoute = stripSlashes(simplifySlug(page.slug), true);
-				const sourceUrl = new URL(
-					'/' + noteRoute.split('/').map(encodeURIComponent).join('/'),
-					project.site.url
-				).href;
-				const body = {
-					html: toHtml(page.tree, { allowDangerousHtml: true }),
-					markdown: page.markdown,
-					clipboardMarkdown: renderClipboardMarkdown(page.tree, page.title, sourceUrl)
-				};
+				const body = renderBody(page, page.tree);
 				bodies.set(page.rel, () => body);
 				record.body = writeContentObject(CACHE_DIR, edition, 'bodies', JSON.stringify(body));
 			}
