@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/twangodev/twiki/compare/v0.9.0...v0.10.0) (2026-12-02)
+
+
+### Features
+
+* add course-scoped reader access ([#24](https://github.com/twangodev/twiki/issues/24)) ([bbf70fa](https://github.com/twangodev/twiki/commit/bbf70fac629de8815dcc7c1dfe8e45520e2fe10a))
+
 ## [0.9.0](https://github.com/twangodev/twiki/compare/v0.8.2...v0.9.0) (2026-12-01)
 
 
