@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/twangodev/twiki/compare/v0.10.0...v0.10.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* simplify course access controls ([#26](https://github.com/twangodev/twiki/issues/26)) ([ab109cc](https://github.com/twangodev/twiki/commit/ab109ccbb1ac3e0dcc725c0839b541d44a977517))
+
 ## [0.10.0](https://github.com/twangodev/twiki/compare/v0.9.0...v0.10.0) (2026-12-02)
 
 
