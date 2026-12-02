@@ -1,3 +1,5 @@
+import type { ScopedContent } from './course-packages';
+
 export interface AssetBinding {
 	fetch(request: Request): Promise<Response>;
 }
@@ -6,12 +8,14 @@ export interface ContentContext {
 	edition: 'public' | 'full';
 	snapshot: string;
 	applicationVersion: string;
+	scope?: ScopedContent;
 }
 
 export interface ContentDescriptor {
 	schemaVersion: 1;
 	applicationVersion: string;
 	snapshots: Record<ContentContext['edition'], string>;
+	coursePackages?: true;
 }
 
 export interface ContentRouting {

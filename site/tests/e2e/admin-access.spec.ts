@@ -97,6 +97,7 @@ test('owner resolves GitHub profiles in the browser before granting access', asy
 	});
 	await page.goto('/admin/access');
 	await page.getByLabel('GitHub username').fill('browser-test');
+	await page.getByLabel('Access', { exact: true }).selectOption('all');
 	await page.getByRole('button', { name: 'Add access' }).click();
 	await expect(page.getByRole('alert')).toContainText('rate-limited');
 	expect(lookups).toBe(1);

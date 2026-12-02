@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import {
+	check,
 	customType,
 	index,
 	integer,
@@ -93,3 +95,19 @@ export const siteAccess = sqliteTable('siteAccess', {
 	githubLogin: text().notNull(),
 	createdAt: integer().notNull()
 });
+
+export const courseAccess = sqliteTable(
+	'courseAccess',
+	{
+		githubId: text().primaryKey().notNull(),
+		githubLogin: text().notNull(),
+		createdAt: integer().notNull(),
+		courses: text({ mode: 'json' }).$type<string[]>().notNull()
+	},
+	(table) => [
+		check(
+			'course_access_nonempty',
+			sql`json_valid(${table.courses}) AND json_type(${table.courses}) = 'array' AND json_array_length(${table.courses}) > 0`
+		)
+	]
+);

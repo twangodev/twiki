@@ -1,4 +1,5 @@
 import { cleanResultUrl } from './pagefind-url';
+import { page } from '$app/state';
 
 /**
  * Lazy Pagefind client (cca's `search-client.svelte.ts` rewired from
@@ -33,6 +34,8 @@ interface PagefindRawResult {
 
 interface PagefindModule {
 	init(): Promise<void>;
+	destroy(): Promise<void>;
+	mergeIndex(path: string, options?: Record<string, unknown>): Promise<void>;
 	options(opts: Record<string, unknown>): Promise<void>;
 	filters(): Promise<Record<string, Record<string, number>>>;
 	search(
@@ -69,20 +72,46 @@ export const searchClient = $state<{
 }>({ status: 'idle', filters: {} });
 
 let pagefind: PagefindModule | undefined;
+let currentKey: string | undefined;
+let loading: Promise<void> | undefined;
+
+function searchKey() {
+	return JSON.stringify([page.data.edition, page.data.contentVersion, page.data.scopeKey]);
+}
 
 export async function ensureIndex(): Promise<void> {
-	if (searchClient.status === 'ready' || searchClient.status === 'loading') return;
+	const key = searchKey();
+	if (loading) {
+		await loading;
+		if (currentKey !== key && searchKey() === key) return ensureIndex();
+		return;
+	}
+	if (currentKey === key && searchClient.status === 'ready') return;
+	const indexes: string[] = page.data.searchIndexes ?? [];
+	const previous = pagefind;
+	pagefind = undefined;
+	currentKey = key;
 	searchClient.status = 'loading';
+	searchClient.filters = {};
+	loading = (async () => {
+		try {
+			if (previous) await previous.destroy();
+			// Pagefind assets are selected by the Worker using the current session.
+			const bundleUrl = '/pagefind/pagefind.js?' + new URLSearchParams({ version: key });
+			const index = (await import(/* @vite-ignore */ bundleUrl)) as PagefindModule;
+			await index.init();
+			for (const path of indexes) await index.mergeIndex(path, { baseUrl: '/' });
+			searchClient.filters = await index.filters();
+			pagefind = index;
+			searchClient.status = 'ready';
+		} catch {
+			searchClient.status = 'missing';
+		}
+	})();
 	try {
-		// Runtime URL import — kept out of Vite's module graph on purpose.
-		const bundleUrl = '/pagefind/pagefind.js';
-		pagefind = (await import(/* @vite-ignore */ bundleUrl)) as PagefindModule;
-		await pagefind.init();
-		searchClient.filters = await pagefind.filters();
-		searchClient.status = 'ready';
-	} catch {
-		pagefind = undefined;
-		searchClient.status = 'missing';
+		await loading;
+	} finally {
+		loading = undefined;
 	}
 }
 
@@ -103,18 +132,24 @@ export async function searchPagefind(
 	query: string | null,
 	filters: Record<string, string[]>
 ): Promise<SearchGroup[] | null> {
-	if (!pagefind) return [];
+	const selected = pagefind;
+	if (!selected || currentKey !== searchKey()) return [];
 	const opts = Object.keys(filters).length > 0 ? { filters } : undefined;
 	const res =
 		query === null
-			? await pagefind.search(null, opts)
-			: await pagefind.debouncedSearch(query, opts, 120);
+			? await selected.search(null, opts)
+			: await selected.debouncedSearch(query, opts, 120);
 	if (res === null) return null;
 
-	const top = res.results.slice(0, PAGE_LIMIT);
+	const top = res.results.slice(0, page.data.edition === 'scoped' ? PAGE_LIMIT * 2 : PAGE_LIMIT);
 	const fragments = await Promise.all(top.map((r) => r.data()));
-	return fragments.map((frag, i) => {
+	if (pagefind !== selected || currentKey !== searchKey()) return null;
+	const seen = new Set<string>();
+	const groups: SearchGroup[] = [];
+	for (const [i, frag] of fragments.entries()) {
 		const url = cleanResultUrl(frag.url);
+		if (seen.has(url)) continue;
+		seen.add(url);
 		const title = frag.meta?.title || url;
 		let sections: SearchSection[] = (frag.sub_results ?? [])
 			.slice(0, SECTIONS_PER_PAGE)
@@ -124,6 +159,8 @@ export async function searchPagefind(
 				excerpt: sub.excerpt
 			}));
 		if (sections.length === 0) sections = [{ title, url, excerpt: frag.excerpt }];
-		return { id: top[i].id, title, url, sections };
-	});
+		groups.push({ id: top[i].id, title, url, sections });
+		if (groups.length >= PAGE_LIMIT) break;
+	}
+	return groups;
 }

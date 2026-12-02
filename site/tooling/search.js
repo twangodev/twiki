@@ -45,32 +45,7 @@ export async function indexSearch(directory) {
 		return;
 	}
 	try {
-		const { index, errors } = await pagefind.createIndex();
-		if (!index) throw new Error(errors.join('\n'));
-		for (let offset = 0; offset < html.length; offset += 64) {
-			const results = await Promise.all(
-				html.slice(offset, offset + 64).map((input) => index.addHTMLFile(input))
-			);
-			for (const result of results)
-				if (result.errors.length) throw new Error(result.errors.join('\n'));
-		}
-		// Bound submissions rather than queueing the whole catalog at once.
-		for (let offset = 0; offset < records.length; offset += 64) {
-			const results = await Promise.all(
-				records
-					.slice(offset, offset + 64)
-					.map(
-						/** @param {import('pagefind').CustomRecord} record */ (record) =>
-							index.addCustomRecord(record)
-					)
-			);
-			for (const result of results)
-				if (result.errors.length) throw new Error(result.errors.join('\n'));
-		}
-		// The index owns this directory; remove old generations on a cache miss.
-		rmSync(output, { recursive: true, force: true });
-		const written = await index.writeFiles({ outputPath: output });
-		if (written.errors.length) throw new Error(written.errors.join('\n'));
+		await writeIndex(output, html, records);
 		try {
 			selectSearchCache(cacheRoot, edition, saveSearchCache(cacheRoot, output, key, edition));
 		} catch {
@@ -87,8 +62,52 @@ export async function indexSearch(directory) {
 	}
 }
 
+/** @param {string} output
+ * @param {import('pagefind').HTMLFile[]} html
+ * @param {import('pagefind').CustomRecord[]} records
+ */
+async function writeIndex(output, html, records) {
+	const { index, errors } = await pagefind.createIndex();
+	if (!index) throw new Error(errors.join('\n'));
+	for (let offset = 0; offset < html.length; offset += 64) {
+		const results = await Promise.all(
+			html.slice(offset, offset + 64).map((input) => index.addHTMLFile(input))
+		);
+		for (const result of results)
+			if (result.errors.length) throw new Error(result.errors.join('\n'));
+	}
+	// Bound submissions rather than queueing the whole catalog at once.
+	for (let offset = 0; offset < records.length; offset += 64) {
+		const results = await Promise.all(
+			records
+				.slice(offset, offset + 64)
+				.map(
+					/** @param {import('pagefind').CustomRecord} record */ (record) =>
+						index.addCustomRecord(record)
+				)
+		);
+		for (const result of results)
+			if (result.errors.length) throw new Error(result.errors.join('\n'));
+	}
+	// The index owns this directory; remove old generations on a cache miss.
+	rmSync(output, { recursive: true, force: true });
+	const written = await index.writeFiles({ outputPath: output });
+	if (written.errors.length) throw new Error(written.errors.join('\n'));
+	await index.deleteIndex();
+}
+
+async function indexCourses(plan) {
+	try {
+		for (const { output, html, records } of JSON.parse(readFileSync(plan, 'utf8')))
+			await writeIndex(output, html, records);
+	} finally {
+		await pagefind.close();
+	}
+}
+
 // The build orchestrator runs this in the same Node runtime as Vite's adapter.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	if (!process.argv[2]) throw new Error('Expected Pagefind output directory');
-	await indexSearch(process.argv[2]);
+	if (process.argv[2] === '--courses') await indexCourses(process.argv[3]);
+	else await indexSearch(process.argv[2]);
 }

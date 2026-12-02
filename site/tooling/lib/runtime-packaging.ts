@@ -250,7 +250,14 @@ export function packageRuntime(
 			ownership[name] = { owner: edition.edition, sha256: value.sha256, size: value.size };
 	}
 	const descriptor = Buffer.from(
-		JSON.stringify({ schemaVersion: 1, applicationVersion, snapshots })
+		JSON.stringify({
+			schemaVersion: 1,
+			applicationVersion,
+			snapshots,
+			...(editions.some((edition) => existsSync(path.join(edition.metadata, 'courses.json'))) && {
+				coursePackages: true
+			})
+		})
 	);
 	const provenance = sha256(descriptor);
 	const currentPath = path.join(output, '_content/current.json');

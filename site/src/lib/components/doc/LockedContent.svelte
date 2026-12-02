@@ -12,13 +12,15 @@
 	<div>
 		<p class="m-0 font-medium">Content locked</p>
 		<p class="mt-1 mb-3 text-muted">
-			{#if authEnabled}
+			{#if page.data.edition === 'scoped'}
+				Reading this note requires access to its course.
+			{:else if authEnabled}
 				The catalog is public. Reading this content requires approved access.
 			{:else}
 				This content is unavailable on this site.
 			{/if}
 		</p>
-		{#if authEnabled}
+		{#if authEnabled && page.data.edition !== 'scoped'}
 			<a
 				data-sveltekit-reload
 				class="text-accent hover:underline"
