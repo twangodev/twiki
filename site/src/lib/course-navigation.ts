@@ -15,7 +15,10 @@ export function isCourse(node: NavNode, navigation: NavigationSettings): boolean
 }
 
 /** Semester conventions stay the default; custom groups never change course paths. */
-export function courseLabel(node: NavNode, navigation: NavigationSettings): string {
+export function courseLabel(
+	node: Pick<NavNode, 'segment' | 'title'>,
+	navigation: NavigationSettings
+): string {
 	if (navigation.mode === 'sections' || navigation.grouping.mode !== 'semester')
 		return node.title === node.segment ? node.title.replace(/[-_]+/g, ' ') : node.title;
 	return node.segment
@@ -25,7 +28,7 @@ export function courseLabel(node: NavNode, navigation: NavigationSettings): stri
 }
 
 export function courseGroup(
-	node: NavNode,
+	node: Pick<NavNode, 'segment'>,
 	navigation: NavigationSettings
 ): { label: string; order: number } {
 	const { grouping } = navigation;
@@ -50,6 +53,19 @@ export function courseGroup(
 				label: navigation.mode === 'sections' ? 'Documentation' : grouping.fallback,
 				order: Infinity
 			};
+}
+
+export function courseOffering(
+	{ slug, title }: { slug: string; title: string },
+	navigation: NavigationSettings
+) {
+	const name = /^(readme|index)$/i.test(title) ? '' : title;
+	const node = { segment: slug, title: name || slug };
+	const group = courseGroup(node, navigation);
+	const heading = /^([A-Z][A-Z ]*\s\d{2,4}[A-Z]?):\s*(.+)$/.exec(name);
+	const label =
+		heading?.[1] ?? (group.order === Infinity && name ? name : courseLabel(node, navigation));
+	return { slug, label, title: heading?.[2] ?? (label === name ? '' : name), group };
 }
 
 export function groupCourses(
