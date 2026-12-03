@@ -7,6 +7,7 @@
 	import { mode, ModeWatcher } from 'mode-watcher';
 	import { Toaster } from 'svelte-sonner';
 	import { site } from '$lib/config';
+	import { defaultFileIcons, type FileIconContext, type FileIconTheme } from '$lib/file-icons';
 	import { invalidateGraph } from '$lib/components/graph/graph-data';
 	import DocShell from '$lib/components/doc/DocShell.svelte';
 	import type { LayoutData } from './$types';
@@ -17,9 +18,32 @@
 	}
 
 	const { children, data }: Props = $props();
-	const nav = $derived(data.nav ?? []);
-	setContext('wisconsin-file-icons', () => data.fileIcons);
-	setContext('twiki:content-version', () => `${data.edition}:${data.contentVersion}`);
+	const navigation = $derived(data.navigation ?? { courses: [], workspaceLinks: [] });
+	const contentVersion = $derived(`${data.edition}:${data.contentVersion}`);
+	let iconRevision = $state(0);
+	const iconVersion = $derived(`${contentVersion}:${data.scopeKey}:${iconRevision}`);
+	let icons = $state.raw<{ version: string; theme: FileIconTheme }>();
+	let request: { version: string } | undefined;
+	setContext<FileIconContext>('wisconsin-file-icons', {
+		theme: () => (icons?.version === iconVersion ? icons.theme : defaultFileIcons),
+		load: () => {
+			if (request?.version === iconVersion) return;
+			const current = { version: iconVersion };
+			request = current;
+			void fetch('/file-icons.json')
+				.then((response) => {
+					if (!response.ok) throw new Error('File icons unavailable');
+					return response.json() as Promise<FileIconTheme>;
+				})
+				.then((theme) => {
+					if (request === current) icons = { version: current.version, theme };
+				})
+				.catch(() => {
+					if (request === current) request = undefined;
+				});
+		}
+	});
+	setContext('twiki:content-version', () => contentVersion);
 
 	onMount(() => {
 		if (dev) return;
@@ -39,6 +63,7 @@
 			graphChanged?: boolean;
 		}) => {
 			if (recovered || graphChanged !== false) invalidateGraph();
+			if (recovered || layoutChanged !== false) iconRevision++;
 			if (recovered) document.querySelector('vite-error-overlay')?.remove();
 			void (recovered || layoutChanged !== false ? invalidateAll() : invalidate('twiki:content'));
 		};
@@ -58,7 +83,7 @@
 </svelte:head>
 <ModeWatcher defaultMode="system" />
 
-<DocShell {nav}>
+<DocShell {navigation}>
 	{@render children()}
 </DocShell>
 

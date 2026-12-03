@@ -212,12 +212,14 @@ async function runtimeBuild(appOnly: boolean) {
 				'Source or course content changed during the build; refusing mixed snapshots'
 			);
 		abort.signal.throwIfAborted();
-		const packed = packaging.packageRuntime(
+		const { renderPublicHome } = await import('./lib/public-home');
+		const packed = await packaging.packageRuntime(
 			site,
 			path.join(product, 'cloudflare'),
 			identity.applicationVersion,
 			editions,
-			appInventory
+			appInventory,
+			(context) => renderPublicHome(product, project.site.url, context)
 		);
 		const config = readDeploymentConfig(site);
 		const worker = await loadPreparedWorker(path.join(product, 'prepared-worker'), config);

@@ -16,6 +16,11 @@ export interface ContentDescriptor {
 	applicationVersion: string;
 	snapshots: Record<ContentContext['edition'], string>;
 	coursePackages?: true;
+	publicHome?: { link: string | null };
+}
+
+export function publicHomeAssetPath(snapshot: string, applicationVersion: string) {
+	return `/_content/public/${snapshot}/home-${applicationVersion}`;
 }
 
 export interface ContentRouting {
@@ -71,7 +76,11 @@ export async function contentDescriptor(
 		typeof value.snapshots?.public !== 'string' ||
 		!digest.test(value.snapshots.public) ||
 		typeof value.snapshots?.full !== 'string' ||
-		!digest.test(value.snapshots.full)
+		!digest.test(value.snapshots.full) ||
+		(value.publicHome !== undefined &&
+			(!value.publicHome ||
+				(value.publicHome.link !== null &&
+					(typeof value.publicHome.link !== 'string' || /[\r\n]/.test(value.publicHome.link)))))
 	)
 		throw new Error('Invalid content snapshot descriptor');
 	return value as ContentDescriptor;

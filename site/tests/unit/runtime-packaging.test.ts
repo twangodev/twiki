@@ -91,24 +91,40 @@ afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-test('runtime packages hidden immutable snapshots, neutral public bootstrap aliases and one exact deployment inventory', () => {
+test('runtime packages hidden immutable snapshots, neutral public bootstrap aliases and one exact deployment inventory', async () => {
 	const { site, output, appInventory } = fixture();
 	const publicEdition = edition(site, 'public');
 	const fullEdition = edition(site, 'full');
-	const packed = packageRuntime(
+	const packed = await packageRuntime(
 		site,
 		output,
 		appVersion,
 		[publicEdition, fullEdition],
-		appInventory
+		appInventory,
+		async ({ edition, snapshot, applicationVersion }) => {
+			expect(edition).toBe('public');
+			expect(applicationVersion).toBe(appVersion);
+			return new Response(`<h1>Public ${snapshot}</h1>`, {
+				headers: {
+					'Content-Type': 'text/html',
+					Link: '</_app/immutable/main.js>; rel="modulepreload"'
+				}
+			});
+		}
 	);
 	const current = readFileSync(path.join(output, '_content/current.json'));
 	expect(packed.provenance).toBe(sha256(current));
 	expect(JSON.parse(current.toString())).toEqual({
 		schemaVersion: 1,
 		applicationVersion: appVersion,
-		snapshots: packed.snapshots
+		snapshots: packed.snapshots,
+		publicHome: { link: '</_app/immutable/main.js>; rel="modulepreload"' }
 	});
+	const home = `/_content/public/${packed.snapshots.public}/home-${appVersion}`;
+	expect(readFileSync(path.join(output, home), 'utf8')).toBe(
+		`<h1>Public ${packed.snapshots.public}</h1>`
+	);
+	expect(packed.inventory.assets[home]).toBeDefined();
 	const publicRoot = path.join(output, '_content/public', packed.snapshots.public);
 	const routing = JSON.parse(readFileSync(path.join(publicRoot, 'routing.json'), 'utf8'));
 	expect(routing.assets['/_app/immutable/main.js']).toBe('/_app/immutable/main.js');
@@ -130,11 +146,11 @@ test('runtime packages hidden immutable snapshots, neutral public bootstrap alia
 	).toBeDefined();
 });
 
-test('content-only changes alter snapshot and affected HTML key without altering the application bytes', () => {
+test('content-only changes alter snapshot and affected HTML key without altering the application bytes', async () => {
 	const { site, output, appInventory } = fixture();
 	const publicEdition = edition(site, 'public');
 	const fullEdition = edition(site, 'full');
-	const first = packageRuntime(
+	const first = await packageRuntime(
 		site,
 		output,
 		appVersion,
@@ -145,7 +161,13 @@ test('content-only changes alter snapshot and affected HTML key without altering
 		readFileSync(path.join(output, '_content/full', first.snapshots.full, 'routing.json'), 'utf8')
 	);
 	const changed = edition(site, 'full', 'Changed published note content');
-	const second = packageRuntime(site, output, appVersion, [publicEdition, changed], appInventory);
+	const second = await packageRuntime(
+		site,
+		output,
+		appVersion,
+		[publicEdition, changed],
+		appInventory
+	);
 	const newRouting = JSON.parse(
 		readFileSync(path.join(output, '_content/full', second.snapshots.full, 'routing.json'), 'utf8')
 	);

@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	const theme = getContext<() => FileIconTheme>('wisconsin-file-icons');
-	import { selectFileIcon, type FileIconTheme } from '$lib/file-icons';
+	import { selectFileIcon, type FileIconContext } from '$lib/file-icons';
+	const { theme, load } = getContext<FileIconContext>('wisconsin-file-icons');
 	const {
 		name,
 		folder = false,
 		expanded = false
 	}: { name: string; folder?: boolean; expanded?: boolean } = $props();
 	const icon = $derived(selectFileIcon(theme(), name, folder, expanded));
+	$effect(load);
 </script>
 
 <span class="inline-flex size-4 shrink-0" aria-hidden="true" data-file-icon>

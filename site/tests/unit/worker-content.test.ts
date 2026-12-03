@@ -4,6 +4,7 @@ import {
 	contentDescriptor,
 	contentRouting,
 	isInternalContentPath,
+	publicHomeAssetPath,
 	type AssetBinding,
 	type ContentContext,
 	type ContentDescriptor,
@@ -272,6 +273,43 @@ describe('trusted Worker content snapshots', () => {
 			expect(response.headers.get('X-Wisconsin-Application-Version')).toBe(applicationVersion);
 		}
 		expect(seen).toEqual([publicContext, publicContext, publicContext]);
+	});
+
+	test('the public homepage serves its packaged HTML before routing and keeps the asset internal', async () => {
+		const home = publicHomeAssetPath(publicSnapshot, applicationVersion);
+		const reads: string[] = [];
+		let homeAvailable = true;
+		const binding: AssetBinding = {
+			async fetch(request) {
+				const path = new URL(request.url).pathname;
+				reads.push(path);
+				if (path === '/_content/current.json')
+					return Response.json({ ...descriptor, publicHome: { link: '</app.js>; rel="preload"' } });
+				if (path === home)
+					return new Response('packaged public page', { status: homeAvailable ? 200 : 404 });
+				return Response.json(routing);
+			}
+		};
+		const worker = createContentWorker({
+			async fetch() {
+				return new Response('rendered page');
+			}
+		});
+		const env = { ORIGIN: origin, ASSETS: binding, AUTH_MODE: 'none' } as unknown as RuntimeEnv;
+		const fetch = (path: string, method = 'GET') =>
+			worker.fetch(new Request(origin + path, { method }), env, context);
+		const get = await fetch('/');
+		expect(await get.text()).toBe('packaged public page');
+		expect(get.headers.get('Content-Type')).toBe('text/html');
+		expect(get.headers.get('Link')).toBe('</app.js>; rel="preload"');
+		expect(get.headers.get('Cache-Control')).toBe('no-store');
+		expect(get.headers.get('X-Wisconsin-Content-Version')).toBe(publicSnapshot);
+		expect(await (await fetch('/', 'HEAD')).text()).toBe('');
+		expect((await fetch(home)).status).toBe(404);
+		expect(reads).toEqual(['/_content/current.json', home, '/_content/current.json', home]);
+		expect(await (await fetch('/?q=test')).text()).toBe('rendered page');
+		homeAvailable = false;
+		expect(await (await fetch('/')).text()).toBe('rendered page');
 	});
 
 	test('failed authorization cannot consult full SSR cache', async () => {
