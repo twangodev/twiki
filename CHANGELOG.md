@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/twangodev/twiki/compare/v0.10.3...v0.11.0) (2026-12-03)
+
+
+### Features
+
+* **worker:** expose public server timings ([#32](https://github.com/twangodev/twiki/issues/32)) ([d10475b](https://github.com/twangodev/twiki/commit/d10475bd739f728ab5ceaff4df54f1bdf1041a0f))
+
 ## [0.10.3](https://github.com/twangodev/twiki/compare/v0.10.2...v0.10.3) (2026-12-03)
 
 
