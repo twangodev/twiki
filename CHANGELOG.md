@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.3](https://github.com/twangodev/twiki/compare/v0.10.2...v0.10.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **site:** reduce homepage startup work ([#30](https://github.com/twangodev/twiki/issues/30)) ([8652520](https://github.com/twangodev/twiki/commit/86525203c31ef3b2b65a1e3fcbd65486809ec433))
+
 ## [0.10.2](https://github.com/twangodev/twiki/compare/v0.10.1...v0.10.2) (2026-12-03)
 
 
