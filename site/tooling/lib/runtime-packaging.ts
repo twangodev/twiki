@@ -76,6 +76,21 @@ function staticFiles(root: string) {
 	);
 }
 
+export function publicApplicationAssetPaths(site: string, kit: string, inventory: AssetInventory) {
+	const client = path.join(kit, 'output/client');
+	return Object.entries(inventory.assets)
+		.filter(([filename, deployed]) => {
+			if (!filename.startsWith('/_app/immutable/') || !/\.(?:css|js)$/.test(filename)) return false;
+			const relative = filename.slice(1);
+			return (
+				existsSync(path.join(client, relative)) &&
+				captureAssetHashes(site, ownedFile(client, relative)).sha256 === deployed.sha256
+			);
+		})
+		.map(([filename]) => urlPath(filename.slice(1)))
+		.sort();
+}
+
 /** Capture an edition immediately after its pipeline, before the next edition replaces shared JSON. */
 export function captureRuntimeEdition(
 	site: string,

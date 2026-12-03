@@ -39,6 +39,7 @@ export default function () {
 			}
 			const directory = builder.getBuildDirectory('');
 			renameSync(`${directory}/worker.js`, `${directory}/svelte-worker.js`);
+			writeFileSync(`${directory}/public-application.js`, 'export default null;\n');
 			writeFileSync(`${directory}/worker.js`, "export { default } from '../../worker/index.ts';\n");
 		}
 	};
