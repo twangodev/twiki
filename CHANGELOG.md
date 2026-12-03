@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/twangodev/twiki/compare/v0.10.1...v0.10.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **worker:** validate routing keys in linear time ([#28](https://github.com/twangodev/twiki/issues/28)) ([e21d3a5](https://github.com/twangodev/twiki/commit/e21d3a59abbf8e6b74bc5302b41c5d1f70b5e287))
+
 ## [0.10.1](https://github.com/twangodev/twiki/compare/v0.10.0...v0.10.1) (2026-12-02)
 
 
