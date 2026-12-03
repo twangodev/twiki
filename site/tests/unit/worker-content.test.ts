@@ -5,6 +5,7 @@ import {
 	contentRouting,
 	isInternalContentPath,
 	publicHomeAssetPath,
+	type RoutingLoadState,
 	type AssetBinding,
 	type ContentContext,
 	type ContentDescriptor,
@@ -163,6 +164,7 @@ describe('trusted Worker content snapshots', () => {
 		);
 		expect(response.status).toBe(200);
 		expect(response.headers.has('X-Wisconsin-Content-Version')).toBe(false);
+		expect(response.headers.has('Server-Timing')).toBe(false);
 		expect(paths).toEqual(['/fonts/OverusedGrotesk-VF.woff2']);
 	});
 	test('all internal endpoints fail before assets or authentication for every reader', async () => {
@@ -304,12 +306,90 @@ describe('trusted Worker content snapshots', () => {
 		expect(get.headers.get('Link')).toBe('</app.js>; rel="preload"');
 		expect(get.headers.get('Cache-Control')).toBe('no-store');
 		expect(get.headers.get('X-Wisconsin-Content-Version')).toBe(publicSnapshot);
-		expect(await (await fetch('/', 'HEAD')).text()).toBe('');
-		expect((await fetch(home)).status).toBe(404);
+		const homeTiming = /^twiki-descriptor;dur=\d+\.\d, twiki-home;dur=\d+\.\d$/;
+		expect(get.headers.get('Server-Timing')).toMatch(homeTiming);
+		const head = await fetch('/', 'HEAD');
+		expect(await head.text()).toBe('');
+		expect(head.headers.get('Server-Timing')).toMatch(homeTiming);
+		const internal = await fetch(home);
+		expect(internal.status).toBe(404);
+		expect(internal.headers.has('Server-Timing')).toBe(false);
 		expect(reads).toEqual(['/_content/current.json', home, '/_content/current.json', home]);
 		expect(await (await fetch('/?q=test')).text()).toBe('rendered page');
 		homeAvailable = false;
-		expect(await (await fetch('/')).text()).toBe('rendered page');
+		const fallback = await fetch('/');
+		expect(await fallback.text()).toBe('rendered page');
+		const fallbackTiming = fallback.headers.get('Server-Timing');
+		expect(fallbackTiming).toContain('twiki-home;dur=');
+		expect(fallbackTiming).toContain('twiki-routing;dur=');
+		expect(fallbackTiming).toContain('twiki-html;dur=');
+	});
+
+	test('public startup assets append timing to successful and conditional responses', async () => {
+		const stylesheet = '/_app/immutable/assets/site.css';
+		const env = {
+			ORIGIN: origin,
+			AUTH_MODE: 'none',
+			ASSETS: {
+				async fetch(request: Request) {
+					const path = new URL(request.url).pathname;
+					if (path === '/_content/current.json') return Response.json(descriptor);
+					if (path.endsWith('/routing.json'))
+						return Response.json({ ...routing, assets: { [stylesheet]: stylesheet } });
+					const unchanged = request.headers.has('If-None-Match');
+					return new Response(unchanged ? null : 'body {}', {
+						status: unchanged ? 304 : 200,
+						headers: { 'Server-Timing': 'upstream;dur=1', ETag: '"site"' }
+					});
+				}
+			}
+		} as unknown as RuntimeEnv;
+		const worker = createContentWorker({
+			async fetch() {
+				throw new Error('Must not render an asset');
+			}
+		});
+		const fetch = (init?: RequestInit) =>
+			worker.fetch(new Request(origin + stylesheet, init), env, context);
+		const get = await fetch();
+		expect(await get.text()).toBe('body {}');
+		expect(get.headers.get('Server-Timing')).toMatch(
+			/^upstream;dur=1, twiki-descriptor;dur=\d+\.\d, twiki-routing;dur=\d+\.\d;desc="load", twiki-asset;dur=\d+\.\d$/
+		);
+		const unchanged = await fetch({ method: 'HEAD', headers: { 'If-None-Match': '"site"' } });
+		expect(unchanged.status).toBe(304);
+		expect(await unchanged.text()).toBe('');
+		expect(unchanged.headers.get('Server-Timing')).toContain('desc="ready"');
+		const outsidePublication = await worker.fetch(
+			new Request(origin + '/_app/immutable/assets/missing.css'),
+			env,
+			context
+		);
+		expect(outsidePublication.status).toBe(404);
+		expect(outsidePublication.headers.has('Server-Timing')).toBe(false);
+	});
+
+	test('concurrent routing lookups share one load and distinguish pending from ready', async () => {
+		const { promise, resolve } = Promise.withResolvers<Response>();
+		let reads = 0;
+		const binding: AssetBinding = {
+			fetch() {
+				reads++;
+				return promise;
+			}
+		};
+		const states: RoutingLoadState[] = [];
+		const read = () =>
+			contentRouting(binding, origin, publicContext, (state) => states.push(state));
+		const first = read();
+		const second = read();
+		expect(states).toEqual(['load', 'pending']);
+		resolve(Response.json(routing));
+		const [loaded, shared] = await Promise.all([first, second]);
+		expect(shared).toBe(loaded);
+		expect(await read()).toBe(loaded);
+		expect(states).toEqual(['load', 'pending', 'ready']);
+		expect(reads).toBe(1);
 	});
 
 	test('failed authorization cannot consult full SSR cache', async () => {
@@ -339,6 +419,7 @@ describe('trusted Worker content snapshots', () => {
 			context
 		);
 		expect(response.status).toBe(503);
+		expect(response.headers.has('Server-Timing')).toBe(false);
 		expect(memory.keys).toHaveLength(0);
 		expect(rendered).toBe(0);
 	});

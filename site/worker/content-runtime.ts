@@ -32,7 +32,12 @@ export interface ContentRouting {
 }
 
 const digest = /^[a-f0-9]{64}$/;
-const routingCaches = new WeakMap<AssetBinding, Map<string, Promise<ContentRouting>>>();
+export type RoutingLoadState = 'load' | 'pending' | 'ready';
+interface RoutingCacheEntry {
+	result: Promise<ContentRouting>;
+	ready: boolean;
+}
+const routingCaches = new WeakMap<AssetBinding, Map<string, RoutingCacheEntry>>();
 
 /** Internal content is accessible only through the trusted ASSETS binding. */
 export function isInternalContentPath(pathname: string) {
@@ -113,53 +118,63 @@ function safePath(value: unknown): value is string {
 export async function contentRouting(
 	binding: AssetBinding,
 	origin: string,
-	context: ContentContext
+	context: ContentContext,
+	onLookup?: (state: RoutingLoadState) => void
 ): Promise<ContentRouting> {
 	let cache = routingCaches.get(binding);
 	if (!cache) routingCaches.set(binding, (cache = new Map()));
 	const key = `${context.edition}/${context.snapshot}`;
-	let result = cache.get(key);
-	if (!result) {
-		result = (async () => {
-			const value = (await internalJson(
-				binding,
-				origin,
-				`/_content/${key}/routing.json`
-			)) as Partial<ContentRouting> | null;
-			if (
-				!value ||
-				value.schemaVersion !== 1 ||
-				!Array.isArray(value.routes) ||
-				!value.routes.every((route) => safePath(route) && !isInternalContentPath(route))
-			)
-				throw new Error('Invalid content routing inventory');
-
-			const routes = new Set(value.routes);
-			if (
-				!value.assets ||
-				typeof value.assets !== 'object' ||
-				Array.isArray(value.assets) ||
-				!Object.entries(value.assets).every(
-					([route, target]) => safePath(route) && !isInternalContentPath(route) && safePath(target)
-				) ||
-				(value.htmlKeys !== undefined &&
-					(!value.htmlKeys ||
-						typeof value.htmlKeys !== 'object' ||
-						Array.isArray(value.htmlKeys) ||
-						!Object.entries(value.htmlKeys).every(
-							([route, hash]) => routes.has(route) && typeof hash === 'string' && digest.test(hash)
-						)))
-			)
-				throw new Error('Invalid content routing inventory');
-			return value as ContentRouting;
-		})();
-		cache.set(key, result);
-		// Immutable snapshots can be memoized, but keep old deployments bounded.
-		if (cache.size > 4) cache.delete(cache.keys().next().value!);
-		result.catch(() => {
-			if (cache!.get(key) === result) cache!.delete(key);
-		});
+	const existing = cache.get(key);
+	if (existing) {
+		onLookup?.(existing.ready ? 'ready' : 'pending');
+		return existing.result;
 	}
+	onLookup?.('load');
+	const result = (async () => {
+		const value = (await internalJson(
+			binding,
+			origin,
+			`/_content/${key}/routing.json`
+		)) as Partial<ContentRouting> | null;
+		if (
+			!value ||
+			value.schemaVersion !== 1 ||
+			!Array.isArray(value.routes) ||
+			!value.routes.every((route) => safePath(route) && !isInternalContentPath(route))
+		)
+			throw new Error('Invalid content routing inventory');
+
+		const routes = new Set(value.routes);
+		if (
+			!value.assets ||
+			typeof value.assets !== 'object' ||
+			Array.isArray(value.assets) ||
+			!Object.entries(value.assets).every(
+				([route, target]) => safePath(route) && !isInternalContentPath(route) && safePath(target)
+			) ||
+			(value.htmlKeys !== undefined &&
+				(!value.htmlKeys ||
+					typeof value.htmlKeys !== 'object' ||
+					Array.isArray(value.htmlKeys) ||
+					!Object.entries(value.htmlKeys).every(
+						([route, hash]) => routes.has(route) && typeof hash === 'string' && digest.test(hash)
+					)))
+		)
+			throw new Error('Invalid content routing inventory');
+		return value as ContentRouting;
+	})();
+	const entry: RoutingCacheEntry = { result, ready: false };
+	cache.set(key, entry);
+	// Immutable snapshots can be memoized, but keep old deployments bounded.
+	if (cache.size > 4) cache.delete(cache.keys().next().value!);
+	void result.then(
+		() => {
+			entry.ready = true;
+		},
+		() => {
+			if (cache.get(key) === entry) cache.delete(key);
+		}
+	);
 	return result;
 }
 

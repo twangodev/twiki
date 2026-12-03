@@ -2,6 +2,7 @@ import { authenticateRequest } from './gate';
 import type { AuthEnv } from './auth';
 import { coursePackages, coursePackagePath, type ScopedContent } from './course-packages';
 import { isFileBrowserPath } from './publication';
+import { createServerTiming } from './server-timing';
 import {
 	cachedHtml,
 	contentContext,
@@ -12,7 +13,8 @@ import {
 	type AssetBinding,
 	type BackgroundContext,
 	type ContentContext,
-	type HtmlCache
+	type HtmlCache,
+	type RoutingLoadState
 } from './content-runtime';
 
 export interface RuntimeEnv extends AuthEnv {
@@ -55,9 +57,22 @@ export function createContentWorker(app: RuntimeApp, cache?: HtmlCache) {
 				published: boolean,
 				scope?: ScopedContent
 			) {
-				const selected = await descriptor();
-				const context = { ...contentContext(selected, edition), scope };
 				const reading = request.method === 'GET' || request.method === 'HEAD';
+				const timing =
+					published &&
+					reading &&
+					(url.pathname === '/' || url.pathname.startsWith('/_app/immutable/'))
+						? createServerTiming()
+						: undefined;
+				const endDescriptor = timing?.start('twiki-descriptor');
+				const selected = await descriptor();
+				endDescriptor?.();
+				const context = { ...contentContext(selected, edition), scope };
+				const versionResponse = (response: Response) => {
+					const versioned = versionedResponse(response, context);
+					if (versioned.ok || versioned.status === 304) timing?.appendTo(versioned.headers);
+					return versioned;
+				};
 				if (
 					published &&
 					reading &&
@@ -71,19 +86,33 @@ export function createContentWorker(app: RuntimeApp, cache?: HtmlCache) {
 					!request.headers.has('if-unmodified-since')
 				) {
 					const path = publicHomeAssetPath(context.snapshot, context.applicationVersion);
+					const endHome = timing?.start('twiki-home');
 					const asset = await env.ASSETS.fetch(
 						new Request(new URL(path, url.origin), { method: request.method })
 					);
+					endHome?.();
 					if (asset.status === 200) {
 						const headers = new Headers({
 							'Content-Type': 'text/html',
 							'X-SvelteKit-Page': 'true'
 						});
 						if (selected.publicHome.link) headers.set('Link', selected.publicHome.link);
-						return versionedResponse(new Response(asset.body, { headers }), context);
+						return versionResponse(new Response(asset.body, { headers }));
 					}
 				}
-				const routing = await contentRouting(env.ASSETS, url.origin, context);
+				const endRouting = timing?.start('twiki-routing');
+				let routingState: RoutingLoadState | undefined;
+				const routing = await contentRouting(
+					env.ASSETS,
+					url.origin,
+					context,
+					endRouting
+						? (state) => {
+								routingState = state;
+							}
+						: undefined
+				);
+				endRouting?.(routingState);
 				const routePath = url.pathname.endsWith('/__data.json')
 					? url.pathname.slice(0, -'/__data.json'.length) || '/'
 					: url.pathname.replace(/\/$/, '') || '/';
@@ -133,7 +162,9 @@ export function createContentWorker(app: RuntimeApp, cache?: HtmlCache) {
 				if (reading && !route && (!scope || target)) {
 					if (isFileBrowserPath(url.pathname) && !target)
 						return new Response('Not found', { status: 404 });
+					const endAsset = timing?.start('twiki-asset');
 					const response = await env.ASSETS.fetch(assetAliasRequest(request, target));
+					endAsset?.();
 					if (
 						(published || scope) &&
 						response.status >= 300 &&
@@ -141,17 +172,21 @@ export function createContentWorker(app: RuntimeApp, cache?: HtmlCache) {
 						response.status !== 304
 					)
 						return new Response('Publication unavailable', { status: 503 });
-					if (response.status !== 404 || published || scope)
-						return versionedResponse(response, context);
+					if (response.status !== 404 || published || scope) return versionResponse(response);
 				}
 				// Trust is carried in an object supplied by this Worker, never a request field.
 				const trustedEnv = { ...env, WISCONSIN_CONTENT_CONTEXT: context };
-				return versionedResponse(
-					await cachedHtml(request, context, routing, scope ? undefined : cache, background, () =>
-						app.fetch(request, trustedEnv, background)
-					),
-					context
+				const endHtml = timing?.start('twiki-html');
+				const response = await cachedHtml(
+					request,
+					context,
+					routing,
+					scope ? undefined : cache,
+					background,
+					() => app.fetch(request, trustedEnv, background)
 				);
+				endHtml?.();
+				return versionResponse(response);
 			}
 			return authenticateRequest(
 				request,
