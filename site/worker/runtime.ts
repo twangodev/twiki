@@ -1,7 +1,7 @@
 import { authenticateRequest } from './gate';
 import type { AuthEnv } from './auth';
 import { coursePackages, coursePackagePath, type ScopedContent } from './course-packages';
-import { isFileBrowserPath } from './publication';
+import { isFileBrowserPath, publicResponse } from './publication';
 import { createServerTiming } from './server-timing';
 import {
 	cachedHtml,
@@ -46,10 +46,46 @@ export function assetAliasRequest(request: Request, target?: string) {
 	return new Request(url, { method: request.method, headers });
 }
 
-export function createContentWorker(app: RuntimeApp, cache?: HtmlCache) {
+interface PublicApplication {
+	version: string;
+	assets: readonly string[];
+}
+
+function isAssetRedirect(response: Response) {
+	return response.status >= 300 && response.status < 400 && response.status !== 304;
+}
+
+export function createContentWorker(
+	app: RuntimeApp,
+	cache?: HtmlCache,
+	publicApplication?: PublicApplication | null
+) {
+	const publicAssets = new Set(publicApplication?.assets);
 	return {
-		fetch(request: Request, env: RuntimeEnv, background: BackgroundContext) {
+		async fetch(request: Request, env: RuntimeEnv, background: BackgroundContext) {
 			const url = new URL(request.url);
+			if (
+				publicApplication &&
+				url.origin === env.ORIGIN &&
+				(request.method === 'GET' || request.method === 'HEAD') &&
+				publicAssets.has(url.pathname)
+			) {
+				const timing = createServerTiming();
+				const endAsset = timing.start('twiki-asset');
+				let asset: Response;
+				try {
+					asset = await env.ASSETS.fetch(assetAliasRequest(request));
+				} catch {
+					asset = new Response('Publication unavailable', { status: 503 });
+				}
+				endAsset();
+				if (isAssetRedirect(asset))
+					asset = new Response('Publication unavailable', { status: 503 });
+				const response = publicResponse(asset, request);
+				response.headers.set('X-Wisconsin-Application-Version', publicApplication.version);
+				if (response.ok || response.status === 304) timing.appendTo(response.headers);
+				return response;
+			}
 			let pointer: ReturnType<typeof contentDescriptor> | undefined;
 			const descriptor = () => (pointer ??= contentDescriptor(env.ASSETS, url.origin));
 			async function serve(
@@ -165,12 +201,7 @@ export function createContentWorker(app: RuntimeApp, cache?: HtmlCache) {
 					const endAsset = timing?.start('twiki-asset');
 					const response = await env.ASSETS.fetch(assetAliasRequest(request, target));
 					endAsset?.();
-					if (
-						(published || scope) &&
-						response.status >= 300 &&
-						response.status < 400 &&
-						response.status !== 304
-					)
+					if ((published || scope) && isAssetRedirect(response))
 						return new Response('Publication unavailable', { status: 503 });
 					if (response.status !== 404 || published || scope) return versionResponse(response);
 				}

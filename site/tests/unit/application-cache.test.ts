@@ -44,6 +44,7 @@ function fixture() {
 	for (const [file, bytes] of Object.entries({
 		'worker.js': 'wrapper',
 		'svelte-worker.js': 'server',
+		'public-application.js': 'export default null;',
 		'prepared-worker/worker.json': '{"modules":[]}',
 		'application-assets.json': '{"schema":1}',
 		'cloudflare/_app/client.js': 'client',

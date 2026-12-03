@@ -6,7 +6,8 @@ import path from 'node:path';
 import {
 	captureRuntimeEdition,
 	packageRuntime,
-	promoteRuntimeProduct
+	promoteRuntimeProduct,
+	publicApplicationAssetPaths
 } from '../../tooling/lib/runtime-packaging';
 import { createAssetInventory, deploymentAsset } from '../../tooling/lib/deployment-manifest';
 import { sha256 } from '../../tooling/lib/deployment-config';
@@ -89,6 +90,27 @@ function edition(site: string, selected: 'public' | 'full', body = 'Published no
 }
 afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+test('the public asset list includes only deployed CSS and JS matching the compiled client', () => {
+	const { site, output } = fixture();
+	const kit = path.dirname(output);
+	const client = path.join(kit, 'output/client');
+	const asset = '/_app/immutable/assets/main-hash.css';
+	const replaced = '/_app/immutable/chunks/replaced.js';
+	const staticOnly = '/_app/immutable/chunks/static-only.js';
+	const map = '/_app/immutable/chunks/main-hash.js.map';
+	for (const name of [asset, replaced, map]) write(client, name, 'compiled');
+	const inventory = createAssetInventory(
+		Object.fromEntries(
+			[asset, replaced, map, staticOnly].map((name) => [
+				name,
+				deploymentAsset(Buffer.from(name === replaced ? 'overridden' : 'compiled'), name)
+			])
+		),
+		appVersion
+	);
+	expect(publicApplicationAssetPaths(site, kit, inventory)).toEqual([asset]);
 });
 
 test('runtime packages hidden immutable snapshots, neutral public bootstrap aliases and one exact deployment inventory', async () => {

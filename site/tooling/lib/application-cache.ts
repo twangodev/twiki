@@ -21,6 +21,7 @@ const schema = 1;
 const requiredFiles = [
 	'worker.js',
 	'svelte-worker.js',
+	'public-application.js',
 	'prepared-worker/worker.json',
 	'application-assets.json'
 ];

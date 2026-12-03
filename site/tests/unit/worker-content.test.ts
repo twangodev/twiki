@@ -392,6 +392,78 @@ describe('trusted Worker content snapshots', () => {
 		expect(reads).toBe(1);
 	});
 
+	test('only exact public build assets skip content routing and receive credential-free asset requests', async () => {
+		const stylesheet = '/_app/immutable/assets/site-hash.css';
+		const unlisted = '/_app/immutable/assets/other.css';
+		const requests: Request[] = [];
+		const env = {
+			ORIGIN: origin,
+			AUTH_MODE: 'none',
+			ASSETS: {
+				async fetch(request: Request) {
+					requests.push(request);
+					const path = new URL(request.url).pathname;
+					if (path === '/_content/current.json') return Response.json(descriptor);
+					if (path.endsWith('/routing.json')) return Response.json(routing);
+					if (path !== stylesheet) throw new Error('Unexpected asset request');
+					if (request.headers.has('If-None-Match')) return new Response(null, { status: 304 });
+					return new Response('body {}', { headers: { ETag: '"site"' } });
+				}
+			}
+		} as unknown as RuntimeEnv;
+		const worker = createContentWorker(
+			{
+				async fetch() {
+					throw new Error('Must not render an asset');
+				}
+			},
+			undefined,
+			{ version: applicationVersion, assets: [stylesheet] }
+		);
+		const get = await worker.fetch(
+			new Request(origin + stylesheet + '?v=1', {
+				headers: { Cookie: 'session=private', Authorization: 'Bearer private' }
+			}),
+			env,
+			context
+		);
+		expect(await get.text()).toBe('body {}');
+		expect(get.headers.get('Server-Timing')).toMatch(/^twiki-asset;dur=\d+\.\d$/);
+		expect(get.headers.get('Cache-Control')).toBe('no-store');
+		expect(get.headers.get('X-Wisconsin-Application-Version')).toBe(applicationVersion);
+		const head = await worker.fetch(
+			new Request(origin + stylesheet, { method: 'HEAD', headers: { 'If-None-Match': '"site"' } }),
+			env,
+			context
+		);
+		expect(head.status).toBe(304);
+		expect(await head.text()).toBe('');
+		expect(head.headers.get('Server-Timing')).toMatch(/^twiki-asset;dur=\d+\.\d$/);
+		expect(requests.map((request) => request.url)).toEqual([
+			origin + stylesheet,
+			origin + stylesheet
+		]);
+		expect(requests[0].headers.has('Cookie')).toBe(false);
+		expect(requests[0].headers.has('Authorization')).toBe(false);
+		expect(requests[1].headers.get('If-None-Match')).toBe('"site"');
+		expect(
+			(await worker.fetch(new Request('https://other.test' + stylesheet), env, context)).status
+		).toBe(421);
+		expect(
+			(await worker.fetch(new Request(origin + stylesheet, { method: 'POST' }), env, context))
+				.status
+		).toBe(404);
+		expect(
+			(await worker.fetch(new Request(origin + '/_content/current.json'), env, context)).status
+		).toBe(404);
+		expect(requests).toHaveLength(2);
+		expect((await worker.fetch(new Request(origin + unlisted), env, context)).status).toBe(404);
+		expect(requests.slice(2).map((request) => new URL(request.url).pathname)).toEqual([
+			'/_content/current.json',
+			`/_content/public/${publicSnapshot}/routing.json`
+		]);
+	});
+
 	test('failed authorization cannot consult full SSR cache', async () => {
 		const memory = memoryCache();
 		const binding: AssetBinding = {

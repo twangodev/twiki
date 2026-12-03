@@ -123,7 +123,6 @@ async function runtimeBuild(appOnly: boolean) {
 					},
 					abort.signal
 				);
-				await prepareWorker(site, path.join(output, 'prepared-worker'));
 				const inventory = await captureAssetInventory(
 					path.join(output, 'cloudflare'),
 					identity.identity,
@@ -134,6 +133,14 @@ async function runtimeBuild(appOnly: boolean) {
 						})
 					}
 				);
+				writeFileSync(
+					path.join(output, 'public-application.js'),
+					`export default ${JSON.stringify({
+						version: identity.applicationVersion,
+						assets: packaging.publicApplicationAssetPaths(site, output, inventory)
+					})};\n`
+				);
+				await prepareWorker(site, path.join(output, 'prepared-worker'));
 				writeFileSync(path.join(output, 'application-assets.json'), JSON.stringify(inventory));
 				if (app.applicationCacheIdentity(site, environment).identity !== identity.identity)
 					throw new Error('Application inputs changed during compilation');
