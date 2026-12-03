@@ -20,6 +20,7 @@
 	const contentVersion = $derived(getContentVersion());
 	let revision = $state(0);
 	let data = $state<GraphData | null>(null);
+	let requested = $state(false);
 	let failed = $state(false);
 	let renderReady = $state(false);
 	let expanded = $state(false);
@@ -41,12 +42,16 @@
 			: { x: innerWidth / 2, y: innerHeight / 2, width: 1, height: 1 };
 	}
 	async function openGraph() {
-		if (!data || expanded) return;
+		if (expanded) return;
 		opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		await bounds.set(homeBounds(), { instant: true });
+		const initialBounds = homeBounds();
 		expanded = true;
 		if (!wide) mode = 'global';
+		if (failed) revision++;
+		requested = true;
+		await bounds.set(initialBounds, { instant: true });
 		await tick();
+		if (!expanded || closing) return;
 		dialog.showModal();
 		void bounds.set(
 			{ x: 0, y: 0, width: innerWidth, height: innerHeight },
@@ -78,16 +83,25 @@
 				);
 		};
 		updateWidth();
+		const observer = new IntersectionObserver(([entry]) => {
+			if (entry.isIntersecting && media.matches) {
+				requested = true;
+				observer.disconnect();
+			}
+		});
+		observer.observe(slot);
 		media.addEventListener('change', updateWidth);
 		window.addEventListener('resize', resize);
 		const unsubscribe = onGraphInvalidated(() => revision++);
 		return () => {
+			observer.disconnect();
 			unsubscribe();
 			media.removeEventListener('change', updateWidth);
 			window.removeEventListener('resize', resize);
 		};
 	});
 	$effect(() => {
+		if (!requested) return;
 		const version = contentVersion;
 		void revision;
 		let cancelled = false;
@@ -118,7 +132,7 @@
 		};
 	});
 	function onKeydown(event: KeyboardEvent) {
-		if (data && event.key === 'g' && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
+		if (event.key === 'g' && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
 			event.preventDefault();
 			void (expanded ? closeGraph() : openGraph());
 		}
@@ -129,8 +143,7 @@
 
 <button
 	type="button"
-	class="doc-compact-graph cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface disabled:opacity-50"
-	disabled={!data}
+	class="doc-compact-graph cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface"
 	onclick={openGraph}>Open global graph</button
 >
 <section
@@ -201,7 +214,7 @@
 				class="graph-expand absolute top-1 right-1 size-6 rounded"
 				aria-label={expanded ? 'Close' : 'Expand graph'}
 				title={expanded ? 'Close graph (Escape)' : 'Expand graph'}
-				disabled={!data || closing}
+				disabled={closing}
 				onclick={() => (expanded ? closeGraph() : openGraph())}
 			>
 				{#if expanded}<X size={16} />{:else}<Maximize2 size={14} />{/if}

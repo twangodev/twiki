@@ -14,6 +14,22 @@ export interface FileIconTheme {
 	folders: Record<string, FolderIconVariants>;
 }
 
+export const defaultFileIcons: FileIconTheme = {
+	file: { light: 'file', dark: 'file' },
+	folder: {
+		light: 'folder',
+		dark: 'folder',
+		expanded: { light: 'folder-open', dark: 'folder-open' }
+	},
+	files: {},
+	folders: {}
+};
+
+export interface FileIconContext {
+	theme: () => FileIconTheme;
+	load: () => void;
+}
+
 export function selectFileIcon(
 	theme: FileIconTheme,
 	name: string,

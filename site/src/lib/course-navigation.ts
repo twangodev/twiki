@@ -68,14 +68,13 @@ export function courseOffering(
 	return { slug, label, title: heading?.[2] ?? (label === name ? '' : name), group };
 }
 
-export function groupCourses(
-	nav: NavNode[],
+export function groupCourses<T extends Pick<NavNode, 'segment' | 'title'>>(
+	courses: T[],
 	navigation: NavigationSettings,
 	query = ''
-): [string, NavNode[]][] {
+): [string, T[]][] {
 	const needle = query.toLowerCase().trim();
-	const entries = nav
-		.filter((node) => isCourse(node, navigation))
+	const entries = courses
 		.map((node) => ({
 			node,
 			label: courseLabel(node, navigation),
@@ -88,7 +87,7 @@ export function groupCourses(
 		const groupOrder = a.group.order === b.group.order ? 0 : a.group.order - b.group.order;
 		return groupOrder || a.label.localeCompare(b.label, undefined, { numeric: true });
 	});
-	const groups = new Map<string, NavNode[]>();
+	const groups = new Map<string, T[]>();
 	for (const { node, group } of entries)
 		groups.set(group.label, [...(groups.get(group.label) ?? []), node]);
 	return [...groups];

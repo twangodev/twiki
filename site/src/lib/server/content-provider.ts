@@ -1,5 +1,5 @@
 import type { ContentManifest, NavNode, PageDoc } from '../types';
-import type { FileIconTheme } from '../file-icons';
+import { defaultFileIcons, type FileIconTheme } from '../file-icons';
 import { createContentModel, isLockedPageOutline } from './content-model';
 import type { ContentContext } from '../../../worker/content-runtime';
 import { scopedContentProvider } from './scoped-content';
@@ -195,19 +195,12 @@ export function emptyContentProvider(): ContentProvider {
 		tree: { name: '', slug: '', title: '', children: [], pages: [] },
 		graph: { nodes: [], links: [] }
 	};
-	const file = { light: 'file', dark: 'file' };
-	const folder = {
-		light: 'folder',
-		dark: 'folder',
-		expanded: { light: 'folder-open', dark: 'folder-open' }
-	};
 	return provider(
 		{ edition: 'public', snapshot: 'application-shell', applicationVersion: 'application-shell' },
 		async (fileName) => {
 			if (fileName === 'manifest.json') return JSON.stringify(manifest);
 			if (fileName === 'nav.json') return '[]';
-			if (fileName === 'file-icons.json')
-				return JSON.stringify({ file, folder, files: {}, folders: {} });
+			if (fileName === 'file-icons.json') return JSON.stringify(defaultFileIcons);
 			throw new Error('No content in application-only build');
 		}
 	);

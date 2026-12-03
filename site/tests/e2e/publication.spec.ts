@@ -10,6 +10,61 @@ const note = '/sp99-cs101/notes/public';
 const privateNote = '/sp99-cs101/notes/slides';
 const canaries = /(?:root|lecture|overview|history|answer|exam|draft)privatecanary/;
 
+test('the signed-out mobile homepage sends course links and loads its graph on demand', async ({
+	browser,
+	baseURL,
+	request
+}) => {
+	expect(await (await request.get('/')).text()).toContain('rootprivatecanary');
+	const context = await browser.newContext({
+		baseURL,
+		viewport: { width: 390, height: 844 },
+		storageState: { cookies: [], origins: [] }
+	});
+	try {
+		const page = await context.newPage();
+		let graphRequests = 0;
+		let iconRequests = 0;
+		page.on('request', (request) => {
+			const path = new URL(request.url()).pathname;
+			if (path === '/graph.json') graphRequests++;
+			if (path === '/file-icons.json') iconRequests++;
+		});
+		const document = (await page.goto('/'))!;
+		const html = await document.text();
+		expect(html).not.toMatch(canaries);
+		expect(html).not.toContain('fileIcons:');
+		expect(html).not.toContain('segment:"public"');
+		await expect(
+			page.getByRole('link', { name: 'CS 101', exact: true, includeHidden: true })
+		).toHaveAttribute('href', /^\/sp99-cs101(?:\/README)?$/);
+		await expect(page.getByRole('button', { name: 'Toggle navigation' })).toBeEnabled();
+		expect(graphRequests).toBe(0);
+		const graph = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === '/graph.json'
+		);
+		await page.getByRole('button', { name: 'Open global graph' }).click();
+		expect((await graph).ok()).toBe(true);
+		await expect(page.getByRole('dialog', { name: 'Graph canvas' })).toBeVisible();
+		expect(graphRequests).toBe(1);
+		await page.getByRole('button', { name: 'Close', exact: true }).click();
+		await page.setViewportSize({ width: 1600, height: 900 });
+		await page.getByRole('link', { name: 'CS 101', exact: true }).click();
+		const explorer = page.getByRole('group', { name: 'Explorer view' });
+		await expect(explorer).toBeVisible();
+		expect(iconRequests).toBe(0);
+		const icons = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === '/file-icons.json'
+		);
+		await explorer.getByRole('button', { name: 'Files' }).click();
+		expect((await icons).ok()).toBe(true);
+		await expect(page.locator('[data-file-icon]').first()).toBeVisible();
+		expect(iconRequests).toBe(1);
+	} finally {
+		await context.close();
+	}
+});
+
 test('runtime content assets are unreachable even with an authenticated session', async ({
 	browser,
 	baseURL,

@@ -16,6 +16,7 @@ import path from 'node:path';
 import type { ContentManifest, PageDoc } from '../../src/lib/types';
 import { fileRoute } from '../../src/lib/files';
 import { createContentModel, isLockedPageOutline } from '../../src/lib/server/content-model';
+import { publicHomeAssetPath, type ContentContext } from '../../worker/content-runtime';
 import { captureAssetHashes } from './asset-hash-cache';
 import { sha256 } from './deployment-config';
 import {
@@ -129,6 +130,7 @@ export function captureRuntimeEdition(
 		'/index.xml',
 		'/sitemap.xml',
 		'/graph.json',
+		'/file-icons.json',
 		'/robots.txt',
 		'/404',
 		...model.contentEntries().map((route) => (route ? '/' + route : '/')),
@@ -181,12 +183,13 @@ export function captureRuntimeEdition(
 	return { edition, metadata, staticRoot, routes: [...routes].sort(), staticAssets, sources };
 }
 
-export function packageRuntime(
+export async function packageRuntime(
 	site: string,
 	output: string,
 	applicationVersion: string,
 	editions: CapturedEdition[],
-	appInventory: AssetInventory
+	appInventory: AssetInventory,
+	renderHome?: (context: ContentContext) => Promise<Response>
 ) {
 	if (
 		!/^[a-f0-9]{64}$/.test(applicationVersion) ||
@@ -249,11 +252,37 @@ export function packageRuntime(
 		for (const [name, value] of Object.entries(assets))
 			ownership[name] = { owner: edition.edition, sha256: value.sha256, size: value.size };
 	}
+	const controlAssets: Record<string, DeploymentAsset> = Object.create(null);
+	let publicHome: { link: string | null } | undefined;
+	if (renderHome) {
+		const response = await renderHome({
+			edition: 'public',
+			snapshot: snapshots.public,
+			applicationVersion
+		});
+		if (response.status >= 500) throw new Error('Unable to render the public homepage');
+		if (
+			response.status === 200 &&
+			response.headers.get('Content-Type')?.startsWith('text/html') &&
+			!response.headers.has('Set-Cookie') &&
+			!response.headers.has('Vary') &&
+			!response.headers.has('Content-Security-Policy') &&
+			!response.headers.has('Content-Security-Policy-Report-Only') &&
+			!/(?:private|no-store)/i.test(response.headers.get('Cache-Control') ?? '')
+		) {
+			const filename = publicHomeAssetPath(snapshots.public, applicationVersion);
+			const destination = path.join(output, filename);
+			writeFileSync(destination, Buffer.from(await response.arrayBuffer()));
+			controlAssets[filename] = asset(site, destination, filename);
+			publicHome = { link: response.headers.get('Link') };
+		}
+	}
 	const descriptor = Buffer.from(
 		JSON.stringify({
 			schemaVersion: 1,
 			applicationVersion,
 			snapshots,
+			publicHome,
 			...(editions.some((edition) => existsSync(path.join(edition.metadata, 'courses.json'))) && {
 				coursePackages: true
 			})
@@ -263,16 +292,11 @@ export function packageRuntime(
 	const currentPath = path.join(output, '_content/current.json');
 	mkdirSync(path.dirname(currentPath), { recursive: true });
 	writeFileSync(currentPath, descriptor); // Immutable snapshots are complete before the current pointer appears.
-	const control = createAssetInventory(
-		{ '/_content/current.json': asset(site, currentPath, '/_content/current.json') },
-		provenance
-	);
+	controlAssets['/_content/current.json'] = asset(site, currentPath, '/_content/current.json');
+	const control = createAssetInventory(controlAssets, provenance);
 	pieces.push({ owner: 'current', inventory: control });
-	ownership['/_content/current.json'] = {
-		owner: 'current',
-		sha256: control.assets['/_content/current.json'].sha256,
-		size: descriptor.length
-	};
+	for (const [name, value] of Object.entries(controlAssets))
+		ownership[name] = { owner: 'current', sha256: value.sha256, size: value.size };
 	const inventory = mergeVerifiedInventories({
 		pieces,
 		expectedProducts: Object.fromEntries(

@@ -12,7 +12,8 @@
 	import { siGithub } from 'simple-icons';
 	const publicEdition = $derived(page.data.edition === 'public');
 	import type { NavNode } from '$lib/types';
-	import { courseGroup, courseLabel, groupCourses, isCourse } from '$lib/course-navigation';
+	import { courseGroup, courseLabel, groupCourses } from '$lib/course-navigation';
+	import type { NavigationView } from '$lib/server/navigation';
 	import { isNotebookRoute } from '$lib/notebook-nav';
 	import { authEnabled, site } from '$lib/config';
 	import { ThemeToggle } from '$lib/components/ui';
@@ -24,13 +25,11 @@
 	import { fileWorkspace } from '$lib/components/files/file-workspace.svelte';
 	import { SearchButton } from '$lib/components/search';
 
-	const { nav }: { nav: NavNode[] } = $props();
+	const { navigation }: { navigation: NavigationView } = $props();
 	const workspace = fileWorkspace();
 	const uid = $props.id();
 	const path = $derived(decodeURI(page.url.pathname));
-	const course = $derived(
-		nav.find((node) => isCourse(node, site.navigation) && path.split('/')[1] === node.segment)
-	);
+	const course = $derived(navigation.course);
 	const courseNodes = $derived(
 		(course?.children.length
 			? course.children
@@ -59,7 +58,9 @@
 	);
 	let choosing = $state(false);
 	let explorer = $derived<'notes' | 'files'>(
-		page.data.kind === 'file-browser' && !isNotebookRoute(nav, path) ? 'files' : 'notes'
+		page.data.kind === 'file-browser' && !isNotebookRoute(course ? [course] : [], path)
+			? 'files'
+			: 'notes'
 	);
 	let query = $state('');
 	let search: HTMLInputElement | undefined;
@@ -69,17 +70,10 @@
 	function caption(node: NavNode) {
 		return courseGroup(node, site.navigation).label || site.navigation.workspace;
 	}
-	function label(node: NavNode) {
+	function label(node: Pick<NavNode, 'segment' | 'title'>) {
 		return courseLabel(node, site.navigation);
 	}
-	function landing(node: NavNode) {
-		return (
-			node.children.find((child) => ['README', 'index'].includes(child.segment))?.route ??
-			node.route ??
-			'/'
-		);
-	}
-	const groups = $derived(groupCourses(nav, site.navigation, query));
+	const groups = $derived(groupCourses(navigation.courses, site.navigation, query));
 	async function toggleCourses() {
 		choosing = !choosing;
 		query = '';
@@ -118,7 +112,7 @@
 			}
 			return found;
 		}
-		reveal(nav);
+		reveal(courseNodes);
 		expanded = next;
 		revealActiveLink();
 	});
@@ -148,7 +142,7 @@
 	</button>
 	{#if course && !choosing}
 		<div
-			class="inline-flex shrink-0 self-start gap-0.5 rounded-full bg-surface p-0.5"
+			class="inline-flex shrink-0 gap-0.5 self-start rounded-full bg-surface p-0.5"
 			role="group"
 			aria-label="Explorer view"
 		>
@@ -197,16 +191,16 @@
 					{#each courses as item (item.segment)}
 						<a
 							class="course-option"
-							href={landing(item)}
+							href={item.route}
 							onclick={() => (choosing = false)}
-							aria-current={item === course ? 'true' : undefined}>{label(item)}</a
+							aria-current={item.segment === course?.segment ? 'true' : undefined}>{label(item)}</a
 						>
 					{/each}
 				{/each}
 				{#if !groups.length}<p class="empty">No matches for “{query}”.</p>{/if}
 				<div class="workspace-links">
 					<a class="course-option" href="/">{site.navigation.home}</a>
-					{#each nav.filter((node) => !isCourse(node, site.navigation) && node.route) as node (node.segment)}<a
+					{#each navigation.workspaceLinks as node (node.segment)}<a
 							class="course-option"
 							href={node.route}>{node.title}</a
 						>{/each}

@@ -1,55 +1,10 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import type { NavNode } from '$lib/types';
+	import type { NavigationView } from '$lib/server/navigation';
 	import { cn } from '$lib/utils';
 
-	interface Props {
-		nav: NavNode[];
-	}
-
-	interface PagerItem {
-		title: string;
-		route: string;
-	}
-
-	const { nav }: Props = $props();
-
-	const pages = $derived(flattenNav(nav));
-	const currentRoute = $derived(normalizeRoute(page.url.pathname));
-	const currentIndex = $derived(pages.findIndex((item) => item.route === currentRoute));
-	const previousPage = $derived(currentIndex > 0 ? pages[currentIndex - 1] : undefined);
-	const nextPage = $derived(
-		currentIndex >= 0 && currentIndex < pages.length - 1 ? pages[currentIndex + 1] : undefined
-	);
-
-	function flattenNav(nodes: NavNode[]): PagerItem[] {
-		const items: PagerItem[] = [];
-		const seenRoutes = new Set<string>();
-
-		function visit(node: NavNode): void {
-			if (node.route) {
-				const route = normalizeRoute(node.route);
-				if (!seenRoutes.has(route)) {
-					seenRoutes.add(route);
-					items.push({ title: node.title, route });
-				}
-			}
-
-			for (const child of node.children) visit(child);
-		}
-
-		for (const node of nodes) visit(node);
-		return items;
-	}
-
-	/** trailingSlash is 'never' on this site: compare routes without it. */
-	function normalizeRoute(path: string): string {
-		let normalized = path.startsWith('/') ? path : `/${path}`;
-		if (normalized.length > 1 && normalized.endsWith('/')) normalized = normalized.slice(0, -1);
-		return normalized;
-	}
+	const { previousPage, nextPage }: Pick<NavigationView, 'previousPage' | 'nextPage'> = $props();
 
 	const linkClass =
 		'group flex min-h-16 items-center gap-3 rounded-md border border-border px-4 py-3 no-underline transition-colors hover:border-accent hover:bg-surface focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none';

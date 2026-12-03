@@ -7,6 +7,7 @@ import {
 	contentContext,
 	contentDescriptor,
 	contentRouting,
+	publicHomeAssetPath,
 	versionedResponse,
 	type AssetBinding,
 	type BackgroundContext,
@@ -54,9 +55,35 @@ export function createContentWorker(app: RuntimeApp, cache?: HtmlCache) {
 				published: boolean,
 				scope?: ScopedContent
 			) {
-				const context = { ...contentContext(await descriptor(), edition), scope };
-				const routing = await contentRouting(env.ASSETS, url.origin, context);
+				const selected = await descriptor();
+				const context = { ...contentContext(selected, edition), scope };
 				const reading = request.method === 'GET' || request.method === 'HEAD';
+				if (
+					published &&
+					reading &&
+					selected.publicHome &&
+					url.pathname === '/' &&
+					!url.search &&
+					!request.headers.has('range') &&
+					!request.headers.has('if-none-match') &&
+					!request.headers.has('if-match') &&
+					!request.headers.has('if-modified-since') &&
+					!request.headers.has('if-unmodified-since')
+				) {
+					const path = publicHomeAssetPath(context.snapshot, context.applicationVersion);
+					const asset = await env.ASSETS.fetch(
+						new Request(new URL(path, url.origin), { method: request.method })
+					);
+					if (asset.status === 200) {
+						const headers = new Headers({
+							'Content-Type': 'text/html',
+							'X-SvelteKit-Page': 'true'
+						});
+						if (selected.publicHome.link) headers.set('Link', selected.publicHome.link);
+						return versionedResponse(new Response(asset.body, { headers }), context);
+					}
+				}
+				const routing = await contentRouting(env.ASSETS, url.origin, context);
 				const routePath = url.pathname.endsWith('/__data.json')
 					? url.pathname.slice(0, -'/__data.json'.length) || '/'
 					: url.pathname.replace(/\/$/, '') || '/';

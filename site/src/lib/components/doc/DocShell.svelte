@@ -4,7 +4,7 @@
 	import Menu from '@lucide/svelte/icons/menu';
 	import { onMount, type Snippet } from 'svelte';
 	import { provideFileWorkspace } from '$lib/components/files/file-workspace.svelte';
-	import type { NavNode } from '$lib/types';
+	import type { NavigationView } from '$lib/server/navigation';
 	import { site } from '$lib/config';
 	import { ThemeToggle } from '$lib/components/ui';
 	import IconButton from '../ui/IconButton.svelte';
@@ -18,11 +18,11 @@
 	import { createHeadingTracker } from './heading-tracker.svelte';
 
 	interface Props {
-		nav: NavNode[];
+		navigation: NavigationView;
 		children: Snippet;
 	}
 
-	const { nav, children }: Props = $props();
+	const { navigation, children }: Props = $props();
 	const workspace = provideFileWorkspace();
 	onMount(() => workspace.restore());
 
@@ -68,7 +68,7 @@
 	</header>
 
 	<aside class={['doc-sidebar-left border-r border-border bg-bg', mobileNavOpen && 'doc-nav-open']}>
-		<Sidebar {nav} />
+		<Sidebar {navigation} />
 	</aside>
 
 	{#if readerMode.enabled}
@@ -93,7 +93,7 @@
 	<main class="doc-main min-w-0" class:doc-main-files={railPageData.kind === 'file-browser'}>
 		<div class={railPageData.kind === 'file-browser' ? 'h-full w-full' : 'mx-auto max-w-3xl'}>
 			{@render children()}
-			<DocPager {nav} />
+			<DocPager previousPage={navigation.previousPage} nextPage={navigation.nextPage} />
 		</div>
 	</main>
 
