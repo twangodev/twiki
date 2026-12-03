@@ -121,7 +121,12 @@ export async function contentRouting(
 				!value ||
 				value.schemaVersion !== 1 ||
 				!Array.isArray(value.routes) ||
-				!value.routes.every((route) => safePath(route) && !isInternalContentPath(route)) ||
+				!value.routes.every((route) => safePath(route) && !isInternalContentPath(route))
+			)
+				throw new Error('Invalid content routing inventory');
+
+			const routes = new Set(value.routes);
+			if (
 				!value.assets ||
 				typeof value.assets !== 'object' ||
 				Array.isArray(value.assets) ||
@@ -133,8 +138,7 @@ export async function contentRouting(
 						typeof value.htmlKeys !== 'object' ||
 						Array.isArray(value.htmlKeys) ||
 						!Object.entries(value.htmlKeys).every(
-							([route, hash]) =>
-								value.routes!.includes(route) && typeof hash === 'string' && digest.test(hash)
+							([route, hash]) => routes.has(route) && typeof hash === 'string' && digest.test(hash)
 						)))
 			)
 				throw new Error('Invalid content routing inventory');
