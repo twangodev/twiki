@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/twangodev/twiki/compare/v0.11.0...v0.11.1) (2026-12-03)
+
+
+### Performance Improvements
+
+* **worker:** serve public application assets directly ([#34](https://github.com/twangodev/twiki/issues/34)) ([f26cdd1](https://github.com/twangodev/twiki/commit/f26cdd11e2b931da27f819db53ba6c3a5a523349))
+
 ## [0.11.0](https://github.com/twangodev/twiki/compare/v0.10.3...v0.11.0) (2026-12-03)
 
 
