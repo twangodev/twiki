@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/twangodev/twiki/compare/v0.11.1...v0.12.0) (2026-12-08)
+
+
+### Features
+
+* configure the sidebar GitHub repository ([#36](https://github.com/twangodev/twiki/issues/36)) ([01951eb](https://github.com/twangodev/twiki/commit/01951ebba3602bb542a210dfc21be545045ed2ac))
+
 ## [0.11.1](https://github.com/twangodev/twiki/compare/v0.11.0...v0.11.1) (2026-12-03)
 
 
