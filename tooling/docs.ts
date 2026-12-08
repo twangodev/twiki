@@ -32,6 +32,7 @@ outputs.set(
 );
 interface Field {
   type?: string;
+  anyOf?: Field[];
   enum?: string[];
   const?: unknown;
   description?: string;
@@ -46,11 +47,13 @@ config +=
 function fields(object: Field, prefix = "") {
   for (const [name, property] of Object.entries(object.properties ?? {})) {
     const key = prefix + name;
-    const type = property.enum
-      ? property.enum.map((v) => `\`${v}\``).join(", ")
-      : property.const !== undefined
-        ? `\`${JSON.stringify(property.const)}\``
-        : property.type;
+    const type =
+      property.anyOf?.map((option) => option.type).join(", ") ??
+      (property.enum
+        ? property.enum.map((v) => `\`${v}\``).join(", ")
+        : property.const !== undefined
+          ? `\`${JSON.stringify(property.const)}\``
+          : property.type);
     config += `| \`${key}\` | ${cell(type)} | ${object.required?.includes(name) ? "Yes, when parent exists" : "No"} | ${property.default === undefined ? "—" : cell("`" + JSON.stringify(property.default) + "`")} | ${cell(property.description)} |\n`;
     if (property.properties) fields(property, key + ".");
   }

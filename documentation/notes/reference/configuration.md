@@ -22,6 +22,7 @@ For editor completion, add `"$schema": "./node_modules/@twango/twiki/cli/twiki.s
 | `site.name` | string | No | `"twiki"` | Site name shown in navigation. |
 | `site.title` | string | No | `"twiki"` | Default page title. |
 | `site.url` | string | No | `"http://localhost:5173"` | Canonical HTTP or HTTPS origin. |
+| `site.repository` | string, null | No | — | HTTPS GitHub repository URL for the sidebar. Omit to detect it from the Git origin at build time. Set to null to hide the icon. |
 | `site.description` | string | No | `"Notes, ideas, and reference material."` | Default site description. |
 | `site.author` | object | No | — |  |
 | `site.author.name` | string | No | `""` |  |

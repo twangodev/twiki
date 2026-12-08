@@ -219,18 +219,20 @@
 		{/if}
 	</nav>
 	<div class="flex shrink-0 items-center justify-between border-t border-border pt-3">
-		<a
-			href="https://github.com/twangodev/twiki"
-			target="_blank"
-			rel="noopener noreferrer"
-			aria-label="Source on GitHub"
-			title="Source on GitHub"
-			class="inline-flex size-9 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-text"
-		>
-			<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-				<path d={siGithub.path} />
-			</svg>
-		</a>
+		{#if site.repository}
+			<a
+				href={site.repository}
+				target="_blank"
+				rel="noopener noreferrer"
+				aria-label="Source on GitHub"
+				title="Source on GitHub"
+				class="inline-flex size-9 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-text"
+			>
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+					<path d={siGithub.path} />
+				</svg>
+			</a>
+		{/if}
 		<ThemeToggle /><ReaderModeToggle />
 		{#if authEnabled}
 			<AccessLink />

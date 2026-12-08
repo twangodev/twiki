@@ -58,6 +58,18 @@
           "type": "string",
           "format": "uri"
         },
+        "repository": {
+          "description": "HTTPS GitHub repository URL for the sidebar. Omit to detect it from the Git origin at build time. Set to null to hide the icon.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^https:\\/\\/github\\.com\\/[A-Za-z0-9-]+\\/(?!\\.{1,2}\\/?$)[A-Za-z0-9_.-]+\\/?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "description": {
           "default": "Notes, ideas, and reference material.",
           "description": "Default site description.",

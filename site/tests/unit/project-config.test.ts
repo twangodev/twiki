@@ -212,9 +212,52 @@ describe('consumer project configuration and discovery', () => {
 				{ version: 1, publication: ['public'] },
 				{ version: 1, discovery: 'shell' },
 				{ version: 1, site: { url: 'javascript:alert(1)' } },
+				{ version: 1, site: { repository: 'https://github.com@elsewhere.example/org/repo' } },
 				{ version: 1, site: { author: { name: 4 } } }
 			])
 				expect(() => parseProjectConfig(input)).toThrow();
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+	test('uses a configured repository or publishes a credential-free GitHub origin', () => {
+		const root = temporary();
+		try {
+			const staged = path.join(root, 'build/twiki/site');
+			const config = path.join(root, 'twiki.config.json');
+			const project = () => resolveProject(staged, root, { TWIKI_PROJECT_ROOT: root });
+			expect(project().site.repository).toBeUndefined();
+
+			git(root, 'init');
+			const repository = 'https://github.com/owner/repo';
+			for (const remote of [
+				'git@github.com:owner/repo.git',
+			'ssh://git@GitHub.com/owner/repo.git',
+				'https://user:credential@github.com/owner/repo.git'
+			]) {
+				git(root, 'config', 'remote.origin.url', remote);
+				writeProjectSiteConfig(staged, project());
+				const metadata = readFileSync(path.join(staged, 'src/lib/site-config.json'), 'utf8');
+				expect(JSON.parse(metadata).repository).toBe(repository);
+				expect(metadata).not.toContain('credential');
+			}
+
+			git(root, 'config', '--add', 'remote.origin.url', 'https://git.example/mirror/repo.git');
+			expect(project().site.repository).toBe(repository);
+
+			for (const override of ['https://github.com/another/source', null]) {
+				writeFileSync(config, JSON.stringify({ version: 1, site: { repository: override } }));
+				expect(project().site.repository).toBe(override);
+			}
+			rmSync(config);
+			git(
+				root,
+				'config',
+				'--replace-all',
+				'remote.origin.url',
+				'https://github.com.evil.example/owner/repo.git'
+			);
+			expect(project().site.repository).toBeUndefined();
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
