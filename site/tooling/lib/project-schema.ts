@@ -60,6 +60,12 @@ const authorSchema = z.strictObject({
 	github: z.string().default(''),
 	email: z.string().default('')
 });
+export const repositoryUrlSchema = z
+	.string()
+	.regex(
+		/^https:\/\/github\.com\/[A-Za-z0-9-]+\/(?!\.{1,2}\/?$)[A-Za-z0-9_.-]+\/?$/,
+		'Must be an HTTPS GitHub repository URL'
+	);
 export const siteSchema = z.strictObject({
 	favicon: z.string().min(1).optional().describe('Path to a custom ICO favicon, relative to the project root. Omit to use the Twiki favicon.'),
 	name: z.string().default('twiki').describe('Site name shown in navigation.'),
@@ -68,6 +74,12 @@ export const siteSchema = z.strictObject({
 		.url({ protocol: /^https?$/ })
 		.default('http://localhost:5173')
 		.describe('Canonical HTTP or HTTPS origin.'),
+	repository: repositoryUrlSchema
+		.nullable()
+		.optional()
+		.describe(
+			'HTTPS GitHub repository URL for the sidebar. Omit to detect it from the Git origin at build time. Set to null to hide the icon.'
+		),
 	description: z
 		.string()
 		.default('Notes, ideas, and reference material.')

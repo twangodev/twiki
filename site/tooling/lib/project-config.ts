@@ -14,6 +14,7 @@ import { writeChanged } from './output';
 
 import {
 	projectSchema,
+	repositoryUrlSchema,
 	siteDefaults as defaults,
 	type ProjectConfig,
 	type SiteMetadata
@@ -40,6 +41,29 @@ export function parseProjectConfig(value: unknown): ProjectConfig {
 		);
 	return result.data;
 }
+
+function gitHubOrigin(root: string): string | undefined {
+	let remote: string;
+	try {
+		remote = execFileSync(
+			'git',
+			['-C', root, 'config', '--local', '--null', '--get-all', 'remote.origin.url'],
+			{ encoding: 'utf8', stdio: 'pipe' }
+		).split('\0', 1)[0];
+	} catch {
+		return;
+	}
+	const url = URL.parse(remote.replace(/^(?:[^@/:]+@)?github\.com:/i, 'ssh://github.com/'));
+	if (
+		!url ||
+		url.hostname.toLowerCase() !== 'github.com' ||
+		!['https:', 'http:', 'ssh:', 'git:'].includes(url.protocol)
+	)
+		return;
+	const repo = url.pathname.replace(/\/$/, '').replace(/\.git$/i, '');
+	return repositoryUrlSchema.safeParse(`https://github.com${repo}`).data;
+}
+
 /** All writable engine state belongs to siteDir; project/content roots are read-only inputs. */
 export function resolveProject(
 	siteDir = process.cwd(),
@@ -73,6 +97,7 @@ export function resolveProject(
 		environment.TWIKI_CONTENT_DIR ?? config.contentDir ?? (explicit ? '.' : 'content')
 	);
 	const contentDir = existsSync(selectedContent) ? realpathSync(selectedContent) : selectedContent;
+	const repository = config.site?.repository;
 	return {
 		root,
 		contentDir,
@@ -82,6 +107,7 @@ export function resolveProject(
 		site: {
 			...defaults,
 			...config.site,
+			repository: repository === undefined ? gitHubOrigin(root) : repository,
 			author: { ...defaults.author, ...config.site?.author },
 			navigation: {
 				...defaults.navigation,

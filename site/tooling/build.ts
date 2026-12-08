@@ -1,4 +1,4 @@
-import { resolveProject } from './lib/project-config';
+import { resolveProject, writeProjectSiteConfig } from './lib/project-config';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -78,9 +78,10 @@ async function runtimeBuild(appOnly: boolean) {
 		const { readDeploymentConfig } = await import('./lib/deployment-config');
 		const packaging = await import('./lib/runtime-packaging');
 		const { contentInputFingerprint } = await import('./lib/dev-state');
+		const project = resolveProject(site);
+		writeProjectSiteConfig(site, project);
 		const environment = app.applicationEnvironment();
 		const identity = app.applicationCacheIdentity(site, environment);
-		const project = resolveProject(site);
 		const contentRepo = project.root;
 		const contentInputs = appOnly
 			? ''
@@ -260,6 +261,7 @@ async function staticBuild() {
 	const project = resolveProject(site);
 	if (project.publication !== 'public')
 		throw new Error('Static export requires publication: "public"');
+	writeProjectSiteConfig(site, project);
 	const { applicationVersion } = await import('./lib/app-version.js');
 	const { contentInputFingerprint } = await import('./lib/dev-state');
 	const environment = {
