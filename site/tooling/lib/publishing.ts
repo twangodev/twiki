@@ -1,14 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parseDocument } from 'yaml';
 import {
-	declaredContentCourses,
+	discoverSourceFiles,
 	projectSourceFilter,
 	resolveProject,
 	projectIdentity,
-	sourceRepository,
 	type ResolvedProject
 } from './project-config';
 import type { ContentLicense } from '../../src/lib/content-license';
@@ -118,28 +116,23 @@ export function coursePolicies(
 	const saved = snapshot?.get(key);
 	if (saved) return saved;
 	const policies = new Map<string, PublishPolicy>();
-	for (const course of declaredContentCourses(project)) {
-		const file = path.join(course.directory, 'publish.yaml');
-		if (!existsSync(file)) continue;
+	const visible = projectSourceFilter(project);
+	const directories = [
+		'',
+		...readdirSync(project.contentDir, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => entry.name)
+	];
+	const tracked = project.discovery === 'git' ? new Set(discoverSourceFiles(project)) : undefined;
+	for (const directory of directories) {
+		const relative = path.posix.join(directory, 'publish.yaml');
+		const file = path.join(project.contentDir, relative);
+		if (!visible(relative) || !existsSync(file)) continue;
 		try {
 			if (!lstatSync(file).isFile() || realpathSync(file) !== file)
 				throw new Error('Policy must be a regular file');
-			const repository = sourceRepository(project, course.directory);
-			if (repository) {
-				if (
-					!repository.tracked
-						.toString()
-						.split('\0')
-						.some((entry) => entry.slice(entry.indexOf('\t') + 1) === 'publish.yaml')
-				)
-					throw new Error('Policy must be tracked by its course repository');
-			} else
-				execFileSync(
-					'git',
-					['-C', course.directory, 'ls-files', '--error-unmatch', '--', 'publish.yaml'],
-					{ stdio: 'pipe' }
-				);
-			policies.set(course.name, parsePublishPolicy(readFileSync(file, 'utf8')));
+			if (tracked && !tracked.has(relative)) throw new Error('Policy must be tracked in Git');
+			policies.set(directory, parsePublishPolicy(readFileSync(file, 'utf8')));
 		} catch (error) {
 			throw new Error(`${file}: invalid or untracked publication policy`, { cause: error });
 		}
@@ -163,15 +156,16 @@ export function publicationResolver(
 		return (_relative: string) => ({ public: false, reason: 'Project publication is private.' });
 	const policies = coursePolicies(repo, project);
 	return (relative: string) => {
-		const [course, ...segments] = relative.split('/');
-		if (!segments.length)
-			return {
-				public: false,
-				reason: 'Root notes are private; publish.yaml applies to course content.'
-			};
-		const decision = publicationDecision(segments.join('/'), policies.get(course));
-		return { ...decision, reason: `${course}/publish.yaml: ${decision.reason}` };
+		const directory = policyDirectory(relative);
+		const file = relative.slice(directory ? directory.length + 1 : 0);
+		const decision = publicationDecision(file, policies.get(directory));
+		return { ...decision, reason: `${path.posix.join(directory, 'publish.yaml')}: ${decision.reason}` };
 	};
+}
+
+function policyDirectory(relative: string) {
+	const separator = relative.indexOf('/');
+	return separator === -1 ? '' : relative.slice(0, separator);
 }
 
 export function publicationFilter(repo: string, project = resolveProject(process.cwd(), repo)) {
@@ -181,5 +175,5 @@ export function publicationFilter(repo: string, project = resolveProject(process
 
 export function courseLicenseResolver(repo: string, project = resolveProject(process.cwd(), repo)) {
 	const policies = coursePolicies(repo, project);
-	return (relative: string) => policies.get(relative.split('/')[0])?.license;
+	return (relative: string) => policies.get(policyDirectory(relative))?.license;
 }

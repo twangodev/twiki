@@ -33,6 +33,11 @@
         "policies"
       ]
     },
+    "showLockedOutlines": {
+      "default": true,
+      "description": "Include private note titles and outlines in the public edition.",
+      "type": "boolean"
+    },
     "site": {
       "description": "Branding, canonical URL, author and navigation settings.",
       "type": "object",

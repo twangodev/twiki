@@ -26,6 +26,7 @@ export interface ResolvedProject {
 	configFile?: string;
 	discovery: 'filesystem' | 'git';
 	publication: 'private' | 'public' | 'policies';
+	showLockedOutlines: boolean;
 	site: SiteMetadata;
 	cloudflare?: Record<string, unknown>;
 	analytics?: ProjectConfig['analytics'];
@@ -89,9 +90,9 @@ export function resolveProject(
 		(existsSync(path.join(root, 'twiki.config.json'))
 			? path.join(root, 'twiki.config.json')
 			: undefined);
-	const config = configFile
+	const config: Partial<ProjectConfig> = configFile
 		? parseProjectConfig(JSON.parse(readFileSync(configFile, 'utf8')))
-		: { version: 1 as const };
+		: {};
 	const selectedContent = path.resolve(
 		root,
 		environment.TWIKI_CONTENT_DIR ?? config.contentDir ?? (explicit ? '.' : 'content')
@@ -104,6 +105,7 @@ export function resolveProject(
 		configFile,
 		discovery: config.discovery ?? (explicit ? 'filesystem' : 'git'),
 		publication: config.publication ?? (explicit ? 'private' : 'policies'),
+		showLockedOutlines: config.showLockedOutlines ?? true,
 		site: {
 			...defaults,
 			...config.site,
@@ -131,6 +133,7 @@ export function projectIdentity(project: ResolvedProject) {
 		project.contentDir,
 		project.discovery,
 		project.publication,
+		project.showLockedOutlines,
 		project.site,
 		project.cloudflare,
 		project.analytics

@@ -17,6 +17,7 @@ For editor completion, add `"$schema": "./node_modules/@twango/twiki/cli/twiki.s
 | `contentDir` | string | No | — | Content directory relative to the vault root. Explicit CLI projects default to the current directory. |
 | `discovery` | `filesystem`, `git` | No | — | File discovery. Explicit CLI projects default to filesystem; legacy workspaces default to git. |
 | `publication` | `private`, `public`, `policies` | No | — | Publication mode. Explicit CLI projects default to private. Static export requires public. |
+| `showLockedOutlines` | boolean | No | `true` | Include private note titles and outlines in the public edition. |
 | `site` | object | No | — | Branding, canonical URL, author and navigation settings. |
 | `site.favicon` | string | No | — | Path to a custom ICO favicon, relative to the project root. Omit to use the Twiki favicon. |
 | `site.name` | string | No | `"twiki"` | Site name shown in navigation. |

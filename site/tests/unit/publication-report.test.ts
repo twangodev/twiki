@@ -70,3 +70,31 @@ test('reports nested Git course policies using the compiler publication decision
 		rmSync(fixture.repo, { recursive: true, force: true });
 	}
 });
+
+test('honors tracked root and course policies in a single Git repository', () => {
+	const root = mkdtempSync(path.join(tmpdir(), 'twiki-vault-policy-'));
+	const git = (...args: string[]) =>
+		execFileSync('git', ['-C', root, ...args], { stdio: 'pipe' });
+	const write = (relative: string, contents: string) =>
+		writeFileSync(path.join(root, relative), contents);
+	try {
+		mkdirSync(path.join(root, 'content/Course'), { recursive: true });
+		git('init');
+		write('content/index.md', '# Home');
+		write('content/Course/handout.md', '# Handout');
+		write('content/Course/submission.md', '# Student submission');
+		write('content/publish.yaml', 'include: ["**"]');
+		write('content/Course/publish.yaml', 'include: [handout.md]');
+		git('add', 'content/index.md', 'content/Course', 'content/publish.yaml');
+
+		const project = resolveProject('/unused/engine', root, {});
+		expect(
+			publicationReport(project).filter((entry) => entry.public).map((entry) => entry.path)
+		).toEqual(['Course/handout.md', 'index.md']);
+
+		git('rm', '--cached', '--force', 'content/Course/publish.yaml');
+		expect(() => publicationReport(project)).toThrow('invalid or untracked publication policy');
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
