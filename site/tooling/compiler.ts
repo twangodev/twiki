@@ -1117,13 +1117,16 @@ export async function compileContent(
 		};
 
 		const drafts = parses.filter((p) => p.draft);
-		const catalog = parses.filter((p) => !p.draft);
-		const lockedPages = publicEdition
-			? catalog.filter((page) => !publicationFor(page.rel).public)
-			: [];
+		const notes = parses.filter((p) => !p.draft);
 		const pages = publicEdition
-			? catalog.filter((page) => publicationFor(page.rel).public)
-			: catalog;
+			? notes.filter((page) => publicationFor(page.rel).public)
+			: notes;
+		const omitPrivateOutlines = publicEdition && !project.showLockedOutlines;
+		const catalog = omitPrivateOutlines ? pages : notes;
+		const lockedPages =
+			publicEdition && project.showLockedOutlines
+				? notes.filter((page) => !publicationFor(page.rel).public)
+				: [];
 		if (drafts.length > 0) {
 			console.log(`drafts skipped: ${drafts.length} (${drafts.map((d) => d.rel).join(', ')})`);
 		}
@@ -1154,7 +1157,7 @@ export async function compileContent(
 
 		// Non-note files have catalog routes even when their contents are private.
 		const fileRoutes = new Map<string, string>();
-		for (const file of discovered) {
+		for (const file of omitPrivateOutlines ? files : discovered) {
 			const [course, ...parts] = file.rel.split('/');
 			const relative = parts.join('/');
 			if (file.kind === 'other' && submoduleNames.includes(course) && browsablePath(relative))
@@ -1166,12 +1169,22 @@ export async function compileContent(
 			...catalog.map((page) => page.slug as string),
 			...[...fileRoutes.values()].map((route) => decodeURIComponent(route.slice(1)))
 		]);
+		const publicLinkSlugs = omitPrivateOutlines
+			? new Set([...catalogSlugs].map((slug) => simplifySlug(slug as FullSlug)))
+			: undefined;
+		const linkAuditSlugs = omitPrivateOutlines
+			? new Set([
+					...catalogSlugs,
+					...notes.map((page) => page.slug),
+					...discovered.filter((file) => file.kind === 'asset').map((file) => file.slug)
+				])
+			: catalogSlugs;
 		const assetPaths = htmlAssetPaths(assetsSrc);
 		// Ordering of shortest-link candidates is semantic; do not reduce allSlugs to a set.
 		const context = contentHash(
 			JSON.stringify([
 				'content-resolution-v1',
-				[project.discovery, project.publication],
+				[project.discovery, project.publication, project.showLockedOutlines],
 				project.site.url,
 				edition,
 				allSlugs,
@@ -1233,10 +1246,18 @@ export async function compileContent(
 			const record = currentRecords[page.rel];
 			if (fullResolve || loaded.has(page.rel)) {
 				const start = warnings.length;
-				const outgoing = crawlLinks(page, transformOptions, catalogSlugs, droppedSlugs, fileRoutes);
+				const outgoing = crawlLinks(
+					page,
+					transformOptions,
+					linkAuditSlugs,
+					droppedSlugs,
+					fileRoutes
+				);
 				if (publicEdition && publicationFor(page.rel).public)
 					protectPublicLinks(page.tree, page.slug, emittedSlugs, catalogSlugs);
-				record.outgoing = outgoing;
+				record.outgoing = publicLinkSlugs
+					? outgoing.filter((slug) => publicLinkSlugs.has(slug))
+					: outgoing;
 				record.transcludes = directTranscludes(page.tree);
 				record.linkWarnings = warnings.slice(start);
 			} else warnings.push(...record.linkWarnings);

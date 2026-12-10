@@ -118,6 +118,10 @@ export const projectSchema = z
 			.describe(
 				'Publication mode. Explicit CLI projects default to private. Static export requires public.'
 			),
+		showLockedOutlines: z
+			.boolean()
+			.default(true)
+			.describe('Include private note outlines and filenames in the public edition.'),
 		site: siteSchema
 			.partial()
 			.extend({

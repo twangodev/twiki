@@ -43,7 +43,10 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 					.digest('hex')
 			);
 		const original = sourceHashes();
-		const configure = (publication: 'private' | 'public') =>
+	const configure = (
+		publication: 'private' | 'public' | 'policies',
+		showLockedOutlines?: boolean
+	) =>
 			writeFileSync(
 				path.join(root, 'twiki.config.json'),
 				JSON.stringify({
@@ -51,6 +54,7 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 					contentDir: 'vault',
 					discovery: 'filesystem',
 					publication,
+					showLockedOutlines,
 					site: { title: 'My Vault', url: 'https://vault.example' }
 				})
 			);
@@ -88,6 +92,23 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 			!existsSync(hiddenDoc) || !readFileSync(hiddenDoc, 'utf8').includes('plainvaultcanarybody')
 		).toBe(true);
 		expect(JSON.parse(readFileSync(hiddenDoc, 'utf8'))).not.toHaveProperty('properties');
+
+		writeFileSync(path.join(vault, 'publish.yaml'), 'include: [welcome.md]');
+		writeFileSync(path.join(vault, 'welcome.md'), '# Welcome\n\n[[nested/note|Coursework]]');
+		configure('policies', false);
+		const withoutOutlines = await compileContent({
+			siteDir: site,
+			repoRoot: root,
+			publicEdition: true
+		});
+		expect(Object.keys(withoutOutlines.manifest.pages)).toEqual(['welcome']);
+		expect(withoutOutlines.manifest.pages.welcome.links).toEqual([]);
+		expect(withoutOutlines.manifest.folders).not.toContain('nested');
+		expect(existsSync(hiddenDoc)).toBe(false);
+		expect(readFileSync(path.join(site, 'build/generated/pages/welcome.json'), 'utf8')).not.toContain(
+			'plainvaultcanarybody'
+		);
+
 		configure('public');
 		const compiledPublished = await compileContent({
 			siteDir: site,

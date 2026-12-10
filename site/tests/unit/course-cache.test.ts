@@ -329,6 +329,14 @@ describe('portable course-file cache', () => {
 			expect(existsSync(path.join(output, initial[0].download!.slice('/_files/'.length)))).toBe(
 				false
 			);
+
+			const configPath = path.join(f.repo, 'twiki.config.json');
+			writeFileSync(configPath, JSON.stringify({ version: 1, showLockedOutlines: false }));
+			await buildCourseFiles(f.site, new Set());
+			expect(existsSync(index)).toBe(false);
+			expect(
+				JSON.parse(readFileSync(path.join(f.site, 'src/lib/generated/file-entries.json'), 'utf8'))
+			).toEqual([]);
 		} finally {
 			if (previousEdition === undefined) delete process.env.VITE_PUBLIC_EDITION;
 			else process.env.VITE_PUBLIC_EDITION = previousEdition;
