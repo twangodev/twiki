@@ -1,12 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parseDocument } from 'yaml';
 import {
-	discoverSourceFiles,
 	projectSourceFilter,
 	resolveProject,
 	projectIdentity,
+	sourceRepository,
 	type ResolvedProject
 } from './project-config';
 import type { ContentLicense } from '../../src/lib/content-license';
@@ -123,7 +124,6 @@ export function coursePolicies(
 			.filter((entry) => entry.isDirectory())
 			.map((entry) => entry.name)
 	];
-	const tracked = project.discovery === 'git' ? new Set(discoverSourceFiles(project)) : undefined;
 	for (const directory of directories) {
 		const relative = path.posix.join(directory, 'publish.yaml');
 		const file = path.join(project.contentDir, relative);
@@ -131,7 +131,23 @@ export function coursePolicies(
 		try {
 			if (!lstatSync(file).isFile() || realpathSync(file) !== file)
 				throw new Error('Policy must be a regular file');
-			if (tracked && !tracked.has(relative)) throw new Error('Policy must be tracked in Git');
+			if (project.discovery === 'git') {
+				const scope = path.dirname(file);
+				const repository = sourceRepository(project, scope);
+				if (repository) {
+					if (
+						!repository.tracked
+							.toString()
+							.split('\0')
+							.some((entry) => entry.slice(entry.indexOf('\t') + 1) === 'publish.yaml')
+					)
+						throw new Error('Policy must be tracked by its owning repository');
+				} else {
+					execFileSync('git', ['-C', scope, 'ls-files', '--error-unmatch', '--', 'publish.yaml'], {
+						stdio: 'pipe'
+					});
+				}
+			}
 			policies.set(directory, parsePublishPolicy(readFileSync(file, 'utf8')));
 		} catch (error) {
 			throw new Error(`${file}: invalid or untracked publication policy`, { cause: error });
