@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/twangodev/twiki/compare/v0.13.0...v0.13.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* open Markdown attachments directly ([#40](https://github.com/twangodev/twiki/issues/40)) ([f6899c4](https://github.com/twangodev/twiki/commit/f6899c49335762c5d3912c876f9e6ff00b7d2448))
+
 ## [0.13.0](https://github.com/twangodev/twiki/compare/v0.12.0...v0.13.0) (2026-12-10)
 
 
