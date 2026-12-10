@@ -2,12 +2,15 @@ import { visitElements } from './visit-elements';
 import type { Root } from 'hast';
 import { simplifySlug, stripSlashes, type FullSlug } from './slug';
 
-export function htmlAssetPaths(assets: { rel: string; slug: FullSlug }[]): Map<string, string> {
-	return new Map(
-		assets
-			.filter((asset) => asset.rel.toLowerCase().endsWith('.html'))
-			.map((asset) => [`/${simplifySlug(asset.slug)}`.replace(/\/$/, ''), `/${asset.slug}.html`])
-	);
+export function contentAssetPaths(assets: { rel: string; slug: FullSlug }[]): Map<string, string> {
+	const paths = new Map<string, string>();
+	for (const { rel, slug } of assets) {
+		const isHtml = rel.toLowerCase().endsWith('.html');
+		const filename = isHtml ? `/${slug}.html` : `/${slug}`;
+		if (!paths.has(filename)) paths.set(filename, filename);
+		if (isHtml) paths.set(`/${stripSlashes(simplifySlug(slug))}`, filename);
+	}
+	return paths;
 }
 
 function isLocalContentUrl(value: string): boolean {
@@ -23,13 +26,25 @@ export function resolveContentUrl(
 	pageUrl: URL,
 	assetPaths: ReadonlyMap<string, string>
 ): string {
-	if (!isLocalContentUrl(value)) return value;
+	return resolveContentTarget(value, pageUrl, assetPaths).href;
+}
+
+function resolveContentTarget(
+	value: string,
+	pageUrl: URL,
+	assetPaths: ReadonlyMap<string, string>
+) {
+	if (!isLocalContentUrl(value)) return { href: value, isAsset: false };
 
 	const url = new URL(value, pageUrl);
 	const route = url.pathname.replace(/\/$/, '') || '/';
-	const assetPath = assetPaths.get(decodeURIComponent(route));
-	const pathname = assetPath ? assetPath.split('/').map(encodeURIComponent).join('/') : route;
-	return pathname + url.search + url.hash;
+	const decodedRoute = decodeURIComponent(route);
+	const assetPath = assetPaths.get(decodedRoute);
+	const pathname =
+		assetPath && assetPath !== decodedRoute
+			? assetPath.split('/').map(encodeURIComponent).join('/')
+			: route;
+	return { href: pathname + url.search + url.hash, isAsset: assetPath !== undefined };
 }
 
 export function rewriteContentUrls(
@@ -43,8 +58,11 @@ export function rewriteContentUrls(
 	visitElements(tree, (node) => {
 		for (const attribute of ['href', 'src']) {
 			const value = node.properties[attribute];
-			if (typeof value === 'string')
-				node.properties[attribute] = resolveContentUrl(value, pageUrl, assetPaths);
+			if (typeof value !== 'string') continue;
+			const { href, isAsset } = resolveContentTarget(value, pageUrl, assetPaths);
+			node.properties[attribute] = href;
+			if (isAsset && attribute === 'href' && node.tagName === 'a')
+				node.properties['data-sveltekit-reload'] = '';
 		}
 	});
 }
