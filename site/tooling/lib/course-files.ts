@@ -47,6 +47,7 @@ export async function buildCourseFiles(
 	const project = resolveProject(siteDir);
 	const repo = project.root;
 	const publicEdition = process.env.VITE_PUBLIC_EDITION === 'true';
+	const omitLockedFiles = publicEdition && !project.showLockedOutlines;
 	const isPublished = publicationFilter(repo, project);
 	const licenseFor = courseLicenseResolver(repo, project);
 	const contentRoot = project.contentDir;
@@ -83,7 +84,13 @@ export async function buildCourseFiles(
 		cache: cacheRoot
 	});
 	if (!development) {
-		const version = `${await stageFingerprint('files')}\0${publicEdition ? 'public' : 'full'}\0${project.publication}\0${project.discovery}`;
+		const version = [
+			await stageFingerprint('files'),
+			publicEdition ? 'public' : 'full',
+			project.publication,
+			project.discovery,
+			omitLockedFiles
+		].join('\0');
 		for (const course of courses.keys()) {
 			if (!/^[\w-]+$/.test(course)) continue;
 			const tracked = paths.filter((file) => file.startsWith(`${course}/`));
@@ -187,6 +194,7 @@ export async function buildCourseFiles(
 			file.note = '/' + (slug.endsWith('/index') ? slug.slice(0, -6) : slug);
 		file.locked =
 			publicEdition && (!isPublished(relative) || (extension === 'md' && !noteSlugs.has(slug)));
+		if (file.locked && omitLockedFiles) continue;
 		files.push(file);
 		count++;
 		if (file.locked) {

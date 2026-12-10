@@ -35,7 +35,7 @@
     },
     "showLockedOutlines": {
       "default": true,
-      "description": "Include private note titles and outlines in the public edition.",
+      "description": "Include private note outlines and filenames in the public edition.",
       "type": "boolean"
     },
     "site": {

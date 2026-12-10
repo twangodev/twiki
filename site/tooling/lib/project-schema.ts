@@ -121,7 +121,7 @@ export const projectSchema = z
 		showLockedOutlines: z
 			.boolean()
 			.default(true)
-			.describe('Include private note titles and outlines in the public edition.'),
+			.describe('Include private note outlines and filenames in the public edition.'),
 		site: siteSchema
 			.partial()
 			.extend({

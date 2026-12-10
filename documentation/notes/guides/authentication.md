@@ -17,9 +17,9 @@ root files, and one in each top-level folder for that folder's contents. Each
 policy matches paths relative to its location. Git discovery requires tracked
 policies. Review the rules and test the resulting public edition before deployment.
 
-Set `showLockedOutlines` to `false` to omit private notes from the public catalog,
-including their titles and outlines. Review links and text written directly in public
-notes when they refer to private material.
+Set `showLockedOutlines` to `false` to omit private note titles, outlines, and
+filenames from public navigation, the file browser, and search. Review links and
+text written directly in public notes when they refer to private material.
 
 A `DB` D1 binding enables GitHub authentication. Supply the owner GitHub ID and client ID through Worker variables, configure the GitHub application's callback for your site origin, and provide `GITHUB_CLIENT_SECRET` and a `BETTER_AUTH_SECRET` of at least 32 characters through Cloudflare. The GitHub callback URL is `https://your-domain/api/auth/callback/github`. Apply the shipped database migrations before serving authentication traffic.
 
