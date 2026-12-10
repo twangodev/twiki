@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/twangodev/twiki/compare/v0.12.0...v0.13.0) (2026-12-10)
+
+
+### Features
+
+* support publication policies in vault folders ([#38](https://github.com/twangodev/twiki/issues/38)) ([6acb510](https://github.com/twangodev/twiki/commit/6acb5100779d0bd410f5932b01f6f7406365aeec))
+
 ## [0.12.0](https://github.com/twangodev/twiki/compare/v0.11.1...v0.12.0) (2026-12-08)
 
 
