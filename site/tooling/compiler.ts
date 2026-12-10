@@ -1,4 +1,4 @@
-import { htmlAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
+import { contentAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import type { ContentManifest, ManifestPage, TreeNode } from '../src/lib/types';
@@ -1179,7 +1179,7 @@ export async function compileContent(
 					...discovered.filter((file) => file.kind === 'asset').map((file) => file.slug)
 				])
 			: catalogSlugs;
-		const assetPaths = htmlAssetPaths(assetsSrc);
+		const assetPaths = contentAssetPaths(assetsSrc);
 		// Ordering of shortest-link candidates is semantic; do not reduce allSlugs to a set.
 		const context = contentHash(
 			JSON.stringify([
