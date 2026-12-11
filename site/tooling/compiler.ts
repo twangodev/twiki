@@ -363,16 +363,14 @@ export async function compileContent(
 	function rehypeShiki() {
 		return async (tree: HtmlRoot) => {
 			const blocks: {
+				pre: Element;
 				code: Element;
 				classNames: string[];
 				lang: string;
-				replace: (pre: Element) => void;
 			}[] = [];
-			visit(tree, 'element', (node, index, parent) => {
+			visit(tree, 'element', (node) => {
 				if (
 					node.tagName !== 'pre' ||
-					!parent ||
-					index === undefined ||
 					node.children.length !== 1 ||
 					(node.children[0] as Element).tagName !== 'code'
 				) {
@@ -390,14 +388,7 @@ export async function compileContent(
 						?.slice('language-'.length)
 						.toLowerCase() ?? 'text';
 				lang = shikiLangAliases[lang] ?? lang;
-				blocks.push({
-					code,
-					classNames,
-					lang,
-					replace: (pre) => {
-						parent.children[index] = pre;
-					}
-				});
+				blocks.push({ pre: node, code, classNames, lang });
 			});
 			if (!blocks.length) return;
 			const requested = [...new Set(blocks.map((block) => block.lang))];
@@ -409,7 +400,7 @@ export async function compileContent(
 				: requested;
 			const hl = await getHighlighter(languages);
 			const loaded = new Set(hl.getLoadedLanguages());
-			for (const { code, classNames, replace, lang: requestedLanguage } of blocks) {
+			for (const { pre, code, classNames, lang: requestedLanguage } of blocks) {
 				let lang = requestedLanguage;
 				if (lang !== 'text' && !loaded.has(lang)) {
 					unknownLangs.set(lang, (unknownLangs.get(lang) ?? 0) + 1);
@@ -421,10 +412,11 @@ export async function compileContent(
 					themes: { light: 'github-light', dark: 'github-dark' },
 					defaultColor: false
 				});
-				const pre = highlighted.children[0] as Element;
-				const newCode = pre.children[0] as Element;
+				const highlightedPre = highlighted.children[0] as Element;
+				const newCode = highlightedPre.children[0] as Element;
 				newCode.properties = { ...newCode.properties, className: classNames };
-				replace(pre);
+				pre.properties = { ...pre.properties, ...highlightedPre.properties };
+				pre.children = highlightedPre.children;
 			}
 		};
 	}
