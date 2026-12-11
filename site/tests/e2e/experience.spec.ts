@@ -100,7 +100,7 @@ test('compact page tools stay above the article and open the graph', async ({ pa
 	const toolsBox = await page.locator('.doc-sidebar-right').boundingBox();
 	expect(toolsBox!.y + toolsBox!.height).toBeLessThanOrEqual(mainBox!.y);
 	await page.getByRole('button', { name: 'Open global graph' }).click();
-	await expect(page.locator('[role="dialog"] canvas')).toBeVisible();
+	await expect(page.getByRole('group', { name: 'Vault folder tree' }).locator('svg')).toBeVisible();
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.locator('.doc-compact-outline summary').click();
 	await expect(page.getByRole('navigation', { name: 'On this page' })).toBeVisible();

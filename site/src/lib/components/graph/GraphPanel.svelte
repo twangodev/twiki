@@ -3,14 +3,15 @@
 	import { page } from '$app/state';
 	import { Spring, prefersReducedMotion } from 'svelte/motion';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Network from '@lucide/svelte/icons/network';
 	import X from '@lucide/svelte/icons/x';
 	import {
 		addToVisited,
+		graphNodeFolder,
 		idForRoute,
 		loadGraph,
 		onGraphInvalidated,
 		localGraphConfig,
-		globalGraphConfig,
 		type GraphData
 	} from './graph-data';
 	import GraphView from './GraphView.svelte';
@@ -26,7 +27,13 @@
 	let expanded = $state(false);
 	let closing = $state(false);
 	let wide = $state(false);
-	let mode = $state<'local' | 'global'>('local');
+	const scopes = ['local', 'global'] as const;
+	type GraphScope = (typeof scopes)[number];
+	let selectedScope = $state<GraphScope>('local');
+	let twoHops = $state(true);
+	const localConfig = $derived(
+		expanded && !twoHops ? { ...localGraphConfig, depth: 1 } : localGraphConfig
+	);
 	let dialog: HTMLDialogElement;
 	let slot: HTMLDivElement;
 	let opener: HTMLElement | null = null;
@@ -35,18 +42,21 @@
 		{ stiffness: 0.16, damping: 0.85, precision: 0.5 }
 	);
 	const currentId = $derived(data ? idForRoute(page.url.pathname, data) : undefined);
+	const mode = $derived(expanded && data && !currentId ? 'global' : selectedScope);
+	const currentNote = $derived(data?.nodes.find((node) => node.id === currentId));
+	const currentFolder = $derived(currentNote && (graphNodeFolder(currentNote) || '/'));
 	function homeBounds() {
 		const rect = slot.getBoundingClientRect();
 		return wide
 			? { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
 			: { x: innerWidth / 2, y: innerHeight / 2, width: 1, height: 1 };
 	}
-	async function openGraph() {
+	async function openGraph(scope: GraphScope) {
 		if (expanded) return;
 		opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		const initialBounds = homeBounds();
 		expanded = true;
-		if (!wide) mode = 'global';
+		selectedScope = scope;
 		if (failed) revision++;
 		requested = true;
 		await bounds.set(initialBounds, { instant: true });
@@ -65,7 +75,7 @@
 		dialog.close();
 		expanded = false;
 		closing = false;
-		mode = 'local';
+		selectedScope = 'local';
 		await tick();
 		opener?.focus({ preventScroll: true });
 	}
@@ -108,8 +118,8 @@
 		data = null;
 		failed = false;
 		renderReady = false;
-		void Promise.all([loadGraph(fetch, version), import('./render-graph')]).then(
-			([graph]) => {
+		void loadGraph(fetch, version).then(
+			(graph) => {
 				if (!cancelled) data = graph;
 			},
 			() => {
@@ -134,18 +144,25 @@
 	function onKeydown(event: KeyboardEvent) {
 		if (event.key === 'g' && (event.ctrlKey || event.metaKey) && !event.shiftKey) {
 			event.preventDefault();
-			void (expanded ? closeGraph() : openGraph());
+			void (expanded ? closeGraph() : openGraph(wide ? 'local' : 'global'));
 		}
 	}
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
-<button
-	type="button"
-	class="doc-compact-graph cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface"
-	onclick={openGraph}>Open global graph</button
->
+<div class="doc-compact-graph">
+	<div class="flex gap-2">
+		{#each scopes as scope}
+			<button
+				type="button"
+				class="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm hover:bg-surface disabled:opacity-50"
+				disabled={scope === 'local' && data !== null && !currentId}
+				onclick={() => openGraph(scope)}>Open {scope} graph</button
+			>
+		{/each}
+	</div>
+</div>
 <section
 	class="graph-panel min-w-0 shrink-0"
 	class:expanded
@@ -173,15 +190,16 @@
 				<GraphView
 					{data}
 					{currentId}
-					config={mode === 'local' ? localGraphConfig : globalGraphConfig}
-					global={expanded}
+					scope={mode}
+					config={localConfig}
+					{expanded}
 					onready={() => (renderReady = true)}
 					onerror={() => (failed = true)}
 					onnavigate={() => {
 						dialog.close();
 						expanded = false;
 						closing = false;
-						mode = 'local';
+						selectedScope = 'local';
 					}}
 				/>
 				{#if !renderReady}<div
@@ -191,31 +209,57 @@
 						<span class="size-5 animate-pulse rounded-full bg-subtle"></span>
 					</div>{/if}
 			{:else}<p class="status">{data ? 'This page is not in the graph.' : 'Loading graph…'}</p>{/if}
-			<h3
-				class="pointer-events-none absolute top-1 left-1 m-0 rounded bg-bg/80 px-1.5 py-1 text-xs font-medium text-muted"
+			<div
+				class="graph-heading pointer-events-none absolute top-1 left-1 max-w-[calc(100%-4rem)] rounded bg-bg/80 px-1.5 py-1 text-xs text-muted"
 			>
-				Graph View
-			</h3>
+				<h3 class="m-0 text-xs font-medium">
+					{expanded ? (mode === 'local' ? 'Local graph' : 'Global graph') : 'Graph View'}
+				</h3>
+				{#if mode === 'local' && currentFolder}
+					<div class="truncate" title={currentFolder}>{currentFolder}</div>
+				{:else if mode === 'global'}
+					<div class="flex items-center gap-1.5">
+						<span aria-hidden="true" class="size-2 rounded-full border-[1.5px] border-current"
+						></span>
+						Subfolder
+					</div>
+				{/if}
+			</div>
 			{#if expanded}
 				<div class="graph-modes" aria-label="Graph scope">
 					<button
 						aria-pressed={mode === 'local'}
 						disabled={!currentId || closing}
-						onclick={() => (mode = 'local')}>Local</button
+						onclick={() => (selectedScope = 'local')}>Local</button
 					>
 					<button
 						aria-pressed={mode === 'global'}
 						disabled={closing}
-						onclick={() => (mode = 'global')}>Global</button
+						onclick={() => (selectedScope = 'global')}>Global</button
 					>
 				</div>
+				{#if mode === 'local'}
+					<label class="graph-option">
+						<input type="checkbox" bind:checked={twoHops} /> Two hops
+					</label>
+				{/if}
+			{/if}
+			{#if wide}
+				<IconButton
+					class={['absolute top-1 right-8 size-6 rounded', expanded && 'hidden']}
+					aria-label="Open global graph"
+					title="Open global graph"
+					onclick={() => openGraph('global')}
+				>
+					<Network size={14} />
+				</IconButton>
 			{/if}
 			<IconButton
 				class="graph-expand absolute top-1 right-1 size-6 rounded"
 				aria-label={expanded ? 'Close' : 'Expand graph'}
 				title={expanded ? 'Close graph (Escape)' : 'Expand graph'}
 				disabled={closing}
-				onclick={() => (expanded ? closeGraph() : openGraph())}
+				onclick={() => (expanded ? closeGraph() : openGraph('local'))}
 			>
 				{#if expanded}<X size={16} />{:else}<Maximize2 size={14} />{/if}
 			</IconButton>
@@ -241,6 +285,23 @@
 	}
 	dialog.expanded {
 		position: fixed;
+	}
+	dialog.expanded .graph-heading {
+		top: auto;
+		bottom: 0.5rem;
+		max-width: calc(100% - 7rem);
+	}
+	.graph-option {
+		position: absolute;
+		bottom: 0.5rem;
+		right: 0.5rem;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.25rem 0.5rem;
+		background: var(--color-bg);
+		border-radius: 0.375rem;
+		font-size: 0.875rem;
 	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.35);

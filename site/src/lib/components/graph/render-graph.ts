@@ -1,30 +1,3 @@
-/**
- * Faithful port of Quartz's graph renderer
- * (quartz/components/scripts/graph.inline.ts @ repo root) to the SvelteKit
- * site: pixi.js draws, d3-force simulates (and keeps simulating — drag
- * reheats it via the alphaTarget pattern), d3-zoom/d3-drag handle
- * interaction, @tweenjs/tween.js animates the hover highlights. Same stack,
- * same parameters, same behavior.
- *
- * This module is only ever loaded via dynamic `import()` from
- * GraphView.svelte, so pixi + d3 + tween stay out of the initial bundle.
- *
- * Intentional deviations from the original (all mechanical, not behavioral):
- * - Data comes from /graph.json (display-form ids) instead of Quartz's
- *   contentIndex, and navigation goes through a callback (SvelteKit `goto`)
- *   instead of window.spaNavigate.
- * - Link construction and neighbourhood traversal retain Quartz's observable
- *   ordering (d3-force seeds nodes by index); only final node lookup uses a Map
- *   instead of repeated Array.find calls.
- * - Quartz re-renders on its custom `themechange` event; here GraphView
- *   re-runs renderGraph when `:root`'s class list changes (MutationObserver).
- * - Pixi uses its stable WebGL backend instead of preferring experimental
- *   WebGPU; the rendered scene is otherwise the same and works on browsers
- *   without a usable WebGPU adapter.
- * - The local graph anchors the page being read at the simulation origin so
- *   dense two-hop neighborhoods cannot push it outside the preview.
- * - Cleanup also stops the d3 simulation timer (Quartz leaves it to decay).
- */
 import { Group as TweenGroup, Tween as Tweened } from '@tweenjs/tween.js';
 import { drag } from 'd3-drag';
 import {
@@ -32,16 +5,14 @@ import {
 	forceCollide,
 	forceLink,
 	forceManyBody,
-	forceRadial,
 	forceSimulation,
-	type Simulation,
 	type SimulationLinkDatum,
 	type SimulationNodeDatum
 } from 'd3-force';
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { Application, Circle, Container, Graphics, GraphicsContext, Text } from 'pixi.js';
-import { getVisited, type GraphConfig, type GraphData } from './graph-data';
+import { getVisited, graphNodeFolder, type GraphConfig, type GraphData } from './graph-data';
 import { canvasPosition, orderedGraphElements } from './graph-model';
 
 type GraphicsInfo = {
@@ -54,7 +25,7 @@ type GraphicsInfo = {
 type NodeData = {
 	id: string;
 	text: string;
-	tags: string[];
+	folder: string;
 } & SimulationNodeDatum;
 
 type LinkData = {
@@ -111,13 +82,14 @@ function resolveThemeColors() {
 	};
 	const accent = resolve('var(--color-accent)');
 	const muted = resolve('var(--color-muted)');
+	const text = resolve('var(--color-text)');
 	const map = {
 		'--secondary': accent,
 		'--tertiary': mix(accent, muted, 0.4),
 		'--gray': muted,
 		'--light': resolve('var(--color-bg)'),
 		'--lightgray': resolve('var(--color-subtle)'),
-		'--dark': resolve('var(--color-text)'),
+		'--dark': text,
 		'--bodyFont': getComputedStyle(document.body).fontFamily
 	};
 	probe.remove();
@@ -129,7 +101,6 @@ export async function renderGraph(
 	fullData: GraphData,
 	slug: string | undefined,
 	cfg: GraphConfig,
-	isGlobalGraph: boolean,
 	navigate: (id: string) => void
 ): Promise<() => void> {
 	const visited = getVisited();
@@ -148,7 +119,6 @@ export async function renderGraph(
 		removeTags,
 		showTags,
 		focusOnHover,
-		enableRadial,
 		centerCurrentNode
 	} = cfg;
 	const data = new Map(fullData.nodes.map((n) => [n.id, n]));
@@ -159,11 +129,12 @@ export async function renderGraph(
 		removeTags
 	});
 	const nodes: NodeData[] = selected.nodeIds.map((url) => {
-		const text = url.startsWith('tags/') ? '#' + url.substring(5) : (data.get(url)?.title ?? url);
+		const page = data.get(url);
+		const text = page?.title ?? '#' + url.slice('tags/'.length);
 		return {
 			id: url,
 			text,
-			tags: data.get(url)?.tags ?? []
+			folder: page ? graphNodeFolder(page) : ''
 		};
 	});
 	const nodeById = new Map(nodes.map((n) => [n.id, n]));
@@ -191,24 +162,20 @@ export async function renderGraph(
 	);
 	let height = Math.max(graph.offsetHeight, previewHeight || 1);
 
-	// we virtualize the simulation and use pixi to actually render it
-	const simulation: Simulation<NodeData, LinkData> = forceSimulation<NodeData>(graphData.nodes)
+	const simulation = forceSimulation<NodeData>(nodes)
 		.force('charge', forceManyBody().strength(-100 * repelForce))
 		.force('center', forceCenter().strength(centerForce))
 		.force('link', forceLink(graphData.links).distance(linkDistance))
 		.force('collide', forceCollide<NodeData>((n) => nodeRadius(n)).iterations(3));
-	const radius = (Math.min(width, height) / 2) * 0.8;
-	if (enableRadial) simulation.force('radial', forceRadial(radius).strength(0.2));
 
 	// precompute style prop strings as pixi doesn't support css variables
 	const computedStyleMap = resolveThemeColors();
 
-	// calculate color
 	const color = (d: NodeData) => {
 		const isCurrent = d.id === slug;
 		if (isCurrent) {
 			return computedStyleMap['--secondary'];
-		} else if (visited.has(d.id) || d.id.startsWith('tags/')) {
+		} else if (visited.has(d.id) || !data.has(d.id)) {
 			return computedStyleMap['--tertiary'];
 		} else {
 			return computedStyleMap['--gray'];
@@ -232,6 +199,11 @@ export async function renderGraph(
 		for (const node of activeNodes) node.active = false;
 		activeLinks = newHoveredId === null ? [] : (incidentLinks.get(newHoveredId) ?? []);
 		activeNodes = [];
+		const hovered = newHoveredId === null ? undefined : nodeRenderById.get(newHoveredId);
+		if (hovered) {
+			hovered.active = true;
+			activeNodes.push(hovered);
+		}
 		for (const link of activeLinks) {
 			link.active = true;
 			for (const endpoint of [link.simulationData.source, link.simulationData.target]) {
@@ -266,8 +238,8 @@ export async function renderGraph(
 	function renderLinks() {
 		const changes: { link: LinkRenderData; start: number; end: number }[] = [];
 		for (const link of linkRenderData) {
-			const end = hoveredNodeId ? (link.active ? 1 : 0.2) : 1;
-			const color = link.active ? computedStyleMap['--gray'] : computedStyleMap['--lightgray'];
+			const end = hoveredNodeId ? (link.active ? 1 : 0.16) : restingLinkAlpha;
+			const color = link.active ? computedStyleMap['--gray'] : restingLinkColor;
 			if (link.color !== color) {
 				link.color = color;
 				link.gfx.tint = color;
@@ -282,9 +254,12 @@ export async function renderGraph(
 		});
 	}
 
+	let currentTransform = zoomIdentity;
+	const labelFontSize = Math.max(11, fontSize * 15);
+	const restingLinkAlpha = 1;
+	const restingLinkColor = computedStyleMap['--lightgray'];
 	const scaledLabels = new Set<NodeRenderData>();
 	function renderLabels() {
-		const defaultScale = 1 / scale;
 		const hovered = hoveredNodeId === null ? undefined : nodeRenderById.get(hoveredNodeId);
 		const candidates = new Set(scaledLabels);
 		if (hovered) candidates.add(hovered);
@@ -292,7 +267,7 @@ export async function renderGraph(
 		if (hovered) scaledLabels.add(hovered);
 		const changes = [...candidates].map((node) => {
 			const label = node.label;
-			const targetScale = node === hovered ? defaultScale * 1.1 : defaultScale;
+			const targetScale = (node === hovered ? 1.1 : 1) / scale;
 			if (label.scale.x !== targetScale || label.scale.y !== targetScale) scaledLabels.add(node);
 			return {
 				label,
@@ -365,6 +340,7 @@ export async function renderGraph(
 
 	const stage = app.stage;
 	stage.interactive = false;
+	stage.sortableChildren = true;
 
 	const labelsContainer = new Container<Text>({ zIndex: 3, isRenderGroup: true });
 	const nodesContainer = new Container<Graphics>({ zIndex: 2, isRenderGroup: true });
@@ -378,19 +354,21 @@ export async function renderGraph(
 			interactive: false,
 			eventMode: 'none',
 			text: n.text,
-			alpha: 0,
+			alpha: n === centeredNode ? 1 : 0,
 			anchor: { x: 0.5, y: 1.2 },
 			style: {
-				fontSize: fontSize * 15,
+				fontSize: labelFontSize,
+				align: 'center',
+				stroke: { color: computedStyleMap['--light'], width: 2 },
 				fill: computedStyleMap['--dark'],
 				fontFamily: computedStyleMap['--bodyFont']
 			},
-			resolution: window.devicePixelRatio * 4
+			resolution: window.devicePixelRatio * 2
 		});
 		label.scale.set(1 / scale);
 
 		let oldLabelOpacity = 0;
-		const isTagNode = nodeId.startsWith('tags/');
+		const isTagNode = !data.has(nodeId);
 		const gfx = new Graphics({
 			interactive: true,
 			label: nodeId,
@@ -403,12 +381,15 @@ export async function renderGraph(
 			.on('pointerover', (e) => {
 				updateHoverInfo(e.target.label);
 				oldLabelOpacity = label.alpha;
+				if (n.folder && n !== centeredNode) label.text = n.text + '\n' + n.folder;
+				label.visible = true;
 				if (!dragging) {
 					renderPixiFromD3();
 				}
 			})
 			.on('pointerleave', () => {
 				updateHoverInfo(null);
+				label.text = n.text;
 				label.alpha = oldLabelOpacity;
 				requestFrame();
 				if (!dragging) {
@@ -445,15 +426,16 @@ export async function renderGraph(
 			context: linkContext,
 			interactive: false,
 			eventMode: 'none',
-			tint: computedStyleMap['--lightgray']
+			tint: restingLinkColor,
+			alpha: restingLinkAlpha
 		});
 		linkContainer.addChild(gfx);
 
 		const linkRenderDatum: LinkRenderData = {
 			simulationData: l,
 			gfx,
-			color: computedStyleMap['--lightgray'],
-			alpha: 1,
+			color: restingLinkColor,
+			alpha: restingLinkAlpha,
 			active: false
 		};
 
@@ -465,7 +447,7 @@ export async function renderGraph(
 		}
 	}
 
-	let currentTransform = zoomIdentity;
+	let localSpacing = 1;
 	if (enableDrag) {
 		select<HTMLCanvasElement, NodeData | undefined>(app.canvas).call(
 			drag<HTMLCanvasElement, NodeData | undefined>()
@@ -486,8 +468,10 @@ export async function renderGraph(
 				})
 				.on('drag', function dragged(event) {
 					const initPos = event.subject.__initialDragPos;
-					event.subject.fx = initPos.x + (event.x - initPos.x) / currentTransform.k;
-					event.subject.fy = initPos.y + (event.y - initPos.y) / currentTransform.k;
+					event.subject.fx =
+						initPos.x + (event.x - initPos.x) / (currentTransform.k * localSpacing);
+					event.subject.fy =
+						initPos.y + (event.y - initPos.y) / (currentTransform.k * localSpacing);
 				})
 				.on('end', function dragended(event) {
 					if (!event.active) simulation.alphaTarget(0);
@@ -508,20 +492,27 @@ export async function renderGraph(
 		);
 	} else {
 		for (const node of nodeRenderData) {
-			node.gfx.on('click', () => {
-				navigate(node.simulationData.id);
+			let down: { x: number; y: number } | undefined;
+			node.gfx.on('pointerdown', (event) => {
+				down = { x: event.global.x, y: event.global.y };
+			});
+			node.gfx.on('pointertap', (event) => {
+				if (down && Math.hypot(event.global.x - down.x, event.global.y - down.y) < 5) {
+					navigate(node.simulationData.id);
+				}
+				down = undefined;
 			});
 		}
 	}
 
+	let userTransformed = false;
 	let zoomController: ZoomBehavior<HTMLCanvasElement, NodeData> | undefined;
 	if (enableZoom) {
 		zoomController = zoom<HTMLCanvasElement, NodeData>()
 			.filter((event: Event) => {
-				// local graph only wheel-zooms with ctrl/meta held (Quartz checks
-				// for the .global-graph-container class; here it's a parameter)
+				// Keep ordinary scrolling available over the inline graph.
 				if (event.type === 'wheel') {
-					if (isGlobalGraph || graph.dataset.expanded === 'true') return true;
+					if (graph.dataset.expanded === 'true') return true;
 					const we = event as WheelEvent;
 					return we.ctrlKey || we.metaKey;
 				}
@@ -532,7 +523,9 @@ export async function renderGraph(
 				[width, height]
 			])
 			.scaleExtent([0.25, 4])
-			.on('zoom', ({ transform }) => {
+			.on('zoom', ({ transform, sourceEvent }) => {
+				if (sourceEvent) userTransformed = true;
+				if (currentTransform.k !== transform.k) geometryDirty = true;
 				currentTransform = transform;
 				stage.scale.set(transform.k, transform.k);
 				stage.position.set(transform.x, transform.y);
@@ -541,11 +534,18 @@ export async function renderGraph(
 				const scale = transform.k * opacityScale;
 				const scaleOpacity = Math.max((scale - 1) / 3.75, 0);
 				for (const node of nodeRenderData) {
-					if (!node.active) node.label.alpha = scaleOpacity;
+					if (
+						!node.active &&
+						node.simulationData !== centeredNode &&
+						graph.dataset.expanded !== 'true'
+					)
+						node.label.alpha = Math.min(1, scaleOpacity);
 				}
+				geometryDirty = true;
 				requestFrame();
 			});
-		select<HTMLCanvasElement, NodeData>(app.canvas).call(zoomController);
+		const canvas = select<HTMLCanvasElement, NodeData>(app.canvas);
+		canvas.call(zoomController);
 	}
 
 	// Resize the existing Pixi canvas, keeping the simulation and zoom alive.
@@ -554,29 +554,74 @@ export async function renderGraph(
 		const nextHeight = graph.clientHeight;
 		if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height)) return;
 		const { x, y, k } = currentTransform;
+		const centerFactor = 1 - k;
 		const nextTransform = zoomIdentity
-			.translate(x + ((nextWidth - width) * (1 - k)) / 2, y + ((nextHeight - height) * (1 - k)) / 2)
+			.translate(
+				x + ((nextWidth - width) * centerFactor) / 2,
+				y + ((nextHeight - height) * centerFactor) / 2
+			)
 			.scale(k);
 		width = nextWidth;
 		height = nextHeight;
 		app.renderer.resize(width, height);
 		geometryDirty = true;
 		requestFrame();
-		if (enableRadial) {
-			simulation.force('radial', forceRadial((Math.min(width, height) / 2) * 0.8).strength(0.2));
-			simulation.alpha(Math.max(simulation.alpha(), 0.15)).restart();
-		}
 		if (zoomController)
 			select<HTMLCanvasElement, NodeData>(app.canvas).call(zoomController.transform, nextTransform);
 	});
 	resizeObserver.observe(graph);
 
+	// Prioritize the focus and its nearest neighbours, keeping unlabelled dots available on hover.
+	function placeLocalLabels() {
+		const occupied: { left: number; top: number; right: number; bottom: number }[] = [];
+		for (const { label, gfx, simulationData } of nodeRenderData) {
+			if (simulationData.id === hoveredNodeId) continue;
+			const x = currentTransform.applyX(gfx.x);
+			const y = currentTransform.applyY(gfx.y);
+			const focused = simulationData === centeredNode;
+			if (!focused && (occupied.length >= 35 || y < 55 || y > height - 32 || x < 0 || x > width)) {
+				label.alpha = 0;
+				continue;
+			}
+			const halfWidth = (label.width * currentTransform.k) / 2 + 4;
+			const left = x - halfWidth,
+				right = x + halfWidth;
+			const top = y - label.height * currentTransform.k * 1.2 - 3,
+				bottom = y;
+			const intersects = occupied.some(
+				(b) => left < b.right && right > b.left && top < b.bottom && bottom > b.top
+			);
+			if (focused || (!intersects && left >= 1 && right <= width - 1)) {
+				occupied.push({ left, top, right, bottom });
+				label.alpha = focused ? 1 : 0.85;
+			} else label.alpha = 0;
+		}
+	}
+
 	function drawFrame(time: number) {
 		tweens.forEach((t) => t.update(time));
 		if (geometryDirty) {
+			const expanded = graph.dataset.expanded === 'true';
+			if (expanded && !userTransformed && !dragging) {
+				let extentX = 1;
+				let extentY = 1;
+				for (const node of nodes) {
+					extentX = Math.max(extentX, Math.abs(node.x ?? 0));
+					extentY = Math.max(extentY, Math.abs(node.y ?? 0));
+				}
+				localSpacing = Math.max(
+					0.01,
+					Math.min(12, (width * 0.4) / extentX, (height * 0.36) / extentY)
+				);
+			} else if (!expanded) localSpacing = 1;
 			for (const n of nodeRenderData) {
 				const { x, y } = n.simulationData;
-				const position = canvasPosition(x, y, width, height);
+				const position = canvasPosition(
+					x === undefined ? x : x * localSpacing,
+					y === undefined ? y : y * localSpacing,
+					width,
+					height
+				);
 				if (!position) continue;
 				n.gfx.position.set(position.x, position.y);
 				if (n.simulationData === centeredNode) {
@@ -588,13 +633,22 @@ export async function renderGraph(
 
 			for (const l of linkRenderData) {
 				const { source, target } = l.simulationData;
-				const dx = target.x! - source.x!;
-				const dy = target.y! - source.y!;
+				const dx = (target.x! - source.x!) * localSpacing;
+				const dy = (target.y! - source.y!) * localSpacing;
 				const length = Math.hypot(dx, dy);
 				l.gfx.renderable = length > 0;
-				l.gfx.position.set(source.x! + width / 2, source.y! + height / 2);
+				l.gfx.position.set(
+					source.x! * localSpacing + width / 2,
+					source.y! * localSpacing + height / 2
+				);
 				l.gfx.rotation = Math.atan2(dy, dx);
 				l.gfx.scale.set(length, 1);
+			}
+			if (expanded) placeLocalLabels();
+			else if (!userTransformed) {
+				for (const node of nodeRenderData)
+					if (node.simulationData.id !== hoveredNodeId)
+						node.label.alpha = node.simulationData === centeredNode ? 1 : 0;
 			}
 			geometryDirty = false;
 		}
@@ -616,6 +670,7 @@ export async function renderGraph(
 	drawFrame(performance.now());
 	graph.dataset.graphReady = 'true';
 	graph.dataset.graphNodes = String(nodeRenderData.length);
+	graph.dataset.graphFolders = '0';
 	graph.dataset.graphLinks = String(linkRenderData.length);
 
 	return () => {
@@ -626,11 +681,6 @@ export async function renderGraph(
 		tweens.forEach((t) => t.stop());
 		tweens.clear();
 		simulation.stop();
-		// Pixi treats a boolean `true` renderer option as "remove the canvas AND
-		// release global resources". Local and global graphs are separate Pixi
-		// applications, so releasing the process-wide text texture pool while
-		// the other graph is alive corrupts its atlas. Remove this app's canvas,
-		// children and renderer without releasing resources shared by its peer.
 		app.destroy({ removeView: true, releaseGlobalResources: false }, { children: true });
 		linkContext.destroy();
 	};

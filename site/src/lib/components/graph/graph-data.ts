@@ -4,6 +4,12 @@ export interface GraphNode {
 	id: string;
 	title: string;
 	tags: string[];
+	folder?: string;
+}
+
+/** Folder indexes have trailing slashes and belong to the folder they introduce. */
+export function graphNodeFolder(node: Pick<GraphNode, 'id' | 'folder'>): string {
+	return node.folder ?? node.id.slice(0, Math.max(0, node.id.lastIndexOf('/')));
 }
 
 export interface GraphLink {
@@ -66,7 +72,6 @@ export interface GraphConfig {
 	removeTags: string[];
 	showTags: boolean;
 	focusOnHover: boolean;
-	enableRadial: boolean;
 	centerCurrentNode: boolean;
 }
 
@@ -83,25 +88,7 @@ export const localGraphConfig: GraphConfig = {
 	showTags: true,
 	removeTags: [],
 	focusOnHover: false,
-	enableRadial: false,
 	centerCurrentNode: true
-};
-
-export const globalGraphConfig: GraphConfig = {
-	drag: true,
-	zoom: true,
-	depth: -1,
-	scale: 0.9,
-	repelForce: 0.5,
-	centerForce: 0.2,
-	linkDistance: 30,
-	fontSize: 0.6,
-	opacityScale: 1,
-	showTags: true,
-	removeTags: [],
-	focusOnHover: true,
-	enableRadial: true,
-	centerCurrentNode: false
 };
 
 // ---------------------------------------------------------------------------

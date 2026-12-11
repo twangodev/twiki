@@ -130,7 +130,7 @@ export interface ContentManifest {
 	/** Standalone .html assets, stored extensionless (served via html_handling). */
 	htmlAssets: string[];
 	graph: {
-		nodes: { id: string; title: string; tags: string[] }[];
+		nodes: { id: string; title: string; tags: string[]; folder?: string }[];
 		links: { source: string; target: string }[];
 	};
 }

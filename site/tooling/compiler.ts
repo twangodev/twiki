@@ -1521,11 +1521,15 @@ export async function compileContent(
 		const tree = buildTree(catalog);
 		const catalogNodes = new Set(catalog.map((page) => simplifySlug(page.slug)));
 		const graph = {
-			nodes: catalog.map((p) => ({
-				id: simplifySlug(p.slug),
-				title: p.title,
-				tags: p.tags
-			})),
+			nodes: catalog.map((page) => {
+				const folder = path.posix.dirname(page.rel);
+				return {
+					id: simplifySlug(page.slug),
+					title: page.title,
+					tags: page.tags,
+					...(folder === path.posix.dirname(page.slug) ? {} : { folder })
+				};
+			}),
 			links: catalog.flatMap((p) =>
 				(outgoingBySlug.get(p.slug) ?? [])
 					.filter((out) => catalogNodes.has(out))

@@ -41,49 +41,35 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 	});
 }
 
-test('fullscreen graph switches scope and resizes without losing its canvas', async ({
+test('fullscreen graph switches to the full folder tree and keeps it mounted across resize', async ({
 	page,
 	request
 }) => {
-	// Animation/zoom continuity is covered above in both motion modes. Keep this
-	// test focused on the asynchronous global render and responsive resize.
 	test.setTimeout(60_000);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.setViewportSize({ width: 1440, height: 900 });
-	const data: { nodes: { id: string; tags: string[] }[] } = await (
-		await request.get('/graph.json')
-	).json();
-	const globalNodes = new Set(
-		data.nodes.flatMap((node) => [node.id, ...node.tags.map((tag) => `tags/${tag}`)])
-	);
+	const data: { nodes: { id: string }[] } = await (await request.get('/graph.json')).json();
 	await page.goto('/sp26-cs544/README');
-	const graph = page.getByRole('img', { name: 'Knowledge graph' });
-	await expect(graph).toHaveAttribute('data-graph-ready', 'true', { timeout: 20_000 });
 	await page.getByRole('button', { name: 'Expand graph' }).click();
 	const fullscreen = page.getByRole('dialog', { name: 'Graph canvas' });
-	await expect(fullscreen).toBeVisible();
+	await expect(fullscreen.getByRole('checkbox', { name: 'Two hops' })).toBeChecked();
 	await fullscreen.getByRole('button', { name: 'Global', exact: true }).click();
-	await expect(fullscreen.getByRole('button', { name: 'Global', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
-	// The count changes only once the new renderer has drawn its first frame.
-	await expect(graph).toHaveAttribute('data-graph-nodes', String(globalNodes.size), {
-		timeout: 20_000
-	});
-	await expect(graph).toHaveAttribute('data-graph-ready', 'true');
-	const canvas = graph.locator('canvas');
-	await expect(canvas).toHaveCount(1);
-	const original = await canvas.elementHandle();
+	const tree = fullscreen.getByRole('group', { name: 'Vault folder tree' });
+	await expect(tree).toHaveAttribute('data-graph-ready', 'true', { timeout: 20_000 });
+	await expect(tree.locator('[data-kind="note"]')).toHaveCount(data.nodes.length);
+	await expect(tree.locator('[data-kind="root"]')).toHaveCount(1);
+	const folders = await tree.locator('[data-kind="folder"]').count();
+	await expect(tree).toHaveAttribute('data-graph-links', String(data.nodes.length + folders));
+	const svg = tree.locator('svg');
+	const original = await svg.elementHandle();
 	await page.setViewportSize({ width: 1000, height: 700 });
-	await expect
-		.poll(async () => Math.round((await canvas.boundingBox())!.width), { timeout: 10_000 })
-		.toBe(1000);
-	expect(await canvas.evaluate((el, original) => el === original, original)).toBe(true);
+	await expect.poll(async () => Math.round((await svg.boundingBox())!.width)).toBe(1000);
+	expect(await svg.evaluate((el, original) => el === original, original)).toBe(true);
 	await fullscreen.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(fullscreen).toHaveCount(0);
 	await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden');
 });
+
 test('graph and outline share the preview height token', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/sp26-cs544/README');
@@ -100,217 +86,130 @@ test('graph and outline share the preview height token', async ({ page }) => {
 	await expect(page.locator('[data-graph-outer] canvas')).toHaveCSS('height', '280px');
 });
 
-test('settled global graph wakes for zoom, hover, and resize', async ({ page }) => {
-	test.setTimeout(30_000);
+test('Global shows subfolders at fit and reveals note labels and connections as a large archive zooms in', async ({
+	page
+}) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const nodes = ['Calculus', 'Physics', 'Statistics'].flatMap((course) =>
+		['Lectures', 'Homework', 'Labs', 'Exams'].flatMap((folder) =>
+			Array.from({ length: 35 }, (_, i) => ({
+				id: `${course}/${folder}/${i + 1}`,
+				title: `${folder} note ${i + 1}`,
+				tags: []
+			}))
+		)
+	);
+	nodes.push({ id: 'Statistics/Exams/Practice/Final', title: 'Practice final', tags: [] });
+	await page.route('**/graph.json', (route) => route.fulfill({ json: { nodes, links: [] } }));
+	await page.goto('/sp26-cs544/README');
+	await page.getByRole('button', { name: 'Open global graph' }).click();
+	const tree = page.getByRole('group', { name: 'Vault folder tree' });
+	await expect(tree).toHaveAttribute('data-graph-notes', String(nodes.length));
+	const subfolderLabels = tree
+		.locator('svg text')
+		.filter({ hasText: /^(Lectures|Homework|Labs|Exams)$/ });
+	await expect(subfolderLabels.first()).toBeVisible();
+	const svg = tree.locator('svg');
+	const noteLabels = svg.locator('text').filter({ hasText: / note \d+$|^Practice final$/ });
+	const practiceBranch = svg.locator(
+		'path[data-child-kind="folder"][data-child-id="Statistics/Exams/Practice"]'
+	);
+	const finalEdge = svg.locator(
+		'path[data-child-kind="note"][data-child-id="Statistics/Exams/Practice/Final"]'
+	);
+	const finalNote = svg.locator('[data-kind="note"][data-id="Statistics/Exams/Practice/Final"]');
+	await page.mouse.move(1, 1);
+	await svg.focus();
+	await expect(practiceBranch).toBeVisible();
+	await expect(finalEdge).toBeHidden();
+	await expect(noteLabels).toHaveCount(0);
+	const box = (await finalNote.boundingBox())!;
+	const wheel = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, deltaY: -250 };
+	await svg.dispatchEvent('wheel', wheel);
+	await expect(finalNote).toBeInViewport();
+	await expect(finalEdge).toBeVisible();
+	await expect(noteLabels.first()).toBeVisible();
+	const firstLabelCount = await noteLabels.count();
+	const opacity = () => finalEdge.evaluate((edge) => Number(getComputedStyle(edge).strokeOpacity));
+	await expect.poll(opacity).toBeGreaterThan(0);
+	const firstOpacity = await opacity();
+	await svg.dispatchEvent('wheel', wheel);
+	await expect.poll(opacity).toBeGreaterThan(firstOpacity);
+	await expect.poll(() => noteLabels.count()).toBeGreaterThan(firstLabelCount);
+	await expect(finalEdge).not.toHaveClass(/is-traced/);
+	await expect(practiceBranch).toBeVisible();
+	await page.keyboard.press('Home');
+	await expect(finalEdge).toBeHidden();
+	await expect(noteLabels).toHaveCount(0);
+	await expect(practiceBranch).toBeVisible();
+	await finalNote.dispatchEvent('pointerover');
+	await expect(svg.locator('.tree-hover-label')).toHaveText('Practice final');
+	await expect(finalEdge).toBeVisible();
+	await expect(practiceBranch).toHaveClass(/is-traced/);
+	await finalNote.dispatchEvent('pointerout');
+	await expect(finalEdge).toBeHidden();
+	await tree.locator('[data-kind="folder"][data-id="Statistics"]').focus();
+	await expect(practiceBranch).toHaveClass(/is-member/);
+	await expect(tree.locator('path[data-child-id="Physics/Exams"]')).not.toHaveClass(/is-member/);
+	await expect(tree.locator('path[data-child-kind="note"]:visible')).toHaveCount(0);
+});
+
+test('Global navigates a folder tree with pan and zoom when the notes also have tags and wikilinks', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.route('**/graph.json', (route) =>
 		route.fulfill({
 			json: {
 				nodes: [
-					{ id: 'sp26-cs544/README', title: 'Current', tags: [] },
-					{ id: 'neighbor', title: 'Neighbor', tags: [] },
-					{ id: 'other', title: 'Other', tags: [] }
+					{ id: 'sp26-cs544/README', title: 'Current', tags: ['topic'] },
+					{ id: '/', title: 'Home note', tags: ['topic'] },
+					{ id: 'notes/other', title: 'Other', tags: [] }
 				],
 				links: [
-					{ source: 'sp26-cs544/README', target: 'neighbor' },
-					{ source: 'other', target: 'other' }
+					{ source: 'sp26-cs544/README', target: '/' },
+					{ source: 'notes/other', target: 'notes/other' }
 				]
 			}
 		})
 	);
-	await page.addInitScript(() => {
-		const state = { apps: [] as { app: import('pixi.js').Application; renders: number }[] };
-		(window as unknown as { graphRenderTest: typeof state }).graphRenderTest = state;
-		globalThis.__PIXI_APP_INIT__ = (app) => {
-			if (!('stage' in app)) return;
-			const entry = { app, renders: 0 };
-			state.apps.push(entry);
-			const original = app.renderer.render;
-			app.renderer.render = new Proxy(original, {
-				apply(target, receiver, args) {
-					entry.renders++;
-					return Reflect.apply(target, receiver, args);
-				}
-			});
-		};
-	});
 	await page.goto('/sp26-cs544/README');
-	const graph = page.getByRole('img', { name: 'Knowledge graph' });
-	await expect(graph).toHaveAttribute('data-graph-ready', 'true');
-	await page.getByRole('button', { name: 'Expand graph' }).click();
-	const fullscreen = page.getByRole('dialog', { name: 'Graph canvas' });
-	await fullscreen.getByRole('button', { name: 'Global', exact: true }).click();
-	await expect(graph).toHaveAttribute('data-graph-nodes', '3');
-
-	const renderCount = () =>
-		page.evaluate(() => {
-			const state = (window as unknown as { graphRenderTest: { apps: { renders: number }[] } })
-				.graphRenderTest;
-			return state.apps.at(-1)!.renders;
-		});
-	const expectIdle = async () => {
-		await expect
-			.poll(
-				async () => {
-					const before = await renderCount();
-					await page.waitForTimeout(400);
-					return (await renderCount()) - before;
-				},
-				{ timeout: 12_000 }
-			)
-			.toBe(0);
-	};
-	await expectIdle();
-	expect(
-		await page.evaluate(() => {
-			const state = (
-				window as unknown as {
-					graphRenderTest: { apps: { app: import('pixi.js').Application }[] };
-				}
-			).graphRenderTest;
-			const line = state.apps.at(-1)!.app.stage.children.find((child) => child.zIndex === 1)!
-				.children[1];
-			return {
-				hidden: !line.renderable,
-				finite: [line.x, line.y, line.rotation, line.scale.x, line.scale.y].every(Number.isFinite)
-			};
-		})
-	).toEqual({ hidden: true, finite: true });
-	const canvas = graph.locator('canvas');
-	let before = await renderCount();
-	await canvas.dispatchEvent('wheel', { deltaY: -150, clientX: 720, clientY: 450 });
-	await expect.poll(renderCount).toBeGreaterThan(before);
-	await expectIdle();
-
-	const node = await page.evaluate(() => {
-		const state = (
-			window as unknown as {
-				graphRenderTest: { apps: { app: import('pixi.js').Application }[] };
-			}
-		).graphRenderTest;
-		const app = state.apps.at(-1)!.app;
-		const graphics = app.stage.children.find((child) => child.zIndex === 2)!.children;
-		const bounds = app.canvas.getBoundingClientRect();
-		const visible = graphics
-			.map((child) => {
-				const point = child.getGlobalPosition();
-				return { x: bounds.left + point.x, y: bounds.top + point.y, id: child.label };
-			})
-			.find(
-				({ x, y }) =>
-					x > 20 &&
-					x < window.innerWidth - 20 &&
-					y > 20 &&
-					y < window.innerHeight - 20 &&
-					document.elementFromPoint(x, y) === app.canvas
-			);
-		if (!visible) throw new Error('No graph node is visible for the hover test');
-		return { ...visible, dimTarget: visible.id === 'other' ? 'neighbor' : 'other' };
-	});
-	before = await renderCount();
-	await page.mouse.move(node.x, node.y);
-	await expect.poll(renderCount).toBeGreaterThan(before);
-	await page.mouse.move(0, 0);
-	await page.mouse.move(node.x, node.y);
-	await expect
-		.poll(() =>
-			page.evaluate((dimTarget) => {
-				const state = (
-					window as unknown as {
-						graphRenderTest: { apps: { app: import('pixi.js').Application }[] };
-					}
-				).graphRenderTest;
-				const graphics = state.apps
-					.at(-1)!
-					.app.stage.children.find((child) => child.zIndex === 2)!.children;
-				return graphics.find((child) => child.label === dimTarget)!.alpha;
-			}, node.dimTarget)
-		)
-		.toBeCloseTo(0.2, 1);
-	const title = node.id === 'other' ? 'Other' : node.id === 'neighbor' ? 'Neighbor' : 'Current';
-	await expect
-		.poll(() =>
-			page.evaluate((text) => {
-				const state = (
-					window as unknown as {
-						graphRenderTest: { apps: { app: import('pixi.js').Application }[] };
-					}
-				).graphRenderTest;
-				const labels = state.apps.at(-1)!.app.stage.children.find((child) => child.zIndex === 3)!
-					.children as import('pixi.js').Text[];
-				const label = labels.find((child) => child.text === text)!;
-				return [label.alpha, label.scale.x];
-			}, title)
-		)
-		.toEqual([1, 1.1 / 0.9]);
-	await expectIdle();
-
-	const dragNode = await page.evaluate(() => {
-		const state = (
-			window as unknown as {
-				graphRenderTest: { apps: { app: import('pixi.js').Application }[] };
-			}
-		).graphRenderTest;
-		const app = state.apps.at(-1)!.app;
-		const bounds = app.canvas.getBoundingClientRect();
-		const nodes = app.stage.children.find((child) => child.zIndex === 2)!.children;
-		const visible = nodes
-			.filter((child) => child.label !== 'other')
-			.map((child) => {
-				const point = child.getGlobalPosition();
-				return { x: bounds.left + point.x, y: bounds.top + point.y, id: child.label };
-			})
-			.find(
-				({ x, y }) =>
-					x > 100 &&
-					x < window.innerWidth - 100 &&
-					y > 100 &&
-					y < window.innerHeight - 100 &&
-					document.elementFromPoint(x, y) === app.canvas
-			);
-		if (!visible) throw new Error('No linked graph node is visible for the drag test');
-		return visible;
-	});
-	await page.mouse.move(dragNode.x, dragNode.y);
+	await page.getByRole('button', { name: 'Open global graph' }).click();
+	const tree = page.getByRole('group', { name: 'Vault folder tree' });
+	await expect(tree).toHaveAttribute('data-graph-nodes', '6');
+	await expect(tree).toHaveAttribute('data-graph-links', '5');
+	const svg = tree.locator('svg');
+	const viewport = svg.locator('[data-viewport]');
+	const beforeZoom = await viewport.getAttribute('transform');
+	await svg.dispatchEvent('wheel', { deltaY: -100, clientX: 720, clientY: 450 });
+	await expect.poll(() => viewport.getAttribute('transform')).not.toBe(beforeZoom);
+	const beforePan = await viewport.getAttribute('transform');
+	await page.mouse.move(100, 140);
 	await page.mouse.down();
-	await page.waitForTimeout(550);
-	await page.mouse.move(dragNode.x + 60, dragNode.y + 30, { steps: 3 });
-	await expect
-		.poll(() =>
-			page
-				.evaluate((id) => {
-					const state = (
-						window as unknown as {
-							graphRenderTest: { apps: { app: import('pixi.js').Application }[] };
-						}
-					).graphRenderTest;
-					const app = state.apps.at(-1)!.app;
-					const nodes = app.stage.children.find((child) => child.zIndex === 2)!.children;
-					const line = app.stage.children.find((child) => child.zIndex === 1)!.children[0];
-					const source = nodes
-						.find((child) => child.label === 'sp26-cs544/README')!
-						.getGlobalPosition();
-					const target = nodes.find((child) => child.label === 'neighbor')!.getGlobalPosition();
-					const start = line.toGlobal({ x: 0, y: 0 });
-					const end = line.toGlobal({ x: 1, y: 0 });
-					const moved = nodes.find((child) => child.label === id)!.getGlobalPosition();
-					const bounds = app.canvas.getBoundingClientRect();
-					return {
-						error: Math.max(
-							Math.hypot(start.x - source.x, start.y - source.y),
-							Math.hypot(end.x - target.x, end.y - target.y)
-						),
-						x: moved.x + bounds.left,
-						y: moved.y + bounds.top
-					};
-				}, dragNode.id)
-				.then(({ error, x, y }) => error < 0.01 && Math.hypot(x - dragNode.x, y - dragNode.y) > 10)
-		)
-		.toBe(true);
+	await page.mouse.move(155, 170, { steps: 3 });
 	await page.mouse.up();
-
-	before = await renderCount();
-	await page.setViewportSize({ width: 1000, height: 700 });
-	await expect.poll(renderCount).toBeGreaterThan(before);
-	await expectIdle();
+	await expect.poll(() => viewport.getAttribute('transform')).not.toBe(beforePan);
+	await svg.focus();
+	await page.keyboard.press('Home');
+	await expect(viewport).toHaveAttribute('transform', beforeZoom!);
+	const visibleNoteEdges = svg.locator('path[data-child-kind="note"]:visible');
+	const folderEdge = svg.locator('path[data-child-kind="folder"][data-child-id="notes"]');
+	await expect(folderEdge).toBeVisible();
+	await svg.locator('[data-kind="folder"][data-id="notes"]').focus();
+	await expect(svg.locator('[data-kind="note"].is-member')).toHaveAttribute(
+		'data-id',
+		'notes/other'
+	);
+	await expect(visibleNoteEdges).toHaveCount(0);
+	await svg.locator('a[href="/notes/other"]').focus();
+	await expect(visibleNoteEdges).toHaveCount(1);
+	await expect(svg.locator('path[data-child-id="notes/other"]')).toBeVisible();
+	await expect(folderEdge).toHaveClass(/is-traced/);
+	const home = svg.locator('a[href="/"]');
+	await home.focus();
+	await expect(tree.locator('.tree-hover-label')).toHaveText('Home note');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/$/);
 });
