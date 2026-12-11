@@ -131,7 +131,8 @@ test('Global shows subfolders at fit and reveals note labels and connections as 
 	await expect(finalEdge).toBeVisible();
 	await expect(noteLabels.first()).toBeVisible();
 	const firstLabelCount = await noteLabels.count();
-	const opacity = () => finalEdge.evaluate((edge) => Number(getComputedStyle(edge).strokeOpacity));
+	const opacity = () =>
+		svg.locator('[data-note-edges]').evaluate((layer) => Number(getComputedStyle(layer).opacity));
 	await expect.poll(opacity).toBeGreaterThan(0);
 	const firstOpacity = await opacity();
 	await svg.dispatchEvent('wheel', wheel);
@@ -212,4 +213,42 @@ test('Global navigates a folder tree with pan and zoom when the notes also have 
 	await expect(tree.locator('.tree-hover-label')).toHaveText('Home note');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/$/);
+});
+
+test('Global keeps hover labels stable and can reverse an in-progress zoom', async ({ page }) => {
+	const start = Date.now();
+	await page.clock.install({ time: start });
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.goto('/sp26-cs544/README');
+	await page.getByRole('button', { name: 'Open global graph' }).click();
+	const tree = page.getByRole('group', { name: 'Vault folder tree' });
+	const svg = tree.locator('svg');
+	await expect.poll(async () => Math.round((await svg.boundingBox())?.width ?? 0)).toBe(1440);
+	await svg.focus();
+
+	const root = tree.locator('[data-kind="root"]');
+	await root.dispatchEvent('pointerover');
+	const hovered = tree.locator('.tree-hover-label');
+	await expect(hovered).toHaveCount(1);
+	const rootLabel = await hovered.elementHandle();
+	const viewport = svg.locator('[data-viewport]');
+	const atFit = await viewport.getAttribute('transform');
+	await page.clock.pauseAt(start + 60_000);
+	await page.keyboard.press('+');
+	await page.clock.runFor(32);
+	const scale = await viewport.evaluate((group) => (group as SVGGElement).getCTM()!.a);
+	expect(scale).toBeGreaterThan(1);
+	expect(scale).toBeLessThan(1.39);
+	expect(await hovered.evaluate((label, original) => label === original, rootLabel)).toBe(true);
+
+	await page.keyboard.press('-');
+	await page.keyboard.press('Home');
+	const note = tree.locator('[data-kind="note"]').first();
+	await note.dispatchEvent('pointerover');
+	await page.clock.resume();
+	await expect(hovered).toHaveText((await note.getAttribute('aria-label'))!);
+	await expect(viewport).toHaveAttribute('transform', atFit!);
+	await root.dispatchEvent('pointerover');
+	await expect(hovered).toHaveText((await root.getAttribute('aria-label'))!);
 });

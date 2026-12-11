@@ -20,6 +20,19 @@ interface LabelBounds {
 	height: number;
 }
 
+interface MountedLabel {
+	element: SVGTextElement;
+	visible: boolean;
+	fade?: Animation;
+	offset: ScreenPoint;
+}
+
+function setAttribute(label: SVGTextElement, name: string, value: string | null) {
+	if (label.getAttribute(name) === value) return;
+	if (value === null) label.removeAttribute(name);
+	else label.setAttribute(name, value);
+}
+
 function overviewFolderOrder(
 	nodes: readonly FolderTreeNode[],
 	children: ReadonlyMap<FolderTreeNode, readonly FolderTreeNode[]>
@@ -91,8 +104,46 @@ export function createFolderLabelRenderer(
 ) {
 	const folders = overviewFolderOrder(nodes, children);
 	const foldersAndNotes = [...folders, ...nodes.filter((node) => node.kind === 'note')];
+	const mounted = new Map<FolderTreeNode, MountedLabel>();
+	const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-	return function renderLabels(
+	function finishFade(node: FolderTreeNode, label: MountedLabel) {
+		label.fade?.cancel();
+		label.fade = undefined;
+		if (!label.visible) {
+			label.element.remove();
+			mounted.delete(node);
+		}
+	}
+
+	function setVisibility(node: FolderTreeNode, label: MountedLabel, visible: boolean) {
+		if (label.visible === visible) return;
+		label.visible = visible;
+		if (reducedMotion.matches) return finishFade(node, label);
+		if (label.fade) {
+			label.fade.reverse();
+			return;
+		}
+		// An empty end keyframe follows the note's zoom-dependent opacity.
+		const fade = label.element.animate([{ opacity: 0 }, {}], {
+			duration: 100,
+			easing: 'ease-out',
+			direction: visible ? 'normal' : 'reverse',
+			fill: 'both'
+		});
+		label.fade = fade;
+		fade.onfinish = () => {
+			if (label.fade === fade && fade.playState === 'finished') finishFade(node, label);
+		};
+	}
+
+	function onMotionPreferenceChange() {
+		if (reducedMotion.matches)
+			for (const [node, label] of mounted) if (label.fade) finishFade(node, label);
+	}
+	reducedMotion.addEventListener('change', onMotionPreferenceChange);
+
+	function render(
 		inspection: FolderInspection | undefined,
 		detail: FolderZoomDetail,
 		viewport: LabelViewport
@@ -102,7 +153,7 @@ export function createFolderLabelRenderer(
 			inspection,
 			detail
 		);
-		const fragment = document.createDocumentFragment();
+		const visible = new Set<FolderTreeNode>();
 		const occupied: LabelBounds[] = [];
 		const noteLabelAnchors: ScreenPoint[] = [];
 		const subfolderLimit = inspection ? Infinity : detail.subfolderLabelLimit;
@@ -132,28 +183,53 @@ export function createFolderLabelRenderer(
 			if (!box) continue;
 			occupied.push(box);
 
-			const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-			label.setAttribute('x', String(box.left + box.width / 2));
-			label.setAttribute('y', String(box.top + fontSize));
-			label.setAttribute('text-anchor', 'middle');
-			label.setAttribute('font-size', String(fontSize));
-			label.setAttribute('font-weight', selected || node.depth <= 1 ? '650' : '450');
-			if (note) {
-				noteLabelAnchors.push(anchor);
-				if (!selected) label.setAttribute('opacity', String(detail.noteLabelOpacity));
+			if (note) noteLabelAnchors.push(anchor);
+			if (subfolder) namedSubfolders++;
+			visible.add(node);
+
+			let label = mounted.get(node);
+			if (!label) {
+				const element = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+				element.setAttribute('text-anchor', 'middle');
+				layer.appendChild(element);
+				label = { element, visible: false, offset: { x: 0, y: 0 } };
+				mounted.set(node, label);
 			}
-			if (subfolder) {
-				namedSubfolders++;
-				if (!selected)
-					label.setAttribute(
-						'fill',
-						`color-mix(in srgb, ${branchColor(node)} 36%, var(--color-text))`
-					);
-			}
-			if (selected) label.setAttribute('class', 'tree-hover-label');
-			label.textContent = text;
-			fragment.appendChild(label);
+			const { element } = label;
+			const x = box.left + box.width / 2;
+			const y = box.top + fontSize;
+			label.offset = { x: x - anchor.x, y: y - anchor.y };
+			setAttribute(element, 'x', String(x));
+			setAttribute(element, 'y', String(y));
+			setAttribute(element, 'font-size', String(fontSize));
+			setAttribute(element, 'font-weight', selected || node.depth <= 1 ? '650' : '450');
+			setAttribute(element, 'opacity', note && !selected ? String(detail.noteLabelOpacity) : null);
+			setAttribute(
+				element,
+				'fill',
+				subfolder && !selected
+					? `color-mix(in srgb, ${branchColor(node)} 36%, var(--color-text))`
+					: null
+			);
+			setAttribute(element, 'class', selected ? 'tree-hover-label' : null);
+			if (element.textContent !== text) element.textContent = text;
+			setVisibility(node, label, true);
 		}
-		layer.replaceChildren(fragment);
-	};
+
+		for (const [node, label] of mounted) {
+			if (visible.has(node)) continue;
+			const anchor = viewport.project(node);
+			setAttribute(label.element, 'x', String(anchor.x + label.offset.x));
+			setAttribute(label.element, 'y', String(anchor.y + label.offset.y));
+			setAttribute(label.element, 'class', null);
+			setVisibility(node, label, false);
+		}
+	}
+
+	function destroy() {
+		reducedMotion.removeEventListener('change', onMotionPreferenceChange);
+		for (const label of mounted.values()) label.fade?.cancel();
+		mounted.clear();
+	}
+	return { render, destroy };
 }
