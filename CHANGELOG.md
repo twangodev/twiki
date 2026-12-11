@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.14.0](https://github.com/twangodev/twiki/compare/v0.13.1...v0.14.0) (2026-12-11)
+
+
+### Features
+
+* **graph:** distinguish parent and child highlights ([32ba47f](https://github.com/twangodev/twiki/commit/32ba47f9ffc0bb51672a11b508544f7101a82ba9))
+* **graph:** show the full folder tree with progressive zoom detail ([2223410](https://github.com/twangodev/twiki/commit/222341001f4598c9fd3b1ca31e670ec014fd96d7))
+* **graph:** smooth folder tree hover and zoom ([6429306](https://github.com/twangodev/twiki/commit/6429306eda8eaa00ce295dcf18baba4a39ec724a))
+
+
+### Bug Fixes
+
+* **graph:** highlight every direct folder connection on hover ([c883965](https://github.com/twangodev/twiki/commit/c8839658e027c6ef34879d97f15c886e8e869b25))
+* **graph:** preserve source folders in course-scoped views ([84bafd0](https://github.com/twangodev/twiki/commit/84bafd0e8c4c67eb1ad63dd2aaac364d05cf68cd))
+
 ## [0.13.1](https://github.com/twangodev/twiki/compare/v0.13.0...v0.13.1) (2026-12-10)
 
 
