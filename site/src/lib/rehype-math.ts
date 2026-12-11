@@ -5,7 +5,10 @@ import katex, { type KatexOptions } from 'katex';
 import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 
-type MathOptions = Pick<KatexOptions, 'macros' | 'output'> & { preserveTexSource?: boolean };
+type MathOptions = Pick<KatexOptions, 'macros' | 'output'> & {
+	ignoreMathmlForSearch?: boolean;
+	preserveTexSource?: boolean;
+};
 
 declare module 'hast' {
 	interface Data {
@@ -32,7 +35,7 @@ function findMath(element: Element) {
 }
 
 export const rehypeMath: Plugin<[MathOptions?], Root> = (options) => (tree, file) => {
-	const { preserveTexSource, ...katexOptions } = options ?? {};
+	const { ignoreMathmlForSearch, preserveTexSource, ...katexOptions } = options ?? {};
 	function renderMath(
 		expression: string,
 		displayMode: boolean,
@@ -71,7 +74,15 @@ export const rehypeMath: Plugin<[MathOptions?], Root> = (options) => (tree, file
 				];
 			}
 		}
-		return fromHtmlIsomorphic(html, { fragment: true }).children as ElementContent[];
+		const rendered = fromHtmlIsomorphic(html, { fragment: true });
+		if (ignoreMathmlForSearch) {
+			visit(rendered, 'element', (element) => {
+				if (!hasClass(element, 'katex-mathml')) return;
+				element.properties['data-pagefind-ignore'] = 'all';
+				return SKIP;
+			});
+		}
+		return rendered.children as ElementContent[];
 	}
 
 	visit(tree, 'element', (element, index, parent) => {

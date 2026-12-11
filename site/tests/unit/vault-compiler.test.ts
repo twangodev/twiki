@@ -30,6 +30,14 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 				'',
 				'plainvaultcanarybody',
 				'',
+				'word '.repeat(192).trimEnd(),
+				'',
+				'$\\text{inline formula}$',
+				'',
+				'$$',
+				'\\text{display formula}',
+				'$$',
+				'',
 				'[[index|Home]]',
 				''
 			].join('\n')
@@ -123,6 +131,15 @@ test('plain Obsidian vault compiles private/public editions with links and attac
 		expect(published.pages['nested/note'].locked).not.toBe(true);
 		const doc = JSON.parse(readFileSync(hiddenDoc, 'utf8'));
 		expect(doc.html).toContain('plainvaultcanarybody');
+	expect(doc.html.match(/class="katex-mathml" data-pagefind-ignore="all"><math\b/g)).toHaveLength(
+		2
+	);
+		expect(doc.html.match(/class="katex-html" aria-hidden="true"/g)).toHaveLength(2);
+		expect(doc.html).toContain('class="katex-display"');
+		expect(doc.clipboardMarkdown).toContain('$\\text{inline formula}$');
+		expect(doc.clipboardMarkdown).toContain('$$\n\\text{display formula}\n$$');
+		expect(doc.wordCount).toBe(200);
+		expect(doc.readingTime).toBe(1);
 		expect(doc.properties).toEqual([
 			{
 				name: 'sources',

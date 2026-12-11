@@ -36,7 +36,7 @@ import {
 	type Highlighter
 } from 'shiki';
 import type { Root as MdRoot } from 'mdast';
-import type { Element, ElementContent, Root as HtmlRoot } from 'hast';
+import type { Element, ElementContent, Root as HtmlRoot, RootContent } from 'hast';
 
 import {
 	type FilePath,
@@ -469,6 +469,15 @@ export async function compileContent(
 		return finalDesc.length > 300 ? finalDesc.slice(0, 300) + '...' : finalDesc;
 	}
 
+	function readingText(node: HtmlRoot | RootContent): string {
+		if (node.type === 'text') return node.value;
+		if (node.type === 'element') {
+			const classes = node.properties.className;
+			if (Array.isArray(classes) && classes.includes('katex-mathml')) return '';
+		}
+		return 'children' in node ? node.children.map(readingText).join('') : '';
+	}
+
 	// frontmatter coalescing, vendored from quartz/plugins/transformers/frontmatter.ts
 	function coalesceAliases(data: Record<string, any>, aliases: string[]) {
 		for (const alias of aliases) {
@@ -596,7 +605,12 @@ export async function compileContent(
 			.use(collectToc)
 			.use(rehypeShiki)
 			.use(captureDescription)
-			.use(rehypeMath, { output: 'html', macros: {}, preserveTexSource: true });
+			.use(rehypeMath, {
+				output: 'htmlAndMathml',
+				macros: {},
+				ignoreMathmlForSearch: true,
+				preserveTexSource: true
+			});
 
 		const mdast = processor.parse(text) as MdRoot;
 
@@ -616,7 +630,7 @@ export async function compileContent(
 
 		const tree = (await processor.run(mdast)) as HtmlRoot;
 
-		const fullText = hastToString(tree);
+		const fullText = readingText(tree);
 		const wordCount = fullText.split(/\s+/).filter((w) => w.length > 0).length;
 
 		const page: PageParse = {
