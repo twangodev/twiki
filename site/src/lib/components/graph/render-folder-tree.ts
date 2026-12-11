@@ -1,6 +1,7 @@
 import { select } from 'd3-selection';
 import { zoom, zoomIdentity } from 'd3-zoom';
 import { site } from '$lib/config';
+import { inspectFolderTree, type FolderInspection } from './folder-inspection';
 import { folderTreeEdgePath, layoutFolderTree, type FolderTreeNode } from './folder-layout';
 import { hrefForId, type GraphNode } from './graph-data';
 
@@ -60,7 +61,8 @@ export function renderFolderTree(
 		])
 	);
 	const branchColor = (node: FolderTreeNode) => colors.get(node.branch) ?? 'var(--color-muted)';
-	const incoming = new Map<FolderTreeNode, { parent: FolderTreeNode; path: SVGPathElement }>();
+	const parents = new Map<FolderTreeNode, FolderTreeNode>();
+	const incomingPaths = new Map<FolderTreeNode, SVGPathElement>();
 	const children = new Map<FolderTreeNode, FolderTreeNode[]>();
 	for (const edge of tree.edges) {
 		const { parent, child } = edge;
@@ -73,7 +75,8 @@ export function renderFolderTree(
 			'stroke-width': child.depth === 1 ? 1.8 : 'calc(1.45px + .4px * var(--tree-detail, 0))',
 			'vector-effect': 'non-scaling-stroke'
 		});
-		incoming.set(child, { parent, path });
+		parents.set(child, parent);
+		incomingPaths.set(child, path);
 		const siblings = children.get(parent);
 		if (siblings) siblings.push(child);
 		else children.set(parent, [child]);
@@ -161,57 +164,33 @@ export function renderFolderTree(
 	let camera = zoomIdentity;
 	let hovered: FolderTreeNode | undefined;
 	let focused: FolderTreeNode | undefined;
-	let inspected: FolderTreeNode | undefined;
-	const tracedElements: SVGElement[] = [];
-	const memberElements: SVGElement[] = [];
-	const branchFolders: FolderTreeNode[] = [];
-	const directNotes: FolderTreeNode[] = [];
-	const ancestors: FolderTreeNode[] = [];
-	function trace(selected: FolderTreeNode | undefined) {
-		if (inspected === selected) return;
-		for (const item of tracedElements) item.classList.remove('is-traced');
-		for (const item of memberElements) item.classList.remove('is-member');
-		memberElements.length = 0;
-		branchFolders.length = 0;
-		directNotes.length = 0;
-		tracedElements.length = 0;
-		ancestors.length = 0;
-		inspected = selected;
-		svg.classList.toggle('is-inspecting', !!selected);
-		if (!selected) return;
-		let node = selected;
-		for (;;) {
-			ancestors.push(node);
-			tracedElements.push(marks.get(node)!);
-			const edge = incoming.get(node);
-			if (!edge) break;
-			tracedElements.push(edge.path);
-			node = edge.parent;
+	let currentInspection: FolderInspection | undefined;
+	function highlightInspection(inspection: FolderInspection, highlighted: boolean) {
+		for (const node of inspection.pathToRoot) {
+			marks.get(node)!.classList.toggle('is-traced', highlighted);
+			incomingPaths.get(node)?.classList.toggle('is-traced', highlighted);
 		}
-		for (const item of tracedElements) item.classList.add('is-traced');
-		for (const child of children.get(selected) ?? []) {
-			if (child.kind === 'folder') branchFolders.push(child);
-			else {
-				directNotes.push(child);
-				memberElements.push(marks.get(child)!);
-			}
+		for (const folder of inspection.branchFolders) {
+			marks.get(folder)!.classList.toggle('is-member', highlighted);
+			incomingPaths.get(folder)!.classList.toggle('is-member', highlighted);
 		}
-		for (let i = 0; i < branchFolders.length; i++) {
-			const folder = branchFolders[i];
-			memberElements.push(marks.get(folder)!, incoming.get(folder)!.path);
-			if (selected.kind === 'folder') {
-				for (const child of children.get(folder) ?? []) {
-					if (child.kind === 'folder') branchFolders.push(child);
-				}
-			}
+		for (const note of inspection.directNotes) {
+			marks.get(note)!.classList.toggle('is-member', highlighted);
 		}
-		for (const item of memberElements) item.classList.add('is-member');
+	}
+	function updateInspection(selected: FolderTreeNode | undefined) {
+		if (currentInspection?.selected === selected) return currentInspection;
+		if (currentInspection) highlightInspection(currentInspection, false);
+		currentInspection = selected && inspectFolderTree(selected, parents, children);
+		if (currentInspection) highlightInspection(currentInspection, true);
+		svg.classList.toggle('is-inspecting', !!currentInspection);
+		return currentInspection;
 	}
 	let pending = 0;
 	function drawLabels() {
 		pending = 0;
-		const selected = hovered ?? focused;
-		trace(selected);
+		const inspection = updateInspection(hovered ?? focused);
+		const selected = inspection?.selected;
 		const occupied: { x: number; y: number; w: number; h: number }[] = [];
 		const namedNotes: { x: number; y: number }[] = [];
 		const fragment = document.createDocumentFragment();
@@ -222,21 +201,24 @@ export function renderFolderTree(
 		const noteSpacing = smallVault || !zoomIn ? 0 : 90 / zoomIn;
 		const noteOpacity = smallVault ? 1 : Math.min(1, zoomIn * 1.5);
 		const context = showNoteLabels ? labelNodes : folderLabels;
-		const inspection = selected
-			? [...ancestors, ...branchFolders, ...(showNoteLabels ? directNotes : [])]
+		const inspectedLabels = inspection
+			? [
+					...inspection.pathToRoot,
+					...inspection.branchFolders,
+					...(showNoteLabels ? inspection.directNotes : [])
+				]
 			: [];
 		const nodes = !selected
 			? context
 			: zoomIn === 0
-				? inspection
-				: [...new Set([...inspection, ...context])];
+				? inspectedLabels
+				: [...new Set([...inspectedLabels, ...context])];
 		const subfolderLabelLimit = selected
 			? Infinity
 			: Math.max(1, Math.ceil((width * height * camera.k ** 2) / 17000));
 		let subfolderLabels = 0;
-		for (let i = 0; i < nodes.length; i++) {
-			const node = nodes[i];
-			const active = i === 0 && !!selected;
+		for (const node of nodes) {
+			const active = node === selected;
 			const subfolder = node.kind === 'folder' && node.depth > 1;
 			if (subfolder && subfolderLabels >= subfolderLabelLimit) continue;
 			const x = camera.applyX(node.x * kx);
