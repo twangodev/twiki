@@ -218,10 +218,20 @@
 				{#if mode === 'local' && currentFolder}
 					<div class="truncate" title={currentFolder}>{currentFolder}</div>
 				{:else if mode === 'global'}
-					<div class="flex items-center gap-1.5">
-						<span aria-hidden="true" class="size-2 rounded-full border-[1.5px] border-current"
-						></span>
-						Subfolder
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+						<span class="inline-flex items-center gap-1.5">
+							<span aria-hidden="true" class="size-2 rounded-full border-[1.5px] border-current"
+							></span>
+							Subfolder
+						</span>
+						<span class="inline-flex items-center gap-1.5">
+							<span aria-hidden="true" class="w-4 border-t-[3px] border-accent"></span>
+							Parent
+						</span>
+						<span class="inline-flex items-center gap-1.5">
+							<span aria-hidden="true" class="w-4 border-t-2 border-dashed"></span>
+							Children
+						</span>
 					</div>
 				{/if}
 			</div>

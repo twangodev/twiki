@@ -202,7 +202,6 @@ test('Global navigates a folder tree with pan and zoom when the notes also have 
 	const folder = svg.locator('[data-kind="folder"][data-id="notes"]');
 	const folderEdge = svg.locator('path[data-child-kind="folder"][data-child-id="notes"]');
 	const noteEdge = svg.locator('path[data-child-kind="note"][data-child-id="notes/other"]');
-	const notePath = await noteEdge.getAttribute('d');
 	const highlighted = svg.locator('[data-hover-neighbors]');
 	const background = svg.locator('[data-base-marks]');
 	await expect(folderEdge).toBeVisible();
@@ -211,11 +210,25 @@ test('Global navigates a folder tree with pan and zoom when the notes also have 
 		'data-id',
 		'notes/other'
 	);
-	const incidentEdge = highlighted.locator(`path[d="${notePath}"]`);
-	await expect(incidentEdge).toBeVisible();
+	const parentConnection = highlighted.locator('path[data-relation="parent"]');
+	const childConnection = highlighted.locator('path[data-relation="child"]');
 	await expect(highlighted.locator('path')).toHaveCount(2);
+	await expect(parentConnection).toHaveAttribute('d', (await folderEdge.getAttribute('d'))!);
+	await expect(childConnection).toHaveAttribute('d', (await noteEdge.getAttribute('d'))!);
+	await expect(childConnection).toBeVisible();
+	await expect(parentConnection).toHaveCSS('stroke-dasharray', 'none');
+	await expect(childConnection).not.toHaveCSS('stroke-dasharray', 'none');
+	const parentColor = await parentConnection.evaluate((edge) => getComputedStyle(edge).stroke);
+	await expect(childConnection).not.toHaveCSS('stroke', parentColor);
+	const parentMarker = highlighted.locator('ellipse[data-relation="parent"]');
+	await expect(parentMarker).toHaveCSS('stroke', parentColor);
+	await expect(parentMarker).not.toHaveCSS('fill', parentColor);
+	const lineWidth = (edge: Element) => parseFloat(getComputedStyle(edge).strokeWidth);
+	expect(await parentConnection.evaluate(lineWidth)).toBeGreaterThan(
+		await childConnection.evaluate(lineWidth)
+	);
 	expect(
-		await incidentEdge.evaluate((edge) => {
+		await childConnection.evaluate((edge) => {
 			let opacity = Number(getComputedStyle(edge).strokeOpacity);
 			for (let layer: Element | null = edge; layer; layer = layer.parentElement)
 				opacity *= Number(getComputedStyle(layer).opacity);
@@ -234,11 +247,14 @@ test('Global navigates a folder tree with pan and zoom when the notes also have 
 	await folder.click();
 	await page.mouse.move(1, 1);
 	await expect(background).toHaveCSS('opacity', '1');
+	await expect(highlighted).toHaveCount(0);
 	await page.keyboard.press('Home');
 	await note.focus();
 	await expect(noteEdge).toBeVisible();
 	await expect(noteEdge).toHaveClass(/is-traced/);
 	await expect(folderEdge).not.toHaveClass(/is-traced/);
+	await expect(parentConnection).toHaveAttribute('d', (await noteEdge.getAttribute('d'))!);
+	await expect(childConnection).toHaveCount(0);
 	const home = svg.locator('a[href="/"]');
 	await home.focus();
 	await expect(tree.locator('.tree-hover-label')).toHaveText('Home note');

@@ -1,21 +1,35 @@
 import type { FolderInspection } from './folder-inspection';
 import type { FolderTreeNode } from './folder-layout';
 
-type HighlightRole = 'is-traced' | 'is-member';
+type HighlightRelation = 'selected' | 'parent' | 'child';
+const sourceClass = { selected: 'is-traced', parent: 'is-traced', child: 'is-member' } as const;
 const svgNamespace = 'http://www.w3.org/2000/svg';
 export const folderHoverDurationMs = 200;
 
-function copyMarker(mark: SVGElement) {
+function copyMarker(mark: SVGElement, relation: HighlightRelation) {
 	const marker = mark.querySelector('ellipse')!.cloneNode(false) as SVGEllipseElement;
 	marker.setAttribute('transform', mark.getAttribute('transform')!);
+	marker.dataset.relation = relation;
+	if (relation === 'parent') {
+		marker.setAttribute('fill', 'var(--color-bg)');
+		marker.setAttribute('stroke', 'var(--color-accent)');
+		marker.setAttribute('stroke-width', '2.75');
+	}
 	return marker;
 }
 
-function copyEdge(source: SVGPathElement, role: HighlightRole) {
+function copyEdge(source: SVGPathElement, relation: HighlightRelation) {
 	const edge = document.createElementNS(svgNamespace, 'path');
+	edge.dataset.relation = relation;
 	edge.setAttribute('d', source.getAttribute('d')!);
-	edge.setAttribute('stroke', 'var(--color-muted)');
-	edge.setAttribute('stroke-width', role === 'is-traced' ? '2' : '1.9');
+	if (relation === 'parent') {
+		edge.setAttribute('stroke', 'var(--color-accent)');
+		edge.setAttribute('stroke-width', '3');
+	} else {
+		edge.setAttribute('stroke', source.getAttribute('stroke')!);
+		edge.setAttribute('stroke-width', '1.75');
+		edge.setAttribute('stroke-dasharray', '4 3');
+	}
 	edge.setAttribute('vector-effect', 'non-scaling-stroke');
 	return edge;
 }
@@ -27,34 +41,35 @@ export function createFolderHighlight(
 ) {
 	const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 	const departing = new Map<Animation, SVGGElement>();
-	let highlighted = new Map<SVGElement, HighlightRole>();
+	let highlighted = new Map<SVGElement, HighlightRelation>();
 	let activeLayer: SVGGElement | undefined;
 	let fadeIn: Animation | undefined;
 
 	function inspectedElements(inspection: FolderInspection | undefined) {
-		const elements = new Map<SVGElement, HighlightRole>();
-		function include(node: FolderTreeNode, role: HighlightRole, includeEdge: boolean) {
-			elements.set(marks.get(node)!, role);
-			const edge = includeEdge && incomingPaths.get(node);
-			if (edge) elements.set(edge, role);
-		}
+		const elements = new Map<SVGElement, HighlightRelation>();
 		if (inspection) {
-			include(inspection.selected, 'is-traced', true);
-			if (inspection.parent) include(inspection.parent, 'is-traced', false);
-			for (const child of inspection.directChildren) include(child, 'is-member', true);
+			elements.set(marks.get(inspection.selected)!, 'selected');
+			if (inspection.parent) {
+				elements.set(marks.get(inspection.parent)!, 'parent');
+				elements.set(incomingPaths.get(inspection.selected)!, 'parent');
+			}
+			for (const child of inspection.directChildren) {
+				elements.set(marks.get(child)!, 'child');
+				elements.set(incomingPaths.get(child)!, 'child');
+			}
 		}
 		return elements;
 	}
 
-	function drawLayer(elements: ReadonlyMap<SVGElement, HighlightRole>) {
+	function drawLayer(elements: ReadonlyMap<SVGElement, HighlightRelation>) {
 		const layer = document.createElementNS(svgNamespace, 'g');
 		layer.dataset.hoverNeighbors = '';
 		const edges = document.createElementNS(svgNamespace, 'g');
 		edges.setAttribute('fill', 'none');
 		layer.append(edges);
-		for (const [source, role] of elements) {
-			if (source instanceof SVGPathElement) edges.append(copyEdge(source, role));
-			else layer.append(copyMarker(source));
+		for (const [source, relation] of elements) {
+			if (source instanceof SVGPathElement) edges.append(copyEdge(source, relation));
+			else layer.append(copyMarker(source, relation));
 		}
 		overlay.append(layer);
 		return layer;
@@ -82,10 +97,10 @@ export function createFolderHighlight(
 
 	function render(inspection: FolderInspection | undefined) {
 		const next = inspectedElements(inspection);
-		for (const [element, role] of highlighted)
-			if (next.get(element) !== role) element.classList.remove(role);
-		for (const [element, role] of next)
-			if (highlighted.get(element) !== role) element.classList.add(role);
+		for (const [element, relation] of highlighted)
+			if (next.get(element) !== relation) element.classList.remove(sourceClass[relation]);
+		for (const [element, relation] of next)
+			if (highlighted.get(element) !== relation) element.classList.add(sourceClass[relation]);
 		highlighted = next;
 
 		if (activeLayer) retireLayer(activeLayer);
