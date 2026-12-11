@@ -1,7 +1,7 @@
 import { contentAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
-import type { ContentManifest, ManifestPage, TreeNode } from '../src/lib/types';
+import type { ContentManifest, GraphNode, ManifestPage, TreeNode } from '../src/lib/types';
 import { browsablePath, assetExtensions, imageExtensions } from './lib/file-policy';
 import { preserveCurrency } from './lib/currency';
 /** Render tracked notes, resolve links and transclusions, and emit pages, assets, and graph data. */
@@ -963,6 +963,14 @@ export async function compileContent(
 	// stage 3 — emit
 	// ---------------------------------------------------------------------------
 
+	function graphNodeForPage(page: PageParse): GraphNode {
+		const sourceFolder = path.posix.dirname(page.rel);
+		const routeFolder = path.posix.dirname(page.slug);
+		const node: GraphNode = { id: simplifySlug(page.slug), title: page.title, tags: page.tags };
+		if (sourceFolder !== routeFolder) node.folder = sourceFolder;
+		return node;
+	}
+
 	function buildTree(pages: PageParse[]): TreeNode {
 		const root: TreeNode = { name: '', slug: '', title: 'Notes', children: [], pages: [] };
 		const dirOf = (slug: string) => slug.split('/').slice(0, -1).join('/');
@@ -1521,15 +1529,7 @@ export async function compileContent(
 		const tree = buildTree(catalog);
 		const catalogNodes = new Set(catalog.map((page) => simplifySlug(page.slug)));
 		const graph = {
-			nodes: catalog.map((page) => {
-				const folder = path.posix.dirname(page.rel);
-				return {
-					id: simplifySlug(page.slug),
-					title: page.title,
-					tags: page.tags,
-					...(folder === path.posix.dirname(page.slug) ? {} : { folder })
-				};
-			}),
+			nodes: catalog.map(graphNodeForPage),
 			links: catalog.flatMap((p) =>
 				(outgoingBySlug.get(p.slug) ?? [])
 					.filter((out) => catalogNodes.has(out))

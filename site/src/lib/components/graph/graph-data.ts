@@ -1,25 +1,10 @@
-/** Lazily fetch and cache the prerendered /graph.json endpoint. */
+import type { GraphData, GraphNode } from '../../types';
 
-export interface GraphNode {
-	id: string;
-	title: string;
-	tags: string[];
-	folder?: string;
-}
+export type { GraphData, GraphLink, GraphNode } from '../../types';
 
 /** Folder indexes have trailing slashes and belong to the folder they introduce. */
 export function graphNodeFolder(node: Pick<GraphNode, 'id' | 'folder'>): string {
 	return node.folder ?? node.id.slice(0, Math.max(0, node.id.lastIndexOf('/')));
-}
-
-export interface GraphLink {
-	source: string;
-	target: string;
-}
-
-export interface GraphData {
-	nodes: GraphNode[];
-	links: GraphLink[];
 }
 
 let cached: { version: string; promise: Promise<GraphData> } | undefined;
@@ -57,8 +42,6 @@ export function onGraphInvalidated(listener: () => void): () => void {
 	};
 }
 
-// Node ordering affects the seeded force layout; keep it stable in graph-model.ts.
-
 export interface GraphConfig {
 	drag: boolean;
 	zoom: boolean;
@@ -91,11 +74,6 @@ export const localGraphConfig: GraphConfig = {
 	centerCurrentNode: true
 };
 
-// ---------------------------------------------------------------------------
-// Visited tracking — Quartz keeps a `graph-visited` set in localStorage and
-// tints visited nodes differently from unvisited ones.
-// ---------------------------------------------------------------------------
-
 const visitedKey = 'graph-visited';
 
 export function getVisited(): Set<string> {
@@ -115,10 +93,6 @@ export function addToVisited(id: string): void {
 		// localStorage unavailable (private mode etc.) — visited is cosmetic
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Route ↔ node id mapping
-// ---------------------------------------------------------------------------
 
 /** Display-form node id → site href (SvelteKit route, trailingSlash 'never'). */
 export function hrefForId(id: string): string {

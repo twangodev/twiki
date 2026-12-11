@@ -114,6 +114,23 @@ export interface TreeNode {
 	pages: { slug: string; title: string }[];
 }
 
+export interface GraphNode {
+	id: string;
+	title: string;
+	tags: string[];
+	folder?: string;
+}
+
+export interface GraphLink {
+	source: string;
+	target: string;
+}
+
+export interface GraphData {
+	nodes: GraphNode[];
+	links: GraphLink[];
+}
+
 /** The global content manifest. */
 export interface ContentManifest {
 	fileCourses?: string[];
@@ -129,10 +146,7 @@ export interface ContentManifest {
 	assets: string[];
 	/** Standalone .html assets, stored extensionless (served via html_handling). */
 	htmlAssets: string[];
-	graph: {
-		nodes: { id: string; title: string; tags: string[]; folder?: string }[];
-		links: { source: string; target: string }[];
-	};
+	graph: GraphData;
 }
 
 /** One entry in a generated folder-listing page. */

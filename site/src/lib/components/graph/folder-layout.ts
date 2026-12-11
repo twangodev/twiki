@@ -43,6 +43,8 @@ interface Entry extends FolderTreeNode {
 type CatalogNote = Pick<GraphNode, 'id' | 'title' | 'folder'>;
 type Region = Point[];
 
+const folderWeight = 3;
+
 function catalogHierarchy(notes: readonly CatalogNote[]): Entry {
 	const root: Entry = {
 		kind: 'root',
@@ -96,7 +98,7 @@ function catalogHierarchy(notes: readonly CatalogNote[]): Entry {
 		});
 		entry.weight = entry.children.reduce(
 			(sum, child) => sum + weigh(child),
-			entry.kind === 'note' ? 1 : 3
+			entry.kind === 'note' ? 1 : folderWeight
 		);
 		return entry.weight;
 	}
@@ -282,7 +284,7 @@ export function layoutFolderTree(notes: readonly CatalogNote[], aspectRatio = 1.
 		}
 		const directNotes = folder.children.filter((entry) => entry.kind === 'note');
 		const scatter = [folder, ...directNotes].map((entry) => ({
-			weight: entry === folder ? 3 : 1,
+			weight: entry === folder ? folderWeight : 1,
 			occupy(cell: Region) {
 				const point = interpolate(
 					center(cell),
@@ -295,7 +297,7 @@ export function layoutFolderTree(notes: readonly CatalogNote[], aspectRatio = 1.
 		}));
 		const patches: Patch[] = [
 			{
-				weight: directNotes.length + 3,
+				weight: directNotes.length + folderWeight,
 				occupy: (area) => partition(area, scatter, random, origin)
 			}
 		];
