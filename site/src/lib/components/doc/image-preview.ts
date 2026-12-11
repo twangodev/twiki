@@ -69,26 +69,52 @@ export function imagePreviews(_dep: unknown): Attachment<HTMLElement> {
 						if (ready) zoom();
 						else if (pending !== 'close') pending = pending === 'zoom' ? undefined : 'zoom';
 					};
-					const earlyEscape = (event: KeyboardEvent) => {
+					const onKeydown = (event: KeyboardEvent) => {
+						if (disposed) return;
 						if (!ready && event.key === 'Escape') {
 							event.preventDefault();
 							event.stopImmediatePropagation();
 							pending = 'close';
+							return;
 						}
+						const dialog = instance.element;
+						if (!dialog || event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey)
+							return;
+						const buttons = Array.from(
+							dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
+						).filter(
+							(button) =>
+								button.getClientRects().length && getComputedStyle(button).visibility === 'visible'
+						);
+						const first = buttons[0];
+						const last = buttons.at(-1);
+						const active = document.activeElement;
+						const boundary = event.shiftKey ? first : last;
+						if (active !== boundary && active !== dialog && dialog.contains(active)) return;
+						event.preventDefault();
+						((event.shiftKey ? last : first) ?? dialog).focus({ preventScroll: true });
 					};
-					document.addEventListener('keydown', earlyEscape, true);
+					document.addEventListener('keydown', onKeydown, true);
+					instance.on('firstUpdate', () => {
+						const alt = image.alt.trim();
+						instance.element?.setAttribute(
+							'aria-label',
+							alt ? `Image preview: ${alt}` : 'Image preview'
+						);
+						instance.element?.setAttribute('aria-modal', 'true');
+					});
 					instance.on('openingAnimationEnd', () => {
 						ready = true;
-						document.removeEventListener('keydown', earlyEscape, true);
 						queueMicrotask(() => {
-							if (disposed || viewer !== instance) return;
-							if (pending === 'close') close();
+							if (viewer !== instance) return;
+							if (disposed) instance.destroy();
+							else if (pending === 'close') close();
 							else if (pending === 'zoom') zoom();
 							pending = undefined;
 						});
 					});
 					viewer.on('destroy', () => {
-						document.removeEventListener('keydown', earlyEscape, true);
+						document.removeEventListener('keydown', onKeydown, true);
 						viewer = undefined;
 					});
 					viewer.init();
