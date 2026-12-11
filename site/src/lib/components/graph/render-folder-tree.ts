@@ -2,11 +2,20 @@ import { select } from 'd3-selection';
 import { zoom, zoomIdentity } from 'd3-zoom';
 import { site } from '$lib/config';
 import { inspectFolderTree, type FolderInspection } from './folder-inspection';
+import { createFolderLabelRenderer } from './folder-labels';
+import { folderZoomDetail } from './folder-zoom';
 import { folderTreeEdgePath, layoutFolderTree, type FolderTreeNode } from './folder-layout';
 import { hrefForId, type GraphNode } from './graph-data';
 
 const branchTones = ['#14847c', '#b46b31', '#7960ad', '#4378b0', '#ae5a77', '#638036', '#607e93'];
 const svgNamespace = 'http://www.w3.org/2000/svg';
+
+function markerRadiusAtFit(node: FolderTreeNode, currentNote: boolean, noteCount: number) {
+	if (node.kind === 'root') return 5.5;
+	if (node.kind === 'folder') return node.depth === 1 ? 4.8 : 3.5;
+	if (currentNote) return 3;
+	return noteCount > 500 ? 1.55 : 2.2;
+}
 
 function append<K extends keyof SVGElementTagNameMap>(
 	parent: Element,
@@ -39,13 +48,13 @@ export function renderFolderTree(
 	append(svg, 'style').textContent = `
 		[data-folder-tree] path[data-child-kind="note"] {
 			visibility: var(--note-edge-visibility, hidden);
-			stroke-opacity: calc(.65 * var(--tree-detail, 0));
+			stroke-opacity: var(--note-edge-opacity);
 			stroke-width: 1;
 		}
 		[data-folder-tree] [data-kind="note"] { opacity: .73 }
 		[data-folder-tree] [aria-current="page"] { opacity: 1 }
-		[data-folder-tree].is-inspecting [data-kind]:not(.is-traced, .is-member, [aria-current="page"]) { opacity: calc(.38 + .28 * var(--tree-detail, 0)) }
-		[data-folder-tree].is-inspecting path:not(.is-traced, .is-member) { opacity: calc(.35 + .45 * var(--tree-detail, 0)) }
+		[data-folder-tree].is-inspecting [data-kind]:not(.is-traced, .is-member, [aria-current="page"]) { opacity: var(--surrounding-node-opacity) }
+		[data-folder-tree].is-inspecting path:not(.is-traced, .is-member) { opacity: var(--surrounding-edge-opacity) }
 		[data-folder-tree] path.is-member { stroke-opacity: 1; stroke-width: 1.9 }
 		[data-folder-tree] path.is-traced { visibility: visible; stroke-opacity: 1; stroke-width: 2 }
 		[data-folder-tree] [data-kind].is-traced, [data-folder-tree] [data-kind].is-member { opacity: 1 }
@@ -71,8 +80,8 @@ export function renderFolderTree(
 			'data-child-kind': child.kind,
 			'data-child-id': child.id,
 			stroke: branchColor(child),
-			'stroke-opacity': child.depth === 1 ? 0.72 : 'calc(.8 + .18 * var(--tree-detail, 0))',
-			'stroke-width': child.depth === 1 ? 1.8 : 'calc(1.45px + .4px * var(--tree-detail, 0))',
+			'stroke-opacity': child.depth === 1 ? 0.72 : 'var(--subfolder-edge-opacity)',
+			'stroke-width': child.depth === 1 ? 1.8 : 'var(--subfolder-edge-width)',
 			'vector-effect': 'non-scaling-stroke'
 		});
 		parents.set(child, parent);
@@ -85,7 +94,6 @@ export function renderFolderTree(
 	const nodeForElement = new WeakMap<Element, FolderTreeNode>();
 	const marks = new Map<FolderTreeNode, SVGElement>();
 	const nameOf = (n: FolderTreeNode) => (n.kind === 'root' ? site.name : n.label);
-	const folders = tree.nodes.filter((n) => n.kind !== 'note').sort((a, b) => a.depth - b.depth);
 	const labels = append(svg, 'g', {
 		fill: 'var(--color-text)',
 		stroke: 'var(--color-bg)',
@@ -95,19 +103,7 @@ export function renderFolderTree(
 		'pointer-events': 'none',
 		'aria-hidden': 'true'
 	});
-	const subfolders = folders.filter((node) => node.depth > 1 && node.label);
-	subfolders.sort((a, b) => (children.get(b)?.length ?? 0) - (children.get(a)?.length ?? 0));
-	// Give each branch a turn at an overview label before filling space with siblings.
-	const branchCounts = new Map<string, number>();
-	const branchRanks = new Map<FolderTreeNode, number>();
-	for (const folder of subfolders) {
-		const rank = branchCounts.get(folder.branch) ?? 0;
-		branchRanks.set(folder, rank);
-		branchCounts.set(folder.branch, rank + 1);
-	}
-	subfolders.sort((a, b) => branchRanks.get(a)! - branchRanks.get(b)!);
-	const folderLabels = [...folders.filter((node) => node.depth <= 1), ...subfolders];
-	const labelNodes = [...folderLabels, ...tree.nodes.filter((node) => node.kind === 'note')];
+	const renderLabels = createFolderLabelRenderer(labels, tree.nodes, children, nameOf, branchColor);
 	for (const node of tree.nodes) {
 		const note = node.kind === 'note';
 		const mark = note
@@ -123,25 +119,11 @@ export function renderFolderTree(
 		nodeForElement.set(mark, node);
 		marks.set(node, mark);
 		const current = note && node.id === currentId;
-		const radius =
-			node.kind === 'root'
-				? 5.5
-				: node.kind === 'folder'
-					? node.depth === 1
-						? 4.8
-						: 3.5
-					: current
-						? 3
-						: notes.length > 500
-							? 1.55
-							: 2.2;
+		const radius = markerRadiusAtFit(node, current, notes.length);
 		const subfolder = node.kind === 'folder' && node.depth > 1;
+		const nodeColor = current || node.kind === 'root' ? 'var(--color-accent)' : branchColor(node);
 		const dot = append(mark, 'ellipse', {
-			fill: subfolder
-				? 'var(--color-bg)'
-				: current || node.kind === 'root'
-					? 'var(--color-accent)'
-					: branchColor(node)
+			fill: subfolder ? 'var(--color-bg)' : nodeColor
 		});
 		dot.style.cssText = `rx:calc(var(--tree-rx) * ${radius});ry:calc(var(--tree-ry) * ${radius})`;
 		dot.setAttribute('vector-effect', 'non-scaling-stroke');
@@ -158,10 +140,12 @@ export function renderFolderTree(
 
 	let width = graph.clientWidth,
 		height = graph.clientHeight;
-	let kx = 1,
-		ky = 1,
-		top = 0;
+	let layoutScaleX = 1,
+		layoutScaleY = 1,
+		topPadding = 0;
 	let camera = zoomIdentity;
+	const currentZoomDetail = () => folderZoomDetail(camera.k, notes.length, width * height);
+	let detail = currentZoomDetail();
 	let hovered: FolderTreeNode | undefined;
 	let focused: FolderTreeNode | undefined;
 	let currentInspection: FolderInspection | undefined;
@@ -187,93 +171,16 @@ export function renderFolderTree(
 		return currentInspection;
 	}
 	let pending = 0;
+	function screenPosition(node: FolderTreeNode) {
+		return {
+			x: camera.applyX(node.x * layoutScaleX),
+			y: camera.applyY(topPadding + node.y * layoutScaleY)
+		};
+	}
 	function drawLabels() {
 		pending = 0;
 		const inspection = updateInspection(hovered ?? focused);
-		const selected = inspection?.selected;
-		const occupied: { x: number; y: number; w: number; h: number }[] = [];
-		const namedNotes: { x: number; y: number }[] = [];
-		const fragment = document.createDocumentFragment();
-		const zoomIn = Math.max(0, camera.k - 1);
-		const smallVault = notes.length <= 16;
-		const showNoteLabels = smallVault || zoomIn > 0;
-		// Reserve more space between note titles near fit; closer views can label siblings.
-		const noteSpacing = smallVault || !zoomIn ? 0 : 90 / zoomIn;
-		const noteOpacity = smallVault ? 1 : Math.min(1, zoomIn * 1.5);
-		const context = showNoteLabels ? labelNodes : folderLabels;
-		const inspectedLabels = inspection
-			? [
-					...inspection.pathToRoot,
-					...inspection.branchFolders,
-					...(showNoteLabels ? inspection.directNotes : [])
-				]
-			: [];
-		const nodes = !selected
-			? context
-			: zoomIn === 0
-				? inspectedLabels
-				: [...new Set([...inspectedLabels, ...context])];
-		const subfolderLabelLimit = selected
-			? Infinity
-			: Math.max(1, Math.ceil((width * height * camera.k ** 2) / 17000));
-		let subfolderLabels = 0;
-		for (const node of nodes) {
-			const active = node === selected;
-			const subfolder = node.kind === 'folder' && node.depth > 1;
-			if (subfolder && subfolderLabels >= subfolderLabelLimit) continue;
-			const x = camera.applyX(node.x * kx);
-			const y = camera.applyY(top + node.y * ky);
-			if (x < 0 || y < 0 || x > width || y > height) continue;
-			const text = active && node.kind === 'folder' ? node.id : nameOf(node);
-			if (!text) continue;
-			const note = node.kind === 'note';
-			if (
-				note &&
-				!active &&
-				namedNotes.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < noteSpacing ** 2)
-			)
-				continue;
-			const fontSize = active || node.kind === 'root' ? 15 : node.depth === 1 ? 12 : 11;
-			const w = Math.min(width - 8, text.length * fontSize * 0.59 + 6);
-			const h = fontSize + 4;
-			const left = Math.min(Math.max(4, x - w / 2), width - 4 - w);
-			let above = y - h - 4;
-			const offsets = active || node.depth <= 1 ? [0, h + 9, -h, 2 * h + 9] : [0, h + 9];
-			const offset = offsets.find(
-				(dy) =>
-					above + dy >= 0 &&
-					above + dy + h <= height &&
-					!occupied.some(
-						(b) =>
-							left < b.x + b.w && left + w > b.x && above + dy < b.y + b.h && above + dy + h > b.y
-					)
-			);
-			if (offset === undefined && !active) continue;
-			above = Math.max(0, Math.min(height - h, above + (offset ?? 0)));
-			occupied.push({ x: left, y: above, w, h });
-			const label = document.createElementNS(svgNamespace, 'text');
-			label.setAttribute('x', String(left + w / 2));
-			label.setAttribute('y', String(above + fontSize));
-			label.setAttribute('text-anchor', 'middle');
-			label.setAttribute('font-size', String(fontSize));
-			label.setAttribute('font-weight', active || node.depth <= 1 ? '650' : '450');
-			if (note) {
-				namedNotes.push({ x, y });
-				if (!active) label.setAttribute('opacity', String(noteOpacity));
-			}
-			if (subfolder) {
-				subfolderLabels++;
-				if (!active)
-					label.setAttribute(
-						'fill',
-						`color-mix(in srgb, ${branchColor(node)} 36%, var(--color-text))`
-					);
-			}
-			if (active) label.setAttribute('class', 'tree-hover-label');
-			label.textContent = text;
-			fragment.appendChild(label);
-		}
-		labels.replaceChildren(fragment);
+		renderLabels(inspection, detail, { width, height, project: screenPosition });
 	}
 	function redraw() {
 		if (!pending) pending = requestAnimationFrame(drawLabels);
@@ -296,31 +203,40 @@ export function renderFolderTree(
 		});
 	selection.call(zoomer);
 	function updateDetail() {
-		const detail = Math.max(0, Math.min(1, (camera.k - 1) / 2));
-		plot.style.setProperty('--note-edge-visibility', detail > 0 ? 'visible' : 'hidden');
-		plot.style.setProperty('--tree-detail', String(detail));
-		const growth = Math.max(0.7, Math.min(1.9, Math.sqrt(camera.k))) / camera.k;
-		plot.style.setProperty('--tree-hit-width', (camera.k > 2 || notes.length < 200 ? 8 : 3) + 'px');
-		plot.style.setProperty('--tree-rx', growth / kx + 'px');
-		plot.style.setProperty('--tree-ry', growth / ky + 'px');
+		detail = currentZoomDetail();
+		const style = plot.style;
+		style.setProperty('--note-edge-visibility', detail.zoomedIn ? 'visible' : 'hidden');
+		style.setProperty('--note-edge-opacity', String(detail.noteEdgeOpacity));
+		style.setProperty('--subfolder-edge-opacity', String(detail.subfolderEdgeOpacity));
+		style.setProperty('--subfolder-edge-width', detail.subfolderEdgeWidth + 'px');
+		style.setProperty('--surrounding-node-opacity', String(detail.surroundingNodeOpacity));
+		style.setProperty('--surrounding-edge-opacity', String(detail.surroundingEdgeOpacity));
+		style.setProperty('--tree-hit-width', detail.noteHitWidth + 'px');
+		style.setProperty('--tree-rx', detail.markerScale / layoutScaleX + 'px');
+		style.setProperty('--tree-ry', detail.markerScale / layoutScaleY + 'px');
 	}
 	function resize() {
 		const nextWidth = Math.max(1, graph.clientWidth),
 			nextHeight = Math.max(1, graph.clientHeight);
-		// Preserve the focal position when resizing an already panned or zoomed map.
-		const cx = camera.invertX(width / 2) / kx;
-		const cy = (camera.invertY(height / 2) - top) / ky;
+		const previousCenterX = camera.invertX(width / 2) / layoutScaleX;
+		const previousCenterY = (camera.invertY(height / 2) - topPadding) / layoutScaleY;
 		width = nextWidth;
 		height = nextHeight;
-		top = Math.min(40, height * 0.1);
-		kx = width / tree.width;
-		ky = Math.max(1, height - 2 * top) / tree.height;
-		plot.setAttribute('transform', `translate(0,${top}) scale(${kx},${ky})`);
+		topPadding = Math.min(40, height * 0.1);
+		layoutScaleX = width / tree.width;
+		layoutScaleY = Math.max(1, height - 2 * topPadding) / tree.height;
+		plot.setAttribute(
+			'transform',
+			`translate(0,${topPadding}) scale(${layoutScaleX},${layoutScaleY})`
+		);
 		const next =
 			camera.k === 1 && camera.x === 0 && camera.y === 0
 				? zoomIdentity
 				: zoomIdentity
-						.translate(width / 2 - cx * kx * camera.k, height / 2 - (cy * ky + top) * camera.k)
+						.translate(
+							width / 2 - previousCenterX * layoutScaleX * camera.k,
+							height / 2 - (previousCenterY * layoutScaleY + topPadding) * camera.k
+						)
 						.scale(camera.k);
 		selection.call(zoomer.transform, next);
 	}
@@ -337,8 +253,8 @@ export function renderFolderTree(
 			focused = eventNode(e.type === 'focusin' ? e.target : e.relatedTarget);
 			if (focused) {
 				hovered = undefined;
-				const x = focused.x * kx,
-					y = top + focused.y * ky;
+				const x = focused.x * layoutScaleX,
+					y = topPadding + focused.y * layoutScaleY;
 				if (
 					camera.applyX(x) < 5 ||
 					camera.applyX(x) > width - 5 ||
@@ -404,7 +320,7 @@ export function renderFolderTree(
 	observer.observe(graph);
 	graph.dataset.graphNodes = String(tree.nodes.length);
 	graph.dataset.graphNotes = String(notes.length);
-	graph.dataset.graphFolders = String(folders.length - 1);
+	graph.dataset.graphFolders = String(tree.nodes.filter((node) => node.kind === 'folder').length);
 	graph.dataset.graphLinks = String(tree.edges.length);
 	graph.dataset.graphReady = 'true';
 	return () => {
