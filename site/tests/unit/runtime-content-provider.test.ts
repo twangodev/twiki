@@ -96,6 +96,53 @@ test('concurrent editions and snapshots share a binding without sharing content'
 	);
 });
 
+test('a course-scoped graph keeps the source folders of public and granted notes', async () => {
+	const published = page('study-guides/intro', 'Intro');
+	published.relativePath = 'Study Guides/intro.md';
+	const granted = page('math/Week-One/index', 'Week One', false);
+	granted.relativePath = 'math/Week One/index.md';
+	const hidden = page('history/private', 'Private', false);
+	granted.links = [published.slug, hidden.slug];
+	const assets = {
+		async fetch(request: Request) {
+			const full = new URL(request.url).pathname.includes('/full/');
+			return Response.json(manifest(full ? [published, granted, hidden] : [published]));
+		}
+	};
+	const content = assetContentProvider(
+		platform(assets, {
+			...context('public'),
+			scope: {
+				full: 'c'.repeat(64),
+				courses: {
+					math: {
+						title: 'Math',
+						pages: { [granted.slug]: false },
+						assets: {},
+						routes: [],
+						search: false
+					}
+				}
+			}
+		})
+	);
+	const { graph } = await content.manifest();
+	expect(graph.nodes).toHaveLength(2);
+	expect(graph.nodes).toContainEqual({
+		id: published.slug,
+		title: published.title,
+		tags: published.tags,
+		folder: 'Study Guides'
+	});
+	expect(graph.nodes).toContainEqual({
+		id: 'math/Week-One/',
+		title: granted.title,
+		tags: granted.tags,
+		folder: 'math/Week One'
+	});
+	expect(graph.links).toEqual([{ source: 'math/Week-One/', target: published.slug }]);
+});
+
 test('trusted context is mandatory and page paths cannot traverse snapshots', async () => {
 	const seen: string[] = [];
 	const assets = {

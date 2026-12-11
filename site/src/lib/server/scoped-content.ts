@@ -2,6 +2,7 @@ import type { ContentProvider, ContentContext } from './content-provider';
 import type { ScopedContent } from '../../../worker/course-packages';
 import type { ContentManifest, ManifestPage, PageDoc } from '../types';
 import { createContentModel } from './content-model';
+import { graphNodeForPage } from './graph-node';
 
 function displaySlug(slug: string) {
 	return slug === 'index' ? '/' : slug.replace(/\/index$/, '/');
@@ -63,11 +64,7 @@ function projectManifest(base: ContentManifest, full: ContentManifest, scope: Sc
 		},
 		graph: {
 			links,
-			nodes: Object.values(pages).map((page) => ({
-				id: displaySlug(page.slug),
-				title: page.title,
-				tags: page.tags
-			}))
+			nodes: Object.values(pages).map((page) => graphNodeForPage(page, displaySlug(page.slug)))
 		}
 	} satisfies ContentManifest;
 }
