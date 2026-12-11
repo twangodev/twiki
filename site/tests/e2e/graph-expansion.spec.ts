@@ -144,14 +144,16 @@ test('Global shows subfolders at fit and reveals note labels and connections as 
 	await expect(finalEdge).toBeHidden();
 	await expect(noteLabels).toHaveCount(0);
 	await expect(practiceBranch).toBeVisible();
-	await finalNote.dispatchEvent('pointerover');
+	await finalNote.hover();
 	await expect(svg.locator('.tree-hover-label')).toHaveText('Practice final');
 	await expect(finalEdge).toBeVisible();
-	await expect(practiceBranch).toHaveClass(/is-traced/);
-	await finalNote.dispatchEvent('pointerout');
+	await expect(finalEdge).toHaveClass(/is-traced/);
+	await expect(practiceBranch).not.toHaveClass(/is-traced/);
+	await page.mouse.move(1, 1);
 	await expect(finalEdge).toBeHidden();
 	await tree.locator('[data-kind="folder"][data-id="Statistics"]').focus();
-	await expect(practiceBranch).toHaveClass(/is-member/);
+	await expect(svg.locator('path[data-child-id="Statistics/Exams"]')).toHaveClass(/is-member/);
+	await expect(practiceBranch).not.toHaveClass(/is-member/);
 	await expect(tree.locator('path[data-child-id="Physics/Exams"]')).not.toHaveClass(/is-member/);
 	await expect(tree.locator('path[data-child-kind="note"]:visible')).toHaveCount(0);
 });
@@ -184,7 +186,8 @@ test('Global navigates a folder tree with pan and zoom when the notes also have 
 	const svg = tree.locator('svg');
 	const viewport = svg.locator('[data-viewport]');
 	const beforeZoom = await viewport.getAttribute('transform');
-	await svg.dispatchEvent('wheel', { deltaY: -100, clientX: 720, clientY: 450 });
+	await page.mouse.move(720, 450);
+	await page.mouse.wheel(0, -100);
 	await expect.poll(() => viewport.getAttribute('transform')).not.toBe(beforeZoom);
 	const beforePan = await viewport.getAttribute('transform');
 	await page.mouse.move(100, 140);
@@ -195,19 +198,47 @@ test('Global navigates a folder tree with pan and zoom when the notes also have 
 	await svg.focus();
 	await page.keyboard.press('Home');
 	await expect(viewport).toHaveAttribute('transform', beforeZoom!);
-	const visibleNoteEdges = svg.locator('path[data-child-kind="note"]:visible');
+	const note = svg.locator('a[href="/notes/other"]');
+	const folder = svg.locator('[data-kind="folder"][data-id="notes"]');
 	const folderEdge = svg.locator('path[data-child-kind="folder"][data-child-id="notes"]');
+	const noteEdge = svg.locator('path[data-child-kind="note"][data-child-id="notes/other"]');
+	const notePath = await noteEdge.getAttribute('d');
+	const highlighted = svg.locator('[data-hover-neighbors]');
+	const background = svg.locator('[data-base-marks]');
 	await expect(folderEdge).toBeVisible();
-	await svg.locator('[data-kind="folder"][data-id="notes"]').focus();
+	await folder.hover();
 	await expect(svg.locator('[data-kind="note"].is-member')).toHaveAttribute(
 		'data-id',
 		'notes/other'
 	);
-	await expect(visibleNoteEdges).toHaveCount(0);
-	await svg.locator('a[href="/notes/other"]').focus();
-	await expect(visibleNoteEdges).toHaveCount(1);
-	await expect(svg.locator('path[data-child-id="notes/other"]')).toBeVisible();
-	await expect(folderEdge).toHaveClass(/is-traced/);
+	const incidentEdge = highlighted.locator(`path[d="${notePath}"]`);
+	await expect(incidentEdge).toBeVisible();
+	await expect(highlighted.locator('path')).toHaveCount(2);
+	expect(
+		await incidentEdge.evaluate((edge) => {
+			let opacity = Number(getComputedStyle(edge).strokeOpacity);
+			for (let layer: Element | null = edge; layer; layer = layer.parentElement)
+				opacity *= Number(getComputedStyle(layer).opacity);
+			return opacity;
+		})
+	).toBe(1);
+	await expect(background).toHaveCSS('opacity', '0.2');
+	await expect(svg.locator('[data-base-edges]')).toHaveCSS('opacity', '0.2');
+	await page.mouse.wheel(0, -900);
+	await expect
+		.poll(() => viewport.evaluate((layer) => (layer as SVGGElement).getCTM()!.a))
+		.toBeGreaterThan(3);
+	await expect(svg.locator('.tree-hover-label')).toHaveText('notes');
+	await expect(background).toHaveCSS('opacity', '0.2');
+	await expect(svg.locator('[data-base-edges]')).toHaveCSS('opacity', '0.2');
+	await folder.click();
+	await page.mouse.move(1, 1);
+	await expect(background).toHaveCSS('opacity', '1');
+	await page.keyboard.press('Home');
+	await note.focus();
+	await expect(noteEdge).toBeVisible();
+	await expect(noteEdge).toHaveClass(/is-traced/);
+	await expect(folderEdge).not.toHaveClass(/is-traced/);
 	const home = svg.locator('a[href="/"]');
 	await home.focus();
 	await expect(tree.locator('.tree-hover-label')).toHaveText('Home note');
@@ -228,10 +259,25 @@ test('Global keeps hover labels stable and can reverse an in-progress zoom', asy
 	await svg.focus();
 
 	const root = tree.locator('[data-kind="root"]');
-	await root.dispatchEvent('pointerover');
+	const rootLabel = svg.getByText((await root.getAttribute('aria-label'))!, { exact: true });
+	const originalLabel = await rootLabel.elementHandle();
+	const labelScale = () =>
+		rootLabel.evaluate((label) => {
+			const transform = getComputedStyle(label).transform;
+			return transform === 'none' ? 1 : new DOMMatrixReadOnly(transform).a;
+		});
+	await expect.poll(labelScale).toBe(1);
 	const hovered = tree.locator('.tree-hover-label');
-	await expect(hovered).toHaveCount(1);
-	const rootLabel = await hovered.elementHandle();
+	await page.mouse.move(1, 1);
+	await rootLabel.hover();
+	await expect(hovered).toHaveText((await root.getAttribute('aria-label'))!);
+	await expect(tree.locator('[data-base-marks]')).toHaveCSS('transition-duration', '0.2s');
+	await expect.poll(labelScale).toBeCloseTo(1.1, 3);
+	await expect(hovered).toHaveCSS('transition-duration', '0.1s');
+	await root.hover();
+	await expect(hovered).toHaveText((await root.getAttribute('aria-label'))!);
+	await root.focus();
+	await page.mouse.move(1, 1);
 	const viewport = svg.locator('[data-viewport]');
 	const atFit = await viewport.getAttribute('transform');
 	await page.clock.pauseAt(start + 60_000);
@@ -240,15 +286,17 @@ test('Global keeps hover labels stable and can reverse an in-progress zoom', asy
 	const scale = await viewport.evaluate((group) => (group as SVGGElement).getCTM()!.a);
 	expect(scale).toBeGreaterThan(1);
 	expect(scale).toBeLessThan(1.39);
-	expect(await hovered.evaluate((label, original) => label === original, rootLabel)).toBe(true);
+	expect(await hovered.evaluate((label, original) => label === original, originalLabel)).toBe(true);
 
 	await page.keyboard.press('-');
 	await page.keyboard.press('Home');
 	const note = tree.locator('[data-kind="note"]').first();
-	await note.dispatchEvent('pointerover');
 	await page.clock.resume();
-	await expect(hovered).toHaveText((await note.getAttribute('aria-label'))!);
 	await expect(viewport).toHaveAttribute('transform', atFit!);
-	await root.dispatchEvent('pointerover');
+	await svg.focus();
+	await expect.poll(labelScale).toBe(1);
+	await note.hover();
+	await expect(hovered).toHaveText((await note.getAttribute('aria-label'))!);
+	await root.hover();
 	await expect(hovered).toHaveText((await root.getAttribute('aria-label'))!);
 });

@@ -3,7 +3,7 @@ import type { FolderTreeNode } from './folder-layout';
 
 type HighlightRole = 'is-traced' | 'is-member';
 const svgNamespace = 'http://www.w3.org/2000/svg';
-const fadeDuration = 180;
+export const folderHoverDurationMs = 200;
 
 function copyMarker(mark: SVGElement) {
 	const marker = mark.querySelector('ellipse')!.cloneNode(false) as SVGEllipseElement;
@@ -14,7 +14,7 @@ function copyMarker(mark: SVGElement) {
 function copyEdge(source: SVGPathElement, role: HighlightRole) {
 	const edge = document.createElementNS(svgNamespace, 'path');
 	edge.setAttribute('d', source.getAttribute('d')!);
-	edge.setAttribute('stroke', source.getAttribute('stroke')!);
+	edge.setAttribute('stroke', 'var(--color-muted)');
 	edge.setAttribute('stroke-width', role === 'is-traced' ? '2' : '1.9');
 	edge.setAttribute('vector-effect', 'non-scaling-stroke');
 	return edge;
@@ -23,8 +23,7 @@ function copyEdge(source: SVGPathElement, role: HighlightRole) {
 export function createFolderHighlight(
 	overlay: SVGGElement,
 	marks: ReadonlyMap<FolderTreeNode, SVGElement>,
-	incomingPaths: ReadonlyMap<FolderTreeNode, SVGPathElement>,
-	currentNote?: FolderTreeNode
+	incomingPaths: ReadonlyMap<FolderTreeNode, SVGPathElement>
 ) {
 	const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 	const departing = new Map<Animation, SVGGElement>();
@@ -40,15 +39,16 @@ export function createFolderHighlight(
 			if (edge) elements.set(edge, role);
 		}
 		if (inspection) {
-			for (const node of inspection.pathToRoot) include(node, 'is-traced', true);
-			for (const node of inspection.branchFolders) include(node, 'is-member', true);
-			for (const node of inspection.directNotes) include(node, 'is-member', false);
+			include(inspection.selected, 'is-traced', true);
+			if (inspection.parent) include(inspection.parent, 'is-traced', false);
+			for (const child of inspection.directChildren) include(child, 'is-member', true);
 		}
 		return elements;
 	}
 
 	function drawLayer(elements: ReadonlyMap<SVGElement, HighlightRole>) {
 		const layer = document.createElementNS(svgNamespace, 'g');
+		layer.dataset.hoverNeighbors = '';
 		const edges = document.createElementNS(svgNamespace, 'g');
 		edges.setAttribute('fill', 'none');
 		layer.append(edges);
@@ -56,8 +56,6 @@ export function createFolderHighlight(
 			if (source instanceof SVGPathElement) edges.append(copyEdge(source, role));
 			else layer.append(copyMarker(source));
 		}
-		const currentMark = currentNote && marks.get(currentNote);
-		if (currentMark && !elements.has(currentMark)) layer.append(copyMarker(currentMark));
 		overlay.append(layer);
 		return layer;
 	}
@@ -71,7 +69,7 @@ export function createFolderHighlight(
 			return;
 		}
 		const fade = layer.animate([{ opacity }, { opacity: 0 }], {
-			duration: fadeDuration * opacity,
+			duration: folderHoverDurationMs * opacity,
 			fill: 'both'
 		});
 		departing.set(fade, layer);
@@ -94,8 +92,7 @@ export function createFolderHighlight(
 		activeLayer = inspection ? drawLayer(next) : undefined;
 		if (activeLayer && !reducedMotion.matches)
 			fadeIn = activeLayer.animate([{ opacity: 0 }, { opacity: 1 }], {
-				duration: fadeDuration,
-				easing: 'ease-out',
+				duration: folderHoverDurationMs,
 				fill: 'both'
 			});
 	}

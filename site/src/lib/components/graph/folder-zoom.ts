@@ -23,10 +23,7 @@ export function folderZoomDetail(scale: number, noteCount: number, viewportArea:
 		noteEdgeOpacity: 0.65 * edgeDetail,
 		subfolderEdgeOpacity: 0.8 + 0.18 * edgeDetail,
 		subfolderEdgeWidth: 1.45 + 0.4 * edgeDetail,
-		surroundingNodeOpacity: 0.38 + 0.28 * edgeDetail,
-		surroundingEdgeOpacity: 0.35 + 0.45 * edgeDetail,
-		markerScale: Math.max(0.7, Math.min(1.9, Math.sqrt(scale))) / scale,
-		noteHitWidth: scale > 2 || noteCount < 200 ? 8 : 3
+		markerScale: Math.max(0.7, Math.min(1.9, Math.sqrt(scale))) / scale
 	};
 }
 

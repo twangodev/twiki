@@ -2,9 +2,9 @@ import { select } from 'd3-selection';
 import { zoomIdentity } from 'd3-zoom';
 import { site } from '$lib/config';
 import { createFolderCamera } from './folder-camera';
-import { createFolderHighlight } from './folder-highlight';
+import { createFolderHighlight, folderHoverDurationMs } from './folder-highlight';
 import { inspectFolderTree, type FolderInspection } from './folder-inspection';
-import { createFolderLabelRenderer } from './folder-labels';
+import { createFolderLabelRenderer, hoveredLabelScale } from './folder-labels';
 import { folderZoomDetail, type FolderZoomDetail } from './folder-zoom';
 import { folderTreeEdgePath, layoutFolderTree, type FolderTreeNode } from './folder-layout';
 import { hrefForId, type GraphNode } from './graph-data';
@@ -52,12 +52,19 @@ export function renderFolderTree(
 	append(svg, 'style').textContent = `
 		[data-folder-tree] [data-kind="note"] { opacity: .73 }
 		[data-folder-tree] [aria-current="page"] { opacity: 1 }
-		[data-folder-tree] path.is-traced { visibility: visible }
+		[data-folder-tree].is-inspecting :is([data-base-marks], [data-base-edges]) { opacity: .2 }
+		[data-folder-tree] path:is(.is-traced, .is-member) { visibility: visible }
+		[data-folder-tree] text { transform-box: fill-box; transform-origin: center bottom }
+		[data-folder-tree] .tree-hover-label { transform: scale(${hoveredLabelScale}) }
 		@media (prefers-reduced-motion: no-preference) {
 			[data-folder-tree] [data-base-marks], [data-folder-tree] [data-base-edges] {
-				transition: opacity 180ms ease-out;
+				transition: opacity ${folderHoverDurationMs}ms linear;
 			}
-			[data-folder-tree] text { transition: font-size 100ms ease-out }
+			[data-folder-tree] text { transition: transform 100ms linear }
+			[data-folder-tree] .tree-hover-label { transition-property: transform, opacity }
+			@starting-style {
+				[data-folder-tree] .tree-hover-label { transform: scale(1) }
+			}
 		}
 	`;
 	const viewport = append(svg, 'g', { 'data-viewport': '' });
@@ -118,9 +125,9 @@ export function renderFolderTree(
 		tree.nodes,
 		children,
 		nameOf,
-		branchColor
+		branchColor,
+		nodeForElement
 	);
-	let currentNote: FolderTreeNode | undefined;
 	for (const node of tree.nodes) {
 		const note = node.kind === 'note';
 		const mark = note
@@ -133,6 +140,7 @@ export function renderFolderTree(
 		mark.dataset.kind = node.kind;
 		mark.dataset.id = node.id;
 		mark.setAttribute('transform', `translate(${node.x},${node.y})`);
+		mark.style.cursor = 'pointer';
 		nodeForElement.set(mark, node);
 		marks.set(node, mark);
 		const current = note && node.id === currentId;
@@ -146,19 +154,20 @@ export function renderFolderTree(
 		dot.setAttribute('vector-effect', 'non-scaling-stroke');
 		if (note) {
 			dot.setAttribute('stroke', 'transparent');
-			dot.style.strokeWidth = 'var(--tree-hit-width)';
-			mark.style.cursor = 'pointer';
-			if (current) {
-				mark.setAttribute('aria-current', 'page');
-				currentNote = node;
-			}
+			dot.setAttribute('stroke-width', '8');
+			if (current) mark.setAttribute('aria-current', 'page');
 		} else {
 			dot.setAttribute('stroke', subfolder ? branchColor(node) : 'var(--color-bg)');
 			dot.setAttribute('stroke-width', subfolder ? '1.7' : '1.2');
+			const hit = dot.cloneNode(false) as SVGEllipseElement;
+			hit.setAttribute('fill', 'none');
+			hit.setAttribute('stroke', 'transparent');
+			hit.setAttribute('stroke-width', '8');
+			mark.appendChild(hit);
 		}
 	}
 
-	const highlight = createFolderHighlight(overlay, marks, incomingPaths, currentNote);
+	const highlight = createFolderHighlight(overlay, marks, incomingPaths);
 	let width = 0,
 		height = 0;
 	let layoutScaleX = 1,
@@ -169,12 +178,10 @@ export function renderFolderTree(
 	let detail: FolderZoomDetail;
 	let hovered: FolderTreeNode | undefined;
 	let focused: FolderTreeNode | undefined;
+	let pointerType = '';
+	let pressedMark: FolderTreeNode | undefined;
 	let currentInspection: FolderInspection | undefined;
 	let pending = 0;
-	function dimSurroundings() {
-		markers.style.opacity = String(currentInspection ? detail.surroundingNodeOpacity : 1);
-		paths.style.opacity = String(currentInspection ? detail.surroundingEdgeOpacity : 1);
-	}
 	function screenPosition(node: FolderTreeNode) {
 		return {
 			x: camera.current.applyX(node.x * layoutScaleX),
@@ -189,7 +196,6 @@ export function renderFolderTree(
 			currentInspection = selected && inspectFolderTree(selected, parents, children);
 			highlight.render(currentInspection);
 			svg.classList.toggle('is-inspecting', !!currentInspection);
-			dimSurroundings();
 		}
 		labelRenderer.render(currentInspection, detail, { width, height, project: screenPosition });
 	}
@@ -207,7 +213,6 @@ export function renderFolderTree(
 				noteEdges.style.visibility = detail.zoomedIn ? 'visible' : 'hidden';
 				noteEdges.style.opacity = String(detail.noteEdgeOpacity);
 				folderEdges.style.opacity = String(detail.subfolderEdgeOpacity);
-				if (currentInspection) dimSurroundings();
 			}
 			updateStrokeGeometry(transform.k, settled);
 			drawLabels();
@@ -222,7 +227,6 @@ export function renderFolderTree(
 		}
 		paintedMarkerScale = detail.markerScale;
 		const style = plot.style;
-		style.setProperty('--tree-hit-width', detail.noteHitWidth + 'px');
 		style.setProperty('--tree-rx', detail.markerScale / layoutScaleX + 'px');
 		style.setProperty('--tree-ry', detail.markerScale / layoutScaleY + 'px');
 		folderEdges.setAttribute('stroke-width', String(detail.subfolderEdgeWidth));
@@ -257,11 +261,17 @@ export function renderFolderTree(
 		camera.resetTo(next);
 	}
 	function eventNode(target: EventTarget | null) {
-		const el = target instanceof Element ? target.closest('[data-kind]') : null;
+		const el =
+			target instanceof Element ? target.closest('[data-kind], text[data-label-for]') : null;
 		return el ? nodeForElement.get(el) : undefined;
 	}
 	const selection = select(svg)
+		.on('pointerdown.tree', (e: PointerEvent) => {
+			pointerType = e.pointerType;
+			pressedMark = pointerType === 'touch' ? undefined : eventNode(e.target);
+		})
 		.on('pointerover.tree pointerout.tree pointerup.tree', (e: PointerEvent) => {
+			if (e.type === 'pointerup') pressedMark = undefined;
 			if (e.buttons || e.pointerType === 'touch') return;
 			const next = eventNode(e.type === 'pointerout' ? e.relatedTarget : e.target);
 			if (next === hovered) return;
@@ -269,29 +279,33 @@ export function renderFolderTree(
 			redraw();
 		})
 		.on('focusin.tree focusout.tree', (e: FocusEvent) => {
-			focused = eventNode(e.type === 'focusin' ? e.target : e.relatedTarget);
+			const next = eventNode(e.type === 'focusin' ? e.target : e.relatedTarget);
+			focused = next === pressedMark ? undefined : next;
 			if (focused) {
 				hovered = undefined;
 				camera.reveal(focused.x * layoutScaleX, topPadding + focused.y * layoutScaleY);
 			}
 			redraw();
 		})
-		.on('click.tree', (e: MouseEvent) => {
+		.on('click.tree auxclick.tree', (e: MouseEvent) => {
 			const node = eventNode(e.target);
 			if (!e.defaultPrevented && !e.button && node?.kind !== 'note') {
+				pressedMark = e.detail && pointerType !== 'touch' ? node : undefined;
 				(node ? marks.get(node)! : svg).focus({ preventScroll: true });
+				if (pressedMark) {
+					focused = undefined;
+					hovered = pressedMark;
+					pressedMark = undefined;
+					redraw();
+				}
 				return;
 			}
-			if (
-				node?.kind !== 'note' ||
-				e.defaultPrevented ||
-				e.button ||
-				e.ctrlKey ||
-				e.metaKey ||
-				e.shiftKey ||
-				e.altKey
-			)
+			if (node?.kind !== 'note' || e.defaultPrevented) return;
+			if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+				if (e.target instanceof SVGTextElement)
+					marks.get(node)!.dispatchEvent(new MouseEvent(e.type, e));
 				return;
+			}
 			e.preventDefault();
 			navigate(node.id);
 		});

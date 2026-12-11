@@ -2,6 +2,8 @@ import type { FolderInspection } from './folder-inspection';
 import type { FolderTreeNode } from './folder-layout';
 import type { FolderZoomDetail } from './folder-zoom';
 
+export const hoveredLabelScale = 1.1;
+
 interface ScreenPoint {
 	x: number;
 	y: number;
@@ -51,20 +53,6 @@ function overviewFolderOrder(
 	return [...folders.filter((node) => node.depth <= 1), ...rounds.flat()];
 }
 
-function labelCandidates(
-	context: FolderTreeNode[],
-	inspection: FolderInspection | undefined,
-	detail: FolderZoomDetail
-) {
-	if (!inspection) return context;
-	const inspected = [
-		...inspection.pathToRoot,
-		...inspection.branchFolders,
-		...(detail.showNoteLabels ? inspection.directNotes : [])
-	];
-	return detail.zoomedIn ? [...new Set([...inspected, ...context])] : inspected;
-}
-
 function placeLabel(
 	anchor: ScreenPoint,
 	text: string,
@@ -72,11 +60,16 @@ function placeLabel(
 	selected: boolean,
 	topLevel: boolean,
 	viewport: LabelViewport,
-	occupied: LabelBounds[]
+	occupied: LabelBounds[],
+	previousBaseline?: number
 ): LabelBounds | undefined {
 	const width = Math.min(viewport.width - 8, text.length * fontSize * 0.59 + 6);
 	const height = fontSize + 4;
 	const left = Math.min(Math.max(4, anchor.x - width / 2), viewport.width - 4 - width);
+	if (previousBaseline !== undefined) {
+		const top = Math.max(0, Math.min(viewport.height - height, previousBaseline - fontSize));
+		return { left, top, width, height };
+	}
 	const above = anchor.y - height - 4;
 	const offsets = selected || topLevel ? [0, height + 9, -height, 2 * height + 9] : [0, height + 9];
 	for (const offset of offsets) {
@@ -100,7 +93,8 @@ export function createFolderLabelRenderer(
 	nodes: readonly FolderTreeNode[],
 	children: ReadonlyMap<FolderTreeNode, readonly FolderTreeNode[]>,
 	nameOf: (node: FolderTreeNode) => string,
-	branchColor: (node: FolderTreeNode) => string
+	branchColor: (node: FolderTreeNode) => string,
+	nodeForElement: WeakMap<Element, FolderTreeNode>
 ) {
 	const folders = overviewFolderOrder(nodes, children);
 	const foldersAndNotes = [...folders, ...nodes.filter((node) => node.kind === 'note')];
@@ -119,6 +113,7 @@ export function createFolderLabelRenderer(
 	function setVisibility(node: FolderTreeNode, label: MountedLabel, visible: boolean) {
 		if (label.visible === visible) return;
 		label.visible = visible;
+		label.element.style.pointerEvents = visible ? 'all' : 'none';
 		if (reducedMotion.matches) return finishFade(node, label);
 		if (label.fade) {
 			label.fade.reverse();
@@ -127,7 +122,7 @@ export function createFolderLabelRenderer(
 		// An empty end keyframe follows the note's zoom-dependent opacity.
 		const fade = label.element.animate([{ opacity: 0 }, {}], {
 			duration: 100,
-			easing: 'ease-out',
+			easing: 'linear',
 			direction: visible ? 'normal' : 'reverse',
 			fill: 'both'
 		});
@@ -148,21 +143,19 @@ export function createFolderLabelRenderer(
 		detail: FolderZoomDetail,
 		viewport: LabelViewport
 	) {
-		const candidates = labelCandidates(
-			detail.showNoteLabels ? foldersAndNotes : folders,
-			inspection,
-			detail
-		);
+		const context = detail.showNoteLabels ? foldersAndNotes : folders;
+		const candidates = inspection ? [inspection.selected, ...context] : context;
 		const visible = new Set<FolderTreeNode>();
 		const occupied: LabelBounds[] = [];
 		const noteLabelAnchors: ScreenPoint[] = [];
-		const subfolderLimit = inspection ? Infinity : detail.subfolderLabelLimit;
-		let namedSubfolders = 0;
+		let contextSubfolderCount = 0;
 
 		for (const node of candidates) {
+			if (visible.has(node)) continue;
 			const selected = node === inspection?.selected;
 			const subfolder = node.kind === 'folder' && node.depth > 1;
-			if (subfolder && namedSubfolders >= subfolderLimit) continue;
+			const contextSubfolder = subfolder && !selected;
+			if (contextSubfolder && contextSubfolderCount >= detail.subfolderLabelLimit) continue;
 			const anchor = viewport.project(node);
 			if (anchor.x < 0 || anchor.y < 0 || anchor.x > viewport.width || anchor.y > viewport.height)
 				continue;
@@ -178,26 +171,40 @@ export function createFolderLabelRenderer(
 				)
 			)
 				continue;
-			const fontSize = selected || node.kind === 'root' ? 15 : node.depth === 1 ? 12 : 11;
-			const box = placeLabel(anchor, text, fontSize, selected, node.depth <= 1, viewport, occupied);
+			const fontSize = node.kind === 'root' ? 15 : node.depth === 1 ? 12 : 11;
+			const drawnSize = selected ? fontSize * hoveredLabelScale : fontSize;
+			let label = mounted.get(node);
+			const box = placeLabel(
+				anchor,
+				text,
+				drawnSize,
+				selected,
+				node.depth <= 1,
+				viewport,
+				occupied,
+				selected && label?.visible ? anchor.y + label.offset.y : undefined
+			);
 			if (!box) continue;
 			occupied.push(box);
 
 			if (note) noteLabelAnchors.push(anchor);
-			if (subfolder) namedSubfolders++;
+			if (contextSubfolder) contextSubfolderCount++;
 			visible.add(node);
 
-			let label = mounted.get(node);
 			if (!label) {
 				const element = document.createElementNS('http://www.w3.org/2000/svg', 'text');
 				element.setAttribute('text-anchor', 'middle');
+				element.dataset.labelFor = node.id;
+				element.dataset.labelKind = node.kind;
+				element.style.cursor = 'pointer';
+				nodeForElement.set(element, node);
 				layer.appendChild(element);
 				label = { element, visible: false, offset: { x: 0, y: 0 } };
 				mounted.set(node, label);
 			}
 			const { element } = label;
 			const x = box.left + box.width / 2;
-			const y = box.top + fontSize;
+			const y = box.top + drawnSize;
 			label.offset = { x: x - anchor.x, y: y - anchor.y };
 			setAttribute(element, 'x', String(x));
 			setAttribute(element, 'y', String(y));
