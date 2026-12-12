@@ -60,7 +60,7 @@ test('license metadata records attribution without granting public access', () =
 		changes: 'Reformatted as Markdown.'
 	};
 	const policy = parsePublishPolicy(JSON.stringify({ include: [], license }));
-	expect(policy.license).toEqual(license);
+	expect(policy.license).toEqual({ notice: license });
 	expect(publicationDecision('notes.md', policy).public).toBe(false);
 	for (const invalid of [
 		null,
@@ -85,12 +85,17 @@ test('license globs apply to course-relative paths independently of publication'
 	const project = resolveProject(fixture.repo, fixture.repo, {});
 	const file = 'content/sp99-cs101/publish.yaml';
 	const source = fs.readFileSync(path.join(fixture.repo, file), 'utf8');
-	const license = parsePublishPolicy(source).license;
+	const license = parsePublishPolicy(source).license?.notice;
 	try {
-		fixture.write(file, source + '  include: ["notes/*.md"]\n');
+		fixture.write(
+			file,
+			source.replace('https://example.com/course', 'https:example.com/course') +
+				'  include: ["notes/*.md"]\n'
+		);
 		const resolveLicense = courseLicenseResolver(fixture.repo, project);
 		const resolvePublication = publicationResolver(fixture.repo, project);
 		expect(resolveLicense('sp99-cs101/notes/public.md')).toEqual(license);
+		expect(resolveLicense('sp99-cs101/notes/public.md')?.source).toBe('https://example.com/course');
 		expect(resolveLicense('sp99-cs101/notes/slides.md')).toEqual(license);
 		expect(resolveLicense('sp99-cs101/README.md')).toBeUndefined();
 		expect(resolveLicense('sp99-cs101/p01/Main.java')).toBeUndefined();

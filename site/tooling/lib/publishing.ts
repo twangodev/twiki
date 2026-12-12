@@ -12,7 +12,10 @@ import {
 } from './project-config';
 import type { ContentLicense } from '../../src/lib/content-license';
 
-type LicensePolicy = ContentLicense & { include?: string[] };
+interface LicensePolicy {
+	notice: ContentLicense;
+	include?: string[];
+}
 
 export interface PublishPolicy {
 	include: string[];
@@ -40,6 +43,19 @@ function parsePatterns(patterns: unknown, key: string): string[] {
 	return patterns;
 }
 
+function parseLicenseText(value: unknown, key: keyof ContentLicense): string {
+	if (typeof value !== 'string' || !value.trim())
+		throw new Error(`license.${key} must be nonempty text`);
+	return value;
+}
+
+function parseLicenseUrl(value: unknown, key: 'url' | 'source'): string {
+	const url = new URL(parseLicenseText(value, key));
+	if (url.protocol !== 'https:' || url.username || url.password)
+		throw new Error(`license.${key} must be an HTTPS URL without credentials`);
+	return url.href;
+}
+
 function parseLicense(value: unknown): LicensePolicy {
 	if (!value || typeof value !== 'object' || Array.isArray(value))
 		throw new Error('license must be a mapping');
@@ -50,23 +66,17 @@ function parseLicense(value: unknown): LicensePolicy {
 		)
 	)
 		throw new Error('Unknown license field');
-	for (const key of [
-		'name',
-		'url',
-		'attribution',
-		'source',
-		...(Object.hasOwn(fields, 'changes') ? ['changes'] : [])
-	]) {
-		if (typeof fields[key] !== 'string' || !(fields[key] as string).trim())
-			throw new Error(`license.${key} must be nonempty text`);
-	}
-	for (const key of ['url', 'source']) {
-		const url = new URL(fields[key] as string);
-		if (url.protocol !== 'https:' || url.username || url.password)
-			throw new Error(`license.${key} must be an HTTPS URL without credentials`);
-	}
-	if (Object.hasOwn(fields, 'include')) parsePatterns(fields.include, 'license.include');
-	return fields as unknown as LicensePolicy;
+	const notice: ContentLicense = {
+		name: parseLicenseText(fields.name, 'name'),
+		url: parseLicenseUrl(fields.url, 'url'),
+		attribution: parseLicenseText(fields.attribution, 'attribution'),
+		source: parseLicenseUrl(fields.source, 'source')
+	};
+	if (Object.hasOwn(fields, 'changes'))
+		notice.changes = parseLicenseText(fields.changes, 'changes');
+	return Object.hasOwn(fields, 'include')
+		? { notice, include: parsePatterns(fields.include, 'license.include') }
+		: { notice };
 }
 
 export function parsePublishPolicy(source: string): PublishPolicy {
@@ -175,8 +185,7 @@ export function publicationResolver(
 		return (_relative: string) => ({ public: false, reason: 'Project publication is private.' });
 	const policies = coursePolicies(repo, project);
 	return (relative: string) => {
-		const directory = policyDirectory(relative);
-		const file = relative.slice(directory ? directory.length + 1 : 0);
+		const { directory, file } = policyPath(relative);
 		const decision = publicationDecision(file, policies.get(directory));
 		return {
 			...decision,
@@ -185,9 +194,10 @@ export function publicationResolver(
 	};
 }
 
-function policyDirectory(relative: string) {
+function policyPath(relative: string) {
 	const separator = relative.indexOf('/');
-	return separator === -1 ? '' : relative.slice(0, separator);
+	if (separator < 1) return { directory: '', file: relative };
+	return { directory: relative.slice(0, separator), file: relative.slice(separator + 1) };
 }
 
 export function publicationFilter(repo: string, project = resolveProject(process.cwd(), repo)) {
@@ -198,12 +208,12 @@ export function publicationFilter(repo: string, project = resolveProject(process
 export function courseLicenseResolver(repo: string, project = resolveProject(process.cwd(), repo)) {
 	const policies = coursePolicies(repo, project);
 	return (relative: string) => {
-		const directory = policyDirectory(relative);
-		const licensed = policies.get(directory)?.license;
-		if (!licensed) return;
-		const { include, ...license } = licensed;
-		const file = relative.slice(directory ? directory.length + 1 : 0);
-		if (!include || include.some((pattern) => path.posix.matchesGlob(file, pattern)))
-			return license;
+		const { directory, file } = policyPath(relative);
+		const license = policies.get(directory)?.license;
+		if (
+			license &&
+			(!license.include || license.include.some((pattern) => path.posix.matchesGlob(file, pattern)))
+		)
+			return license.notice;
 	};
 }

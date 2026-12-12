@@ -1,5 +1,7 @@
+import { gfmToMarkdown } from 'mdast-util-gfm';
+import { mathToMarkdown } from 'mdast-util-math';
 import { toMarkdown } from 'mdast-util-to-markdown';
-import type { Root } from 'mdast';
+import type { Link, Root, Text } from 'mdast';
 
 export interface ContentLicense {
 	name: string;
@@ -9,8 +11,16 @@ export interface ContentLicense {
 	changes?: string;
 }
 
-export function appendMarkdownLicense(markdown: string, license?: ContentLicense): string {
-	if (!license) return markdown;
+function licenseText(value: string): Text {
+	return { type: 'text', value: value.replace(/\s+/g, ' ') };
+}
+
+function licenseLink(label: string, url: string): Link {
+	return { type: 'link', url, children: [licenseText(label)] };
+}
+
+export function markdownLicenseNotice(license?: ContentLicense): string {
+	if (!license) return '';
 
 	const notice: Root = {
 		type: 'root',
@@ -18,17 +28,9 @@ export function appendMarkdownLicense(markdown: string, license?: ContentLicense
 			{
 				type: 'paragraph',
 				children: [
-					{
-						type: 'link',
-						url: license.source,
-						children: [{ type: 'text', value: license.attribution.replace(/\s+/g, ' ') }]
-					},
+					licenseLink(license.attribution, license.source),
 					{ type: 'text', value: ' · ' },
-					{
-						type: 'link',
-						url: license.url,
-						children: [{ type: 'text', value: license.name.replace(/\s+/g, ' ') }]
-					},
+					licenseLink(license.name, license.url),
 					{ type: 'text', value: ', unless otherwise noted.' }
 				]
 			}
@@ -37,9 +39,9 @@ export function appendMarkdownLicense(markdown: string, license?: ContentLicense
 	if (license.changes) {
 		notice.children.push({
 			type: 'paragraph',
-			children: [{ type: 'text', value: license.changes.replace(/\s+/g, ' ') }]
+			children: [licenseText(license.changes)]
 		});
 	}
 
-	return markdown.trimEnd() + '\n\n' + toMarkdown(notice);
+	return toMarkdown(notice, { extensions: [gfmToMarkdown(), mathToMarkdown()] }).trimEnd();
 }

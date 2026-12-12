@@ -4,6 +4,10 @@ import { textExportUrl } from '../../src/lib/text-exports';
 import * as fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
 import { restoreTextExports, writeTextExports } from '../../tooling/lib/text-exports';
 import { pruneOutputs } from '../../tooling/lib/output';
 
@@ -56,13 +60,13 @@ test('text exports reuse unchanged documents and repair edits, corruption and de
 		expect(fs.readFileSync(markdown, 'utf8')).toBe(original);
 		expect(fs.readFileSync(text, 'utf8')).toBe(original);
 		const sourceStamp = fs.statSync(document);
-		const authoredBody = 'Authored title\n==============\n\n[[modified]]';
+		const authoredBody = 'Authored title\n==============\n\n[[modified]]\n\n```md\n# Example';
 		const license = {
 			name: 'Creative Commons [BY]',
 			url: 'https://example.org/license',
-			attribution: 'Author *name*',
+			attribution: 'Author *name* ~~alias~~',
 			source: 'https://example.org/book(1)',
-			changes: 'Converted to Markdown.'
+			changes: 'Preserved the literal $value$.'
 		};
 		fs.writeFileSync(
 			document,
@@ -72,11 +76,26 @@ test('text exports reuse unchanged documents and repair edits, corruption and de
 		emit();
 		const updated = fs.readFileSync(text, 'utf8');
 		expect(updated).toStartWith('Source: ');
-		expect(updated).toEndWith(
-			`${authoredBody}\n\n[Author \\*name\\*](https://example.org/book\\(1\\)) · ` +
-				'[Creative Commons \\[BY\\]](https://example.org/license), unless otherwise noted.\n\n' +
-				'Converted to Markdown.\n'
-		);
+		expect(updated).toEndWith(`${authoredBody}\n`);
+		const parsed = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(updated);
+		expect(parsed.children[1]).toMatchObject({
+			type: 'paragraph',
+			children: [
+				{
+					type: 'link',
+					url: license.source,
+					children: [{ type: 'text', value: license.attribution }]
+				},
+				{ type: 'text', value: ' · ' },
+				{ type: 'link', url: license.url, children: [{ type: 'text', value: license.name }] },
+				{ type: 'text', value: ', unless otherwise noted.' }
+			]
+		});
+		expect(parsed.children[2]).toMatchObject({
+			type: 'paragraph',
+			children: [{ type: 'text', value: license.changes }]
+		});
+		expect(parsed.children.at(-1)).toMatchObject({ type: 'code', value: '# Example' });
 		expect(fs.readFileSync(markdown, 'utf8')).toBe(updated);
 		expect(() => writeTextExports(output, documents, pages, new Set(['note.md']), true)).toThrow(
 			'conflicts'
