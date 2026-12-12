@@ -12,38 +12,71 @@ import {
 } from './project-config';
 import type { ContentLicense } from '../../src/lib/content-license';
 
+interface LicensePolicy {
+	notice: ContentLicense;
+	include?: string[];
+}
+
 export interface PublishPolicy {
 	include: string[];
 	exclude: string[];
-	license?: ContentLicense;
+	license?: LicensePolicy;
 }
 
-function parseLicense(value: unknown): ContentLicense {
+function parsePatterns(patterns: unknown, key: string): string[] {
+	if (!Array.isArray(patterns)) throw new Error(`${key} must be a list of paths`);
+	for (const pattern of patterns) {
+		if (
+			typeof pattern !== 'string' ||
+			!pattern ||
+			/[\\\x00-\x1f\x7f{}\[\]()!:#]/.test(pattern) ||
+			pattern
+				.split('/')
+				.some(
+					(part: string) => !part || part.startsWith('.') || (part.includes('**') && part !== '**')
+				)
+		)
+			throw new Error(
+				`Invalid ${key} pattern: ${JSON.stringify(pattern)}; use relative paths with *, **, or ?`
+			);
+	}
+	return patterns;
+}
+
+function parseLicenseText(value: unknown, key: keyof ContentLicense): string {
+	if (typeof value !== 'string' || !value.trim())
+		throw new Error(`license.${key} must be nonempty text`);
+	return value;
+}
+
+function parseLicenseUrl(value: unknown, key: 'url' | 'source'): string {
+	const url = new URL(parseLicenseText(value, key));
+	if (url.protocol !== 'https:' || url.username || url.password)
+		throw new Error(`license.${key} must be an HTTPS URL without credentials`);
+	return url.href;
+}
+
+function parseLicense(value: unknown): LicensePolicy {
 	if (!value || typeof value !== 'object' || Array.isArray(value))
 		throw new Error('license must be a mapping');
 	const fields = value as Record<string, unknown>;
 	if (
 		Object.keys(fields).some(
-			(key) => !['name', 'url', 'attribution', 'source', 'changes'].includes(key)
+			(key) => !['name', 'url', 'attribution', 'source', 'changes', 'include'].includes(key)
 		)
 	)
 		throw new Error('Unknown license field');
-	for (const key of [
-		'name',
-		'url',
-		'attribution',
-		'source',
-		...(Object.hasOwn(fields, 'changes') ? ['changes'] : [])
-	]) {
-		if (typeof fields[key] !== 'string' || !(fields[key] as string).trim())
-			throw new Error(`license.${key} must be nonempty text`);
-	}
-	for (const key of ['url', 'source']) {
-		const url = new URL(fields[key] as string);
-		if (url.protocol !== 'https:' || url.username || url.password)
-			throw new Error(`license.${key} must be an HTTPS URL without credentials`);
-	}
-	return fields as unknown as ContentLicense;
+	const notice: ContentLicense = {
+		name: parseLicenseText(fields.name, 'name'),
+		url: parseLicenseUrl(fields.url, 'url'),
+		attribution: parseLicenseText(fields.attribution, 'attribution'),
+		source: parseLicenseUrl(fields.source, 'source')
+	};
+	if (Object.hasOwn(fields, 'changes'))
+		notice.changes = parseLicenseText(fields.changes, 'changes');
+	return Object.hasOwn(fields, 'include')
+		? { notice, include: parsePatterns(fields.include, 'license.include') }
+		: { notice };
 }
 
 export function parsePublishPolicy(source: string): PublishPolicy {
@@ -57,29 +90,9 @@ export function parsePublishPolicy(source: string): PublishPolicy {
 		throw new Error('Expected a mapping with include and optional exclude lists');
 	if (Object.keys(value).some((key) => !['include', 'exclude', 'license'].includes(key)))
 		throw new Error('Only include, exclude, and license are supported');
-	for (const key of ['include', 'exclude']) {
-		const patterns = Object.hasOwn(value, key) ? value[key] : key === 'exclude' ? [] : undefined;
-		if (!Array.isArray(patterns)) throw new Error(`${key} must be a list of paths`);
-		for (const pattern of patterns) {
-			if (
-				typeof pattern !== 'string' ||
-				!pattern ||
-				/[\\\x00-\x1f\x7f{}\[\]()!:#]/.test(pattern) ||
-				pattern
-					.split('/')
-					.some(
-						(part: string) =>
-							!part || part.startsWith('.') || (part.includes('**') && part !== '**')
-					)
-			)
-				throw new Error(
-					`Invalid ${key} pattern: ${JSON.stringify(pattern)}; use relative paths with *, **, or ?`
-				);
-		}
-	}
 	return {
-		include: value.include,
-		exclude: value.exclude ?? [],
+		include: parsePatterns(value.include, 'include'),
+		exclude: Object.hasOwn(value, 'exclude') ? parsePatterns(value.exclude, 'exclude') : [],
 		...(Object.hasOwn(value, 'license') ? { license: parseLicense(value.license) } : {})
 	};
 }
@@ -172,16 +185,19 @@ export function publicationResolver(
 		return (_relative: string) => ({ public: false, reason: 'Project publication is private.' });
 	const policies = coursePolicies(repo, project);
 	return (relative: string) => {
-		const directory = policyDirectory(relative);
-		const file = relative.slice(directory ? directory.length + 1 : 0);
+		const { directory, file } = policyPath(relative);
 		const decision = publicationDecision(file, policies.get(directory));
-		return { ...decision, reason: `${path.posix.join(directory, 'publish.yaml')}: ${decision.reason}` };
+		return {
+			...decision,
+			reason: `${path.posix.join(directory, 'publish.yaml')}: ${decision.reason}`
+		};
 	};
 }
 
-function policyDirectory(relative: string) {
+function policyPath(relative: string) {
 	const separator = relative.indexOf('/');
-	return separator === -1 ? '' : relative.slice(0, separator);
+	if (separator < 1) return { directory: '', file: relative };
+	return { directory: relative.slice(0, separator), file: relative.slice(separator + 1) };
 }
 
 export function publicationFilter(repo: string, project = resolveProject(process.cwd(), repo)) {
@@ -191,5 +207,13 @@ export function publicationFilter(repo: string, project = resolveProject(process
 
 export function courseLicenseResolver(repo: string, project = resolveProject(process.cwd(), repo)) {
 	const policies = coursePolicies(repo, project);
-	return (relative: string) => policies.get(policyDirectory(relative))?.license;
+	return (relative: string) => {
+		const { directory, file } = policyPath(relative);
+		const license = policies.get(directory)?.license;
+		if (
+			license &&
+			(!license.include || license.include.some((pattern) => path.posix.matchesGlob(file, pattern)))
+		)
+			return license.notice;
+	};
 }
