@@ -36,7 +36,7 @@ import {
 	type Highlighter
 } from 'shiki';
 import type { Root as MdRoot } from 'mdast';
-import type { Element, ElementContent, Root as HtmlRoot } from 'hast';
+import type { Element, ElementContent, Root as HtmlRoot, RootContent } from 'hast';
 
 import {
 	type FilePath,
@@ -363,16 +363,14 @@ export async function compileContent(
 	function rehypeShiki() {
 		return async (tree: HtmlRoot) => {
 			const blocks: {
+				pre: Element;
 				code: Element;
 				classNames: string[];
 				lang: string;
-				replace: (pre: Element) => void;
 			}[] = [];
-			visit(tree, 'element', (node, index, parent) => {
+			visit(tree, 'element', (node) => {
 				if (
 					node.tagName !== 'pre' ||
-					!parent ||
-					index === undefined ||
 					node.children.length !== 1 ||
 					(node.children[0] as Element).tagName !== 'code'
 				) {
@@ -390,14 +388,7 @@ export async function compileContent(
 						?.slice('language-'.length)
 						.toLowerCase() ?? 'text';
 				lang = shikiLangAliases[lang] ?? lang;
-				blocks.push({
-					code,
-					classNames,
-					lang,
-					replace: (pre) => {
-						parent.children[index] = pre;
-					}
-				});
+				blocks.push({ pre: node, code, classNames, lang });
 			});
 			if (!blocks.length) return;
 			const requested = [...new Set(blocks.map((block) => block.lang))];
@@ -409,7 +400,7 @@ export async function compileContent(
 				: requested;
 			const hl = await getHighlighter(languages);
 			const loaded = new Set(hl.getLoadedLanguages());
-			for (const { code, classNames, replace, lang: requestedLanguage } of blocks) {
+			for (const { pre, code, classNames, lang: requestedLanguage } of blocks) {
 				let lang = requestedLanguage;
 				if (lang !== 'text' && !loaded.has(lang)) {
 					unknownLangs.set(lang, (unknownLangs.get(lang) ?? 0) + 1);
@@ -421,10 +412,11 @@ export async function compileContent(
 					themes: { light: 'github-light', dark: 'github-dark' },
 					defaultColor: false
 				});
-				const pre = highlighted.children[0] as Element;
-				const newCode = pre.children[0] as Element;
+				const highlightedPre = highlighted.children[0] as Element;
+				const newCode = highlightedPre.children[0] as Element;
 				newCode.properties = { ...newCode.properties, className: classNames };
-				replace(pre);
+				pre.properties = { ...pre.properties, ...highlightedPre.properties };
+				pre.children = highlightedPre.children;
 			}
 		};
 	}
@@ -467,6 +459,15 @@ export async function compileContent(
 			}
 		}
 		return finalDesc.length > 300 ? finalDesc.slice(0, 300) + '...' : finalDesc;
+	}
+
+	function readingText(node: HtmlRoot | RootContent): string {
+		if (node.type === 'text') return node.value;
+		if (node.type === 'element') {
+			const classes = node.properties.className;
+			if (Array.isArray(classes) && classes.includes('katex-mathml')) return '';
+		}
+		return 'children' in node ? node.children.map(readingText).join('') : '';
 	}
 
 	// frontmatter coalescing, vendored from quartz/plugins/transformers/frontmatter.ts
@@ -596,7 +597,12 @@ export async function compileContent(
 			.use(collectToc)
 			.use(rehypeShiki)
 			.use(captureDescription)
-			.use(rehypeMath, { output: 'html', macros: {}, preserveTexSource: true });
+			.use(rehypeMath, {
+				output: 'htmlAndMathml',
+				macros: {},
+				ignoreMathmlForSearch: true,
+				preserveTexSource: true
+			});
 
 		const mdast = processor.parse(text) as MdRoot;
 
@@ -616,7 +622,7 @@ export async function compileContent(
 
 		const tree = (await processor.run(mdast)) as HtmlRoot;
 
-		const fullText = hastToString(tree);
+		const fullText = readingText(tree);
 		const wordCount = fullText.split(/\s+/).filter((w) => w.length > 0).length;
 
 		const page: PageParse = {

@@ -28,13 +28,15 @@ test('text exports reuse unchanged documents and repair edits, corruption and de
 	const emit = () => writeTextExports(output, documents, pages, new Set(), true);
 	try {
 		fs.mkdirSync(documents);
-		fs.writeFileSync(document, JSON.stringify({ ...page, markdown: '[[original]]', html: '' }));
+		const originalBody = '## Section\n\n```md\n# Example\n```\n\n[[original]]';
+		fs.writeFileSync(document, JSON.stringify({ ...page, markdown: originalBody, html: '' }));
 		const written = emit();
 		expect([...written].sort()).toEqual(['llms.txt', 'note.md', 'note.txt']);
 		const markdown = path.join(output, 'note.md');
 		const text = path.join(output, 'note.txt');
 		const original = fs.readFileSync(markdown, 'utf8');
-		expect(original).toContain('[[original]]');
+		expect(original).toStartWith('# Original title\n\nSource: ');
+		expect(original).toEndWith(`${originalBody}\n`);
 		expect(fs.readFileSync(text, 'utf8')).toBe(original);
 		expect(fs.readFileSync(path.join(output, 'llms.txt'), 'utf8')).not.toContain('[Restricted]');
 		const read = spyOn(fs, 'readFileSync');
@@ -54,10 +56,14 @@ test('text exports reuse unchanged documents and repair edits, corruption and de
 		expect(fs.readFileSync(markdown, 'utf8')).toBe(original);
 		expect(fs.readFileSync(text, 'utf8')).toBe(original);
 		const sourceStamp = fs.statSync(document);
-		fs.writeFileSync(document, JSON.stringify({ ...page, markdown: '[[modified]]', html: '' }));
+		const authoredBody = 'Authored title\n==============\n\n[[modified]]';
+		fs.writeFileSync(document, JSON.stringify({ ...page, markdown: authoredBody, html: '' }));
 		fs.utimesSync(document, sourceStamp.atime, sourceStamp.mtime);
 		emit();
-		expect(fs.readFileSync(text, 'utf8')).toContain('[[modified]]');
+		const updated = fs.readFileSync(text, 'utf8');
+		expect(updated).toStartWith('Source: ');
+		expect(updated).toEndWith(`${authoredBody}\n`);
+		expect(fs.readFileSync(markdown, 'utf8')).toBe(updated);
 		expect(() => writeTextExports(output, documents, pages, new Set(['note.md']), true)).toThrow(
 			'conflicts'
 		);

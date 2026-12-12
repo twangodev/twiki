@@ -4,6 +4,7 @@
 .prose {
 	line-height: 1.6;
 	overflow-wrap: anywhere;
+	--prose-anchor-offset: 5rem;
 	--tw-prose-body: var(--color-text);
 	--tw-prose-headings: var(--color-text);
 	--tw-prose-links: var(--color-accent);
@@ -65,7 +66,13 @@
 }
 
 .prose :where(h2, h3, h4) {
-	scroll-margin-top: 5rem;
+	scroll-margin-top: var(--prose-anchor-offset);
+}
+
+@media (width < 1024px) {
+	.prose :where([id]) {
+		scroll-margin-top: var(--prose-anchor-offset);
+	}
 }
 
 .prose .heading-anchor {
@@ -140,6 +147,18 @@
 --------------------------------------------------------------------------- */
 .prose .code-block {
 	position: relative;
+}
+
+.prose
+	blockquote[id]:not(.callout, .transclude):has(
+		> pre.shiki:only-child,
+		> .code-block:only-child > pre.shiki
+	) {
+	margin-block: 1.25rem;
+	border-inline-start: 0;
+	padding-inline-start: 0;
+	font-style: normal;
+	font-weight: inherit;
 }
 
 .prose pre.shiki {

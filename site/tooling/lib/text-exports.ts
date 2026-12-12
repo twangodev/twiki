@@ -1,9 +1,15 @@
 import { copyChanged, restoreCopy, writeChanged } from './output';
 import { readFileSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
 import type { ManifestPage, PageDoc } from '../../src/lib/types';
 import { site } from '../../src/lib/config';
 import { textExportUrl } from '../../src/lib/text-exports';
+
+const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
 
 /** Transform a generated document only when its source or exported output changes. */
 function textExportBytes(file: string) {
@@ -11,7 +17,11 @@ function textExportBytes(file: string) {
 	if (page.locked || page.markdown === undefined) return;
 	const route = page.slug === 'index' ? '' : page.slug.replace(/\/index$/, '');
 	const source = `${site.url}/${route.split('/').map(encodeURIComponent).join('/')}`;
-	const text = `# ${page.title}\n\nSource: ${source}\n\n${page.markdown.trim()}\n`;
+	const hasTitleHeading = markdownParser
+		.parse(page.markdown)
+		.children.some((node) => node.type === 'heading' && node.depth === 1);
+	const title = hasTitleHeading ? '' : `# ${page.title}\n\n`;
+	const text = `${title}Source: ${source}\n\n${page.markdown.trim()}\n`;
 	if (Buffer.byteLength(text) > 25 * 1024 * 1024)
 		throw new Error(`Text export exceeds deployment size limit: ${page.slug}`);
 	return Buffer.from(text);
