@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/twangodev/twiki/compare/v0.14.1...v0.15.0) (2026-12-12)
+
+
+### Features
+
+* **publishing:** scope content licenses to selected paths ([#45](https://github.com/twangodev/twiki/issues/45)) ([fbc04c1](https://github.com/twangodev/twiki/commit/fbc04c11f204da2088c913a5627c29f27858d2a1))
+
 ## [0.14.1](https://github.com/twangodev/twiki/compare/v0.14.0...v0.14.1) (2026-12-12)
 
 
