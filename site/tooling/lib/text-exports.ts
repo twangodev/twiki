@@ -7,6 +7,7 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import type { ManifestPage, PageDoc } from '../../src/lib/types';
 import { site } from '../../src/lib/config';
+import { appendMarkdownLicense } from '../../src/lib/content-license';
 import { textExportUrl } from '../../src/lib/text-exports';
 
 const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
@@ -21,7 +22,10 @@ function textExportBytes(file: string) {
 		.parse(page.markdown)
 		.children.some((node) => node.type === 'heading' && node.depth === 1);
 	const title = hasTitleHeading ? '' : `# ${page.title}\n\n`;
-	const text = `${title}Source: ${source}\n\n${page.markdown.trim()}\n`;
+	const text = appendMarkdownLicense(
+		`${title}Source: ${source}\n\n${page.markdown.trim()}\n`,
+		page.license
+	);
 	if (Buffer.byteLength(text) > 25 * 1024 * 1024)
 		throw new Error(`Text export exceeds deployment size limit: ${page.slug}`);
 	return Buffer.from(text);

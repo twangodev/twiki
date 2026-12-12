@@ -17,6 +17,11 @@ root files, and one in each top-level folder for that folder's contents. Each
 policy matches paths relative to its location. Git discovery requires tracked
 policies. Review the rules and test the resulting public edition before deployment.
 
+Use `license.include` to show the attribution for a collection within a course,
+such as `["textbook/*.md"]`. It accepts the same relative path patterns as the
+publication rules. An omitted `license.include` gives the entire course the
+license notice. The license settings do not grant public access.
+
 Set `showLockedOutlines` to `false` to omit private note titles, outlines, and
 filenames from public navigation, the file browser, and search. Review links and
 text written directly in public notes when they refer to private material.

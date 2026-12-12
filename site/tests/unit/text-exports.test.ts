@@ -57,12 +57,26 @@ test('text exports reuse unchanged documents and repair edits, corruption and de
 		expect(fs.readFileSync(text, 'utf8')).toBe(original);
 		const sourceStamp = fs.statSync(document);
 		const authoredBody = 'Authored title\n==============\n\n[[modified]]';
-		fs.writeFileSync(document, JSON.stringify({ ...page, markdown: authoredBody, html: '' }));
+		const license = {
+			name: 'Creative Commons [BY]',
+			url: 'https://example.org/license',
+			attribution: 'Author *name*',
+			source: 'https://example.org/book(1)',
+			changes: 'Converted to Markdown.'
+		};
+		fs.writeFileSync(
+			document,
+			JSON.stringify({ ...page, markdown: authoredBody, html: '', license })
+		);
 		fs.utimesSync(document, sourceStamp.atime, sourceStamp.mtime);
 		emit();
 		const updated = fs.readFileSync(text, 'utf8');
 		expect(updated).toStartWith('Source: ');
-		expect(updated).toEndWith(`${authoredBody}\n`);
+		expect(updated).toEndWith(
+			`${authoredBody}\n\n[Author \\*name\\*](https://example.org/book\\(1\\)) · ` +
+				'[Creative Commons \\[BY\\]](https://example.org/license), unless otherwise noted.\n\n' +
+				'Converted to Markdown.\n'
+		);
 		expect(fs.readFileSync(markdown, 'utf8')).toBe(updated);
 		expect(() => writeTextExports(output, documents, pages, new Set(['note.md']), true)).toThrow(
 			'conflicts'

@@ -70,11 +70,37 @@ test('license metadata records attribution without granting public access', () =
 		{ ...license, attribution: '' },
 		{ ...license, source: 'javascript:alert(1)' },
 		{ ...license, url: 'https://user:secret@example.com' },
-		{ ...license, changes: false }
+		{ ...license, changes: false },
+		{ ...license, include: null },
+		{ ...license, include: ['../other-course/*.md'] },
+		{ ...license, include: 'textbook/*.md' }
 	])
 		expect(() =>
 			parsePublishPolicy(JSON.stringify({ include: ['**'], license: invalid }))
 		).toThrow();
+});
+
+test('license globs apply to course-relative paths independently of publication', () => {
+	const fixture = publicationFixture();
+	const project = resolveProject(fixture.repo, fixture.repo, {});
+	const file = 'content/sp99-cs101/publish.yaml';
+	const source = fs.readFileSync(path.join(fixture.repo, file), 'utf8');
+	const license = parsePublishPolicy(source).license;
+	try {
+		fixture.write(file, source + '  include: ["notes/*.md"]\n');
+		const resolveLicense = courseLicenseResolver(fixture.repo, project);
+		const resolvePublication = publicationResolver(fixture.repo, project);
+		expect(resolveLicense('sp99-cs101/notes/public.md')).toEqual(license);
+		expect(resolveLicense('sp99-cs101/notes/slides.md')).toEqual(license);
+		expect(resolveLicense('sp99-cs101/README.md')).toBeUndefined();
+		expect(resolveLicense('sp99-cs101/p01/Main.java')).toBeUndefined();
+		expect(resolveLicense('sp99-cs102/notes/public.md')).toBeUndefined();
+		expect(resolvePublication('sp99-cs101/notes/public.md').public).toBe(true);
+		expect(resolvePublication('sp99-cs101/notes/slides.md').public).toBe(false);
+		expect(resolvePublication('sp99-cs101/p01/Main.java').public).toBe(true);
+	} finally {
+		fs.rmSync(fixture.repo, { recursive: true, force: true });
+	}
 });
 
 test('one asynchronous publication scope shares checked policies, while fresh scopes see revocations and failures', async () => {
