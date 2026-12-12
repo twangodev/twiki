@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/twangodev/twiki/compare/v0.14.0...v0.14.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* improve reader accessibility and navigation ([#43](https://github.com/twangodev/twiki/issues/43)) ([8de3fc3](https://github.com/twangodev/twiki/commit/8de3fc32493a54720ee2dc601dd70aa5b91ec678))
+
 ## [0.14.0](https://github.com/twangodev/twiki/compare/v0.13.1...v0.14.0) (2026-12-11)
 
 
