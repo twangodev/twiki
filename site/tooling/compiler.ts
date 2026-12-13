@@ -531,6 +531,7 @@ export async function compileContent(
 
 		// tags first so the inline-#tag plugin can append (fork order: FrontMatter -> AutoTag -> ... -> OFM)
 		const fmTags = coerceToArray(coalesceAliases(data, ['tags', 'tag']));
+		if (fmTags) data.tags = fmTags;
 		let tags: string[] = fmTags ? [...new Set(fmTags.map((tag) => slugTag(tag)))] : [];
 		// AutoTag (fork ran it right after FrontMatter, before OFM appends inline tags)
 		if (project.discovery === 'git') tags = applyAutoTags(tags, file.rel);
@@ -1272,7 +1273,7 @@ export async function compileContent(
 				record.transcludes = directTranscludes(page.tree);
 				record.linkWarnings = warnings.slice(start);
 			} else warnings.push(...record.linkWarnings);
-			const listing = pageSlugSet.has(page.slug) && courseListing(page, catalog);
+			const listing = pageSlugSet.has(page.slug) && courseListing(page, catalog, pageSlugSet);
 			if (listing) listings.set(page.slug, listing);
 			const outgoing = listing
 				? [...new Set([...record.outgoing, ...listing.entries.map((entry) => entry.slug)])]

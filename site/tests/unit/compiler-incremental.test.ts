@@ -680,12 +680,22 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 		f.write('README.md', '---\nlayout: course\nterm: Spring 2026\n---\n');
 		f.write('publish.yaml', 'include: [README.md]\n');
 		f.write('source.md', '---\nsection: 2\n---\n# Homework\n');
-		f.write('lectures/index.md', '---\ntitle: Lectures\nlayout: lectures\nsection: 1\n---\n');
+		f.write(
+			'lectures/index.md',
+			'---\ntitle: Lectures\nlayout: lectures\nsection: 1\ndescription: Choose a topic.\n---\n'
+		);
 		f.write('hidden.md', '---\ndraft: true\nsection: 3\n---\n# Draft\n');
-		const lecture = (number: number, title: string) =>
-			`---\ntype: lecture\nnumber: ${number}\ntitle: ${title}\n---\nA private lecture.\n`;
-		f.write('lectures/a.md', lecture(14, 'Accessibility'));
-		f.write('lectures/b.md', lecture(2, 'Design'));
+		const lecture = (number: number, title: string, metadata = '') =>
+			`---\ntype: lecture\nnumber: ${number}\ntitle: ${title}\n${metadata}\n---\nA private lecture. #inline\n`;
+		f.write(
+			'lectures/a.md',
+			lecture(
+				14,
+				'Accessibility',
+				'description: Check contrast.\ndate: 2026-03-05\ntags: [lecture, accessibility, wcag, wcag, assistive-technology]'
+			)
+		);
+		f.write('lectures/b.md', lecture(2, 'Design', 'inferred_date: 2026-01-22'));
 		f.write('lectures/extra.md', '# Extra\n');
 		f.write('unrelated.md', lecture(1, 'Outside this folder'));
 		f.git(f.course, 'add', '.');
@@ -696,7 +706,7 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 			kind: 'sections',
 			term: 'Spring 2026',
 			entries: [
-				{ slug: 'course/lectures/', title: 'Lectures' },
+				{ slug: 'course/lectures/', title: 'Lectures', description: 'Choose a topic.' },
 				{ slug: 'course/source', title: 'Homework' }
 			]
 		});
@@ -709,10 +719,41 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 			kind: 'lectures',
 			entries: [
 				{ slug: 'course/lectures/b', number: 2, title: 'Design' },
-				{ slug: 'course/lectures/a', number: 14, title: 'Accessibility' }
+				{
+					slug: 'course/lectures/a',
+					number: 14,
+					title: 'Accessibility',
+					description: 'Check contrast.',
+					date: '2026-03-05',
+					tags: ['wcag', 'assistive-technology']
+				}
 			]
 		});
 		expect(page('lectures/a').title).toBe('Lecture 14: Accessibility');
+		f.write(
+			'lectures/a.md',
+			lecture(
+				14,
+				'Accessibility',
+				'description: Use a keyboard.\ndate: 2026-02-30\ntag: keyboard, wcag'
+			)
+		);
+		await f.run();
+		expect(page('lectures/index').listing.entries[1]).toEqual({
+			slug: 'course/lectures/a',
+			number: 14,
+			title: 'Accessibility',
+			description: 'Use a keyboard.',
+			tags: ['keyboard', 'wcag']
+		});
+		f.write('publish.yaml', 'include: [README.md, lectures/index.md]\n');
+		await f.run(true, true);
+		expect(page('lectures/index').listing.entries[1]).toEqual({
+			slug: 'course/lectures/a',
+			number: 14,
+			title: 'Accessibility'
+		});
+		f.write('publish.yaml', 'include: [README.md]\n');
 		f.write('lectures/a.md', lecture(1, 'Introduction'));
 		f.write('source.md', '# Unlisted\n');
 		await f.run();

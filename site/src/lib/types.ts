@@ -82,11 +82,18 @@ interface IndexEntry {
 	locked?: boolean;
 	slug: string;
 	title: string;
+	description?: string;
+}
+
+interface LectureEntry extends IndexEntry {
+	number: number;
+	date?: string;
+	tags?: string[];
 }
 
 export type CourseListing =
 	| { kind: 'sections'; term?: string; entries: IndexEntry[] }
-	| { kind: 'lectures'; entries: (IndexEntry & { number: number })[] };
+	| { kind: 'lectures'; entries: LectureEntry[] };
 
 export interface NoteProperty {
 	name: string;
