@@ -103,7 +103,7 @@
 			{#if !data.page.listing}
 				<div class="doc-meta" data-pagefind-ignore>
 					{#if !data.page.locked && data.page.recap}
-						<p class="pb-2 text-sm text-muted">{data.page.recap}</p>
+						<p class="pb-2 text-sm text-text/75">{data.page.recap}</p>
 					{/if}
 					<ContentMeta
 						modified={data.route ? data.page.dates?.modified : undefined}
@@ -147,7 +147,7 @@
 				{#if data.page.sources}
 					<section
 						aria-label="Sources"
-						class="not-prose mt-8 border-t border-border pt-3 text-sm text-muted"
+						class="not-prose mt-8 border-t border-border pt-3 text-sm text-text/75 [&_dt]:text-inherit"
 						data-pagefind-ignore
 					>
 						<NoteProperties properties={[data.page.sources]} />
