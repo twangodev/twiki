@@ -97,6 +97,8 @@ export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 	backlinks: BacklinkRef[];
 	toc: RawTocEntry[];
 	properties?: NoteProperty[];
+	recap?: string;
+	sources?: NoteProperty;
 	html: string;
 	markdown?: string;
 	clipboardMarkdown?: string;

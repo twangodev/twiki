@@ -16,7 +16,9 @@ export function isLockedPageOutline(page: PageDoc): boolean {
 			!page.markdown &&
 			!page.clipboardMarkdown &&
 			!page.description &&
-			page.properties === undefined
+			page.properties === undefined &&
+			page.recap === undefined &&
+			page.sources === undefined
 	);
 }
 

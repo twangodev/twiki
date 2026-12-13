@@ -624,3 +624,43 @@ for (const discovery of ['git', 'filesystem'] as const) {
 		}
 	}, 20_000);
 }
+
+test('course recaps and source credits require an opted-in course and a readable note', async () => {
+	const f = fixture();
+	try {
+		f.write('publish.yaml', 'include: [README.md]\n');
+		f.write('source.md', `---
+description: A short recap.
+sources: ["[[target|The paper]]", "A citation"]
+answer_source: study
+---
+# Source
+
+A different opening paragraph.
+`);
+		const page = (name: string) => JSON.parse(f.pages()[`course/${name}.json`]);
+		await f.run();
+		expect(page('source').recap).toBeUndefined();
+		expect(page('source').properties[0].name).toBe('sources');
+		f.write('README.md', '---\nlayout: course\n---\n# Course\n');
+		await f.run();
+		expect(page('source')).toMatchObject({
+			recap: 'A short recap.',
+			sources: {
+				name: 'sources',
+				value: {
+					kind: 'list',
+					values: [{ kind: 'link', href: '/course/target', label: 'The paper' }, 'A citation']
+				}
+			},
+			properties: [{ name: 'answer_source', value: 'study' }]
+		});
+		expect(page('target').recap).toBeUndefined();
+		await f.run(true, true);
+		expect(page('source').locked).toBe(true);
+		expect(page('source').recap).toBeUndefined();
+		expect(page('source').sources).toBeUndefined();
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);

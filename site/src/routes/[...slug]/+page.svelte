@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Folder from '@lucide/svelte/icons/folder';
 	import FileText from '@lucide/svelte/icons/file-text';
+	import NoteProperties from '$lib/components/doc/NoteProperties.svelte';
 	import NoteActions from '$lib/components/doc/NoteActions.svelte';
 	import { textExportUrl } from '$lib/text-exports';
 	import SEO from '$lib/components/SEO.svelte';
@@ -99,6 +100,9 @@
 				<h1>{data.page.title}</h1>
 			{/if}
 			<div class="doc-meta" data-pagefind-ignore>
+				{#if !data.page.locked && data.page.recap}
+					<p class="pb-2 text-sm text-muted">{data.page.recap}</p>
+				{/if}
 				<ContentMeta
 					modified={data.route ? data.page.dates?.modified : undefined}
 					published={data.route ? data.page.dates?.published : undefined}
@@ -133,6 +137,15 @@
 					/>
 				{/key}
 				{@html body}
+				{#if data.page.sources}
+					<section
+						aria-label="Sources"
+						class="not-prose mt-8 border-t border-border pt-3 text-sm text-muted"
+						data-pagefind-ignore
+					>
+						<NoteProperties properties={[data.page.sources]} />
+					</section>
+				{/if}
 			{/if}
 		</article>
 	{/key}

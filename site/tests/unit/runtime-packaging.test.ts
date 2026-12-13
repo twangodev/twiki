@@ -202,6 +202,8 @@ test('content-only changes alter snapshot and affected HTML key without altering
 test.each([
 	['html', 'Private HTML'],
 	['clipboardMarkdown', 'Private clipboard Markdown'],
+	['recap', 'Private recap'],
+	['sources', { name: 'sources', value: 'Private citation' }],
 	['properties', [{ name: 'private', value: 'Private metadata' }]]
 ] as const)(
 	'public snapshots reject locked pages containing private %s',

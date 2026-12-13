@@ -1,4 +1,5 @@
 import { contentAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
+import { courseFolders, noteDetails } from './lib/course-notes';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import { graphNodeForPage } from '../src/lib/server/graph-node';
@@ -1130,6 +1131,7 @@ export async function compileContent(
 			: notes;
 		const omitPrivateOutlines = publicEdition && !project.showLockedOutlines;
 		const catalog = omitPrivateOutlines ? pages : notes;
+		const courses = courseFolders(catalog);
 		const lockedPages =
 			publicEdition && project.showLockedOutlines
 				? notes.filter((page) => !publicationFor(page.rel).public)
@@ -1461,8 +1463,9 @@ export async function compileContent(
 					if (!(error instanceof URIError || error instanceof TypeError)) throw error;
 				}
 			});
+			const details = noteDetails(page, properties, courses);
 			const documentKey = contentHash(
-				JSON.stringify([meta, page.toc, pageBacklinks, record.body, properties])
+				JSON.stringify([meta, page.toc, pageBacklinks, record.body, details])
 			);
 			const size = emitContentDocument(
 				CACHE_DIR,
@@ -1476,7 +1479,7 @@ export async function compileContent(
 						...meta,
 						toc: page.toc,
 						backlinks: pageBacklinks,
-						...(properties.length ? { properties } : {}),
+						...details,
 						html: body.html,
 						markdown: body.markdown,
 						clipboardMarkdown: body.clipboardMarkdown
