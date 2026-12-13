@@ -11,6 +11,60 @@ By default, course navigation groups semester-prefixed folders such as
 `fa26-cs759` under **Fall 2026**, newest semester first. Unmatched folders appear
 under **Other**. This remains the default for existing Wisconsin consumers.
 
+## Course homepages and lecture tables
+
+Set `layout: course` on a course’s `README.md` or `index.md`. Twiki shows the
+title, the optional term, and links to pages in that folder or its subfolders
+that have a numeric `section` field. Lower numbers come first. For example, a
+course can link to one homework hub even if each assignment has its own folder.
+
+```yaml
+---
+title: Building User Interfaces
+layout: course
+term: Spring 2026
+---
+```
+
+Here is the entire `lectures/index.md` for the first section.
+
+```yaml
+---
+title: Lectures
+layout: lectures
+section: 1
+---
+```
+
+A lecture in the same folder supplies its own number and title.
+
+```markdown
+---
+title: Accessibility
+type: lecture
+number: 14
+description: Follow a sign-up form through a keyboard and screen reader audit.
+sources:
+  - "Accessibility lecture slides, Spring 2026"
+---
+
+Try submitting the form without a mouse. Can you find the field that needs fixing?
+```
+
+Twiki uses **Lecture 14: Accessibility** for the page title. Leave out the
+first-level heading to let Twiki display it. The table lists the number and
+linked title for each sibling lecture in numeric order. Use a nonnegative
+integer for `number`. Gaps are fine.
+
+In this course, readable notes show an explicit `description` below the title
+and `sources` at the bottom. Sources can be plain citations, web addresses, or
+quoted wikilinks. Without a description, the note starts directly with its body.
+
+The generated lists appear only on the site. They count as links in the graph,
+follow the vault’s publication and locked outline settings, and never write
+back to your Markdown. Keep links that explain how two ideas connect in the
+text itself.
+
 ## School years and other custom groups
 
 Configure `site.navigation.grouping` in `twiki.config.json`:
