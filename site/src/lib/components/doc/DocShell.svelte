@@ -30,7 +30,8 @@
 	let navigationReady = $state(false);
 	type RailPageData = { kind?: string };
 	const railPageData = $derived(page.data as RailPageData);
-	const showContentRail = $derived(railPageData.kind === 'page');
+	const isCourseIndex = $derived(Boolean(page.data.page?.listing));
+	const showContentRail = $derived(railPageData.kind === 'page' && !isCourseIndex);
 	const heading = createHeadingTracker(() => page.data.toc ?? []);
 
 	afterNavigate(() => {
@@ -93,7 +94,9 @@
 	<main class="doc-main min-w-0" class:doc-main-files={railPageData.kind === 'file-browser'}>
 		<div class={railPageData.kind === 'file-browser' ? 'h-full w-full' : 'mx-auto max-w-3xl'}>
 			{@render children()}
-			<DocPager previousPage={navigation.previousPage} nextPage={navigation.nextPage} />
+			{#if !isCourseIndex}
+				<DocPager previousPage={navigation.previousPage} nextPage={navigation.nextPage} />
+			{/if}
 		</div>
 	</main>
 

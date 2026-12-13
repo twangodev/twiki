@@ -12,12 +12,15 @@
 	{#if listing.entries.length}
 		<table aria-label="Lectures">
 			<thead>
-				<tr><th scope="col">Lecture</th><th class="w-full" scope="col">Title</th></tr>
+				<tr>
+					<th class="min-w-20 whitespace-nowrap" scope="col">Lecture</th>
+					<th class="w-full" scope="col">Title</th>
+				</tr>
 			</thead>
 			<tbody>
 				{#each listing.entries as lecture (lecture.slug)}
 					<tr>
-						<td class="text-muted tabular-nums">{lecture.number}</td>
+						<td class="whitespace-nowrap text-muted tabular-nums">{lecture.number}</td>
 						<td><a class="internal" href={href(lecture.slug)}>{lecture.title}</a></td>
 					</tr>
 				{/each}
