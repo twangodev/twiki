@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LinkLock from '$lib/components/doc/LinkLock.svelte';
 	import Folder from '@lucide/svelte/icons/folder';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import CourseIndex from '$lib/components/doc/CourseIndex.svelte';
@@ -197,6 +198,7 @@
 						<FileText class="size-4 shrink-0 text-muted" aria-hidden="true" />
 					{/if}
 					<span class="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
+					{#if entry.locked}<LinkLock />{/if}
 					{#if entry.modified}
 						<span class="shrink-0 text-xs text-muted">{shortDate(entry.modified)}</span>
 					{/if}

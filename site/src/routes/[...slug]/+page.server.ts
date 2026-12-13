@@ -1,7 +1,12 @@
 import { error } from '@sveltejs/kit';
+import { render } from 'svelte/server';
+import LinkLock from '$lib/components/doc/LinkLock.svelte';
+import { withLinkLocks } from '$lib/server/locked-links';
 import type { EntryGenerator, PageServerLoad } from './$types';
 import { requestContent } from '$lib/server/runtime-content';
 import type { TocEntry } from '$lib/types';
+
+const lockIcon = render(LinkLock).body;
 
 export const entries: EntryGenerator = async () => {
 	if (import.meta.env.VITE_STATIC_EXPORT !== 'true') return [];
@@ -15,7 +20,11 @@ export const load: PageServerLoad = async ({ params, platform, depends }) => {
 	const model = await content.model();
 	const slug = model.pageSlugForRoute(route);
 	if (slug) {
-		const { markdown: _markdown, clipboardMarkdown, ...page } = await content.page(slug);
+		const {
+			markdown: _markdown,
+			clipboardMarkdown,
+			...page
+		} = await withLinkLocks(await content.page(slug), model, lockIcon);
 		const toc: TocEntry[] = page.toc.map((t) => ({ id: t.slug, text: t.text, level: t.depth + 1 }));
 		return { kind: 'page' as const, route, page, toc, clipboardMarkdown };
 	}

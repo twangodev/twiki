@@ -45,6 +45,11 @@ export function createContentModel(manifest: ContentManifest) {
 		return undefined;
 	}
 
+	function isLockedRoute(route: string) {
+		const slug = pageSlugForRoute(route);
+		return slug !== undefined && getManifest().pages[slug].locked === true;
+	}
+
 	/** Folders that have no index page and therefore get a generated listing. */
 	function listingFolders(): string[] {
 		const m = getManifest();
@@ -136,7 +141,12 @@ export function createContentModel(manifest: ContentManifest) {
 		const node = findTreeNode(folder);
 		if (!node) return undefined;
 		const subfolders: FolderEntry[] = node.children
-			.map((c) => ({ title: c.name, route: `/${c.slug}`, isFolder: true }))
+			.map((c) => ({
+				title: c.name,
+				route: `/${c.slug}`,
+				isFolder: true,
+				locked: isLockedRoute(c.slug)
+			}))
 			.sort((a, b) => collator.compare(a.title, b.title));
 		const pages: FolderEntry[] = node.pages
 			.filter((p) => p.slug !== `${folder}/index`)
@@ -144,6 +154,7 @@ export function createContentModel(manifest: ContentManifest) {
 				title: p.title,
 				route: `/${displayRoute(p.slug)}`,
 				isFolder: false,
+				locked: m.pages[p.slug]?.locked,
 				modified: m.pages[p.slug]?.dates.modified
 			}))
 			// Quartz folder pages list by date (newest first), then alphabetical.
@@ -256,6 +267,8 @@ export function createContentModel(manifest: ContentManifest) {
 	return {
 		displayRoute,
 		pageSlugForRoute,
+		isLockedRoute,
+		hasLockedPages: Object.values(manifest.pages).some((page) => page.locked),
 		listingFolders,
 		contentEntries,
 		navTree,

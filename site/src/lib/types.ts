@@ -79,6 +79,7 @@ export interface ManifestPage {
 }
 
 interface IndexEntry {
+	locked?: boolean;
 	slug: string;
 	title: string;
 }
@@ -97,7 +98,7 @@ export type NotePropertyValue =
 	| number
 	| boolean
 	| null
-	| { kind: 'link'; href: string; label: string; isAsset?: boolean }
+	| { kind: 'link'; href: string; label: string; isAsset?: boolean; locked?: boolean }
 	| { kind: 'list'; values: NotePropertyValue[] }
 	| { kind: 'map'; entries: NoteProperty[] };
 
@@ -163,6 +164,7 @@ export interface ContentManifest {
 
 /** One entry in a generated folder-listing page. */
 export interface FolderEntry {
+	locked?: boolean;
 	title: string;
 	route: string;
 	isFolder: boolean;

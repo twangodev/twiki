@@ -8,6 +8,7 @@ import {
 	localContentProvider
 } from '../../src/lib/server/content-provider';
 import type { ContentContext } from '../../src/lib/server/content-provider';
+import { withLinkLocks } from '../../src/lib/server/locked-links';
 import type { ContentManifest, PageDoc } from '../../src/lib/types';
 
 const applicationVersion = 'a'.repeat(64);
@@ -163,6 +164,67 @@ test('course-scoped graphs and indexes include only public and granted notes', a
 		{ source: home.slug, target: week.slug },
 		{ source: week.slug, target: published.slug }
 	]);
+});
+
+test('links to locked outlines follow the current reader without changing the cached note', async () => {
+	const home = page('math/README', 'Course');
+	const week = page('math/Week One/index', 'Week one', false);
+	const other = page('history/intro', 'History', false);
+	const locked = (note: PageDoc) => ({ ...note, locked: true, html: '' });
+	home.html = [
+		'<a href="/math/Week%20One#limits"><em>Limits</em></a>',
+		'<a href="/history/intro">History</a>',
+		'<a href="https://outside.example/history/intro">External</a>',
+		'<a href="/math/README">Public</a>',
+		'<a href="/unknown">Missing</a>'
+	].join('');
+	home.listing = { kind: 'sections', entries: [{ slug: 'math/Week One/', title: week.title }] };
+	home.sources = {
+		name: 'sources',
+		value: { kind: 'link', href: '/history/intro', label: 'History' }
+	};
+	const assets = {
+		async fetch(request: Request) {
+			const full = new URL(request.url).pathname.includes('/full/');
+			return Response.json(
+				manifest([home, ...(full ? [week, other] : [locked(week), locked(other)])])
+			);
+		}
+	};
+	const visitor = assetContentProvider(platform(assets, context('public')));
+	const student = assetContentProvider(
+		platform(assets, {
+			...context('public'),
+			scope: {
+				full: 'c'.repeat(64),
+				courses: {
+					math: {
+						title: 'Math',
+						pages: { [week.slug]: false },
+						assets: {},
+						routes: [],
+						search: false
+					}
+				}
+			}
+		})
+	);
+	const full = assetContentProvider(platform(assets, context('full')));
+	const icon = '<span aria-label="Locked"></span>';
+	const [publicPage, grantedPage, fullPage] = await Promise.all(
+		[visitor, student, full].map(async (provider) =>
+			withLinkLocks(home, await provider.model(), icon)
+		)
+	);
+	expect(publicPage.html).toContain('<em>Limits</em>' + icon + '</a>');
+	expect(publicPage.html.split(icon)).toHaveLength(3);
+	expect(publicPage.listing?.entries[0].locked).toBe(true);
+	expect(grantedPage.html).toBe(home.html.replace('History</a>', 'History' + icon + '</a>'));
+	expect(grantedPage.listing?.entries[0].locked).toBeUndefined();
+	expect(grantedPage.sources?.value).toMatchObject({ locked: true });
+	expect(fullPage).toBe(home);
+	expect(home.html).not.toContain(icon);
+	expect(home.sources.value).not.toHaveProperty('locked');
 });
 
 test('trusted context is mandatory and page paths cannot traverse snapshots', async () => {

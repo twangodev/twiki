@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LinkLock from './LinkLock.svelte';
 	import type { CourseListing } from '$lib/types';
 
 	const { listing }: { listing: CourseListing } = $props();
@@ -21,7 +22,11 @@
 				{#each listing.entries as lecture (lecture.slug)}
 					<tr>
 						<td class="whitespace-nowrap text-text/75 tabular-nums">{lecture.number}</td>
-						<td><a class="internal" href={href(lecture.slug)}>{lecture.title}</a></td>
+						<td
+							><a class="internal" href={href(lecture.slug)}
+								>{lecture.title}{#if lecture.locked}<LinkLock />{/if}</a
+							></td
+						>
 					</tr>
 				{/each}
 			</tbody>
@@ -36,7 +41,7 @@
 			{#each listing.entries as section (section.slug)}
 				<li>
 					<a class="internal block py-2.5 font-medium hover:underline" href={href(section.slug)}
-						>{section.title}</a
+						>{section.title}{#if section.locked}<LinkLock />{/if}</a
 					>
 				</li>
 			{/each}
