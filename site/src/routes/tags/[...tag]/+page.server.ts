@@ -15,6 +15,7 @@ export const load: PageServerLoad = async ({ params, platform, depends }) => {
 		pages: pages.map((p) => ({
 			route: `/${model.displayRoute(p.slug)}`,
 			title: p.title,
+			locked: p.locked,
 			description: p.description,
 			modified: p.dates.modified,
 			tags: p.tags

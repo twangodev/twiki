@@ -1,8 +1,13 @@
 import { error } from '@sveltejs/kit';
+import { render } from 'svelte/server';
+import LinkLock from '$lib/components/doc/LinkLock.svelte';
+import { withLinkLocks } from '$lib/server/locked-links';
 import type { EntryGenerator, PageServerLoad } from './$types';
 import { requestContent } from '$lib/server/runtime-content';
 import { markdownLicenseNotice } from '$lib/content-license';
 import type { TocEntry } from '$lib/types';
+
+const lockIcon = render(LinkLock).body;
 
 export const entries: EntryGenerator = async () => {
 	if (import.meta.env.VITE_STATIC_EXPORT !== 'true') return [];
@@ -20,7 +25,7 @@ export const load: PageServerLoad = async ({ params, platform, depends }) => {
 			markdown: _markdown,
 			clipboardMarkdown: noteMarkdown,
 			...page
-		} = await content.page(slug);
+		} = await withLinkLocks(await content.page(slug), model, lockIcon);
 		const toc: TocEntry[] = page.toc.map((t) => ({ id: t.slug, text: t.text, level: t.depth + 1 }));
 		const licenseNotice = markdownLicenseNotice(page.license);
 		const clipboardMarkdown =

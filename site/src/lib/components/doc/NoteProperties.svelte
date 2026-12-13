@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LinkLock from './LinkLock.svelte';
 	import type { NoteProperty, NotePropertyValue } from '$lib/types';
 
 	let { properties }: { properties: NoteProperty[] } = $props();
@@ -31,8 +32,9 @@
 	{:else if property.kind === 'link'}
 		<a
 			href={property.href}
+			data-sveltekit-reload={property.isAsset}
 			class="break-all underline decoration-border underline-offset-2 hover:decoration-current"
-			>{property.label}</a
+			>{property.label}{#if property.locked}<LinkLock />{/if}</a
 		>
 	{:else if property.kind === 'list'}
 		{#if property.values.length === 1}

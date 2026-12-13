@@ -78,6 +78,23 @@ export interface ManifestPage {
 	relativePath: string;
 }
 
+export interface IndexEntry {
+	locked?: boolean;
+	slug: string;
+	title: string;
+	description?: string;
+}
+
+interface LectureEntry extends IndexEntry {
+	number: number;
+	date?: string;
+	tags?: string[];
+}
+
+export type CourseListing =
+	| { kind: 'sections'; term?: string; entries: IndexEntry[] }
+	| { kind: 'lectures'; entries: LectureEntry[] };
+
 export interface NoteProperty {
 	name: string;
 	value: NotePropertyValue;
@@ -88,7 +105,7 @@ export type NotePropertyValue =
 	| number
 	| boolean
 	| null
-	| { kind: 'link'; href: string; label: string }
+	| { kind: 'link'; href: string; label: string; isAsset?: boolean; locked?: boolean }
 	| { kind: 'list'; values: NotePropertyValue[] }
 	| { kind: 'map'; entries: NoteProperty[] };
 
@@ -97,6 +114,9 @@ export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 	backlinks: BacklinkRef[];
 	toc: RawTocEntry[];
 	properties?: NoteProperty[];
+	recap?: string;
+	sources?: NoteProperty;
+	listing?: CourseListing;
 	html: string;
 	markdown?: string;
 	clipboardMarkdown?: string;
@@ -151,6 +171,7 @@ export interface ContentManifest {
 
 /** One entry in a generated folder-listing page. */
 export interface FolderEntry {
+	locked?: boolean;
 	title: string;
 	route: string;
 	isFolder: boolean;

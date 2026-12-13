@@ -25,6 +25,58 @@ function prepareSite(site: string) {
 	symlinkSync(path.resolve(source, '../node_modules'), path.join(site, 'node_modules'), 'dir');
 }
 
+test('public diagnostics distinguish restricted assets and outline headings from missing targets', () => {
+	const fixture = publicationFixture();
+	const site = path.join(fixture.repo, 'site');
+	try {
+		prepareSite(site);
+		fixture.write(
+			'twiki.config.json',
+			JSON.stringify({
+				version: 1,
+				contentDir: 'content',
+				discovery: 'git',
+				publication: 'policies'
+			})
+		);
+		fixture.write(
+			'content/sp99-cs101/notes/public.md',
+			fixture.publicNote + '\n[[slides#Public heading outline]]\n\n[[slides#Missing heading]]\n'
+		);
+		fixture.write(
+			'content/sp99-cs101/README.md',
+			'# Private\n\n[[exams/restricted.pdf]]\n\n![[exams/restricted.pdf]]\n\n[[absent.pdf]]\n'
+		);
+		execFileSync(
+			'bun',
+			['-e', "import { prepareContent } from './tooling/pipeline'; await prepareContent()"],
+			{
+				cwd: site,
+				env: {
+					...process.env,
+					TWIKI_PROJECT_ROOT: fixture.repo,
+					TWIKI_CONFIG_FILE: path.join(fixture.repo, 'twiki.config.json'),
+					TWIKI_CONTENT_DIR: path.join(fixture.repo, 'content'),
+					VITE_PUBLIC_EDITION: 'true'
+				}
+			}
+		);
+		const generated = (name: string) =>
+			readFileSync(path.join(site, 'build/generated', name), 'utf8');
+		const warnings = generated('warnings.txt');
+		expect(warnings).toContain('absent.pdf');
+		expect(warnings).not.toContain('restricted.pdf');
+		expect(JSON.parse(generated('expected-missing-id.json'))).toEqual([
+			'/sp99-cs101/notes/slides#missing-heading'
+		]);
+		expect(JSON.parse(generated('content-manifest.json')).assets).not.toContain(
+			'sp99-cs101/exams/restricted.pdf'
+		);
+	} finally {
+		rmSync(fixture.repo, { recursive: true, force: true });
+	}
+}, 20_000);
+
 test('post-build validation and repeated reconciliation use fresh discovery snapshots', async () => {
 	const fixture = publicationFixture();
 	fixture.write('content/sp99-other/note.md', '# Other course');

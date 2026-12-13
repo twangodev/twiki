@@ -1,6 +1,9 @@
 <script lang="ts">
+	import LinkLock from '$lib/components/doc/LinkLock.svelte';
 	import Folder from '@lucide/svelte/icons/folder';
 	import FileText from '@lucide/svelte/icons/file-text';
+	import CourseIndex from '$lib/components/doc/CourseIndex.svelte';
+	import NoteProperties from '$lib/components/doc/NoteProperties.svelte';
 	import NoteActions from '$lib/components/doc/NoteActions.svelte';
 	import { textExportUrl } from '$lib/text-exports';
 	import SEO from '$lib/components/SEO.svelte';
@@ -98,16 +101,21 @@
 			{:else if data.kind === 'page'}
 				<h1>{data.page.title}</h1>
 			{/if}
-			<div class="doc-meta" data-pagefind-ignore>
-				<ContentMeta
-					modified={data.route ? data.page.dates?.modified : undefined}
-					published={data.route ? data.page.dates?.published : undefined}
-					author={data.page.locked ? undefined : (author ?? curator)}
-					curated={!author}
-					readingTime={data.route ? data.page.readingTime : undefined}
-					publication={data.page.publication}
-				/>
-			</div>
+			{#if !data.page.listing}
+				<div class="doc-meta" data-pagefind-ignore>
+					{#if !data.page.locked && data.page.recap}
+						<p class="pb-2 text-sm text-text/75">{data.page.recap}</p>
+					{/if}
+					<ContentMeta
+						modified={data.route ? data.page.dates?.modified : undefined}
+						published={data.route ? data.page.dates?.published : undefined}
+						author={data.page.locked ? undefined : (author ?? curator)}
+						curated={!author}
+						readingTime={data.route ? data.page.readingTime : undefined}
+						publication={data.page.publication}
+					/>
+				</div>
+			{/if}
 			{#if data.page.locked}
 				<LockedContent />
 				{#if data.page.toc.length}
@@ -124,15 +132,28 @@
 					</div>
 				{/if}
 			{:else}
-				{#key data.page.slug}
-					<NoteActions
-						slug={data.page.slug}
-						clipboardMarkdown={data.clipboardMarkdown}
-						publicNoteUrl={data.page.publication.public ? canonicalUrl(canonical) : undefined}
-						properties={data.page.properties}
-					/>
-				{/key}
+				{#if data.page.listing}
+					<CourseIndex listing={data.page.listing} />
+				{:else}
+					{#key data.page.slug}
+						<NoteActions
+							slug={data.page.slug}
+							clipboardMarkdown={data.clipboardMarkdown}
+							publicNoteUrl={data.page.publication.public ? canonicalUrl(canonical) : undefined}
+							properties={data.page.properties}
+						/>
+					{/key}
+				{/if}
 				{@html body}
+				{#if data.page.sources}
+					<section
+						aria-label="Sources"
+						class="not-prose mt-8 border-t border-border pt-3 text-sm text-text/75 [&_dt]:text-inherit"
+						data-pagefind-ignore
+					>
+						<NoteProperties properties={[data.page.sources]} />
+					</section>
+				{/if}
 			{/if}
 		</article>
 	{/key}
@@ -140,7 +161,9 @@
 		<div class="mt-6"><LicenseNotice license={data.page.license} /></div>
 	{/if}
 
-	<Backlinks backlinks={data.page.backlinks} />
+	{#if !data.page.listing}
+		<Backlinks backlinks={data.page.backlinks} />
+	{/if}
 {:else}
 	<SEO
 		title={data.listing.name}
@@ -175,6 +198,7 @@
 						<FileText class="size-4 shrink-0 text-muted" aria-hidden="true" />
 					{/if}
 					<span class="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
+					{#if entry.locked}<LinkLock />{/if}
 					{#if entry.modified}
 						<span class="shrink-0 text-xs text-muted">{shortDate(entry.modified)}</span>
 					{/if}

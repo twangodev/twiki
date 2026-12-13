@@ -624,3 +624,166 @@ for (const discovery of ['git', 'filesystem'] as const) {
 		}
 	}, 20_000);
 }
+
+test('course recaps and source credits require an opted-in course and a readable note', async () => {
+	const f = fixture();
+	try {
+		f.write('publish.yaml', 'include: [README.md]\n');
+		f.write('paper.pdf', 'Test attachment');
+		f.git(f.course, 'add', 'paper.pdf');
+		f.write(
+			'source.md',
+			`---
+description: A short recap.
+sources: ["[[target|The paper]]", "[[paper.pdf|Print]]", "A citation"]
+answer_source: study
+---
+# Source
+
+A different opening paragraph.
+`
+		);
+		const page = (name: string) => JSON.parse(f.pages()[`course/${name}.json`]);
+		await f.run();
+		expect(page('source').recap).toBeUndefined();
+		expect(page('source').properties[0].name).toBe('sources');
+		f.write('README.md', '---\nlayout: course\n---\n# Course\n');
+		await f.run();
+		expect(page('source')).toMatchObject({
+			recap: 'A short recap.',
+			sources: {
+				name: 'sources',
+				value: {
+					kind: 'list',
+					values: [
+						{ kind: 'link', href: '/course/target', label: 'The paper' },
+						{ kind: 'link', href: '/course/paper.pdf', label: 'Print', isAsset: true },
+						'A citation'
+					]
+				}
+			},
+			properties: [{ name: 'answer_source', value: 'study' }]
+		});
+		expect(page('target').recap).toBeUndefined();
+		await f.run(true, true);
+		expect(page('source').locked).toBe(true);
+		expect(page('source').recap).toBeUndefined();
+		expect(page('source').sources).toBeUndefined();
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);
+
+test('site indexes follow child metadata, visibility and graph changes on incremental builds', async () => {
+	const f = fixture();
+	try {
+		f.write('README.md', '---\nlayout: course\nterm: Spring 2026\n---\n');
+		f.write('publish.yaml', 'include: [README.md]\n');
+		f.write('source.md', '---\nsection: 2\n---\n# Homework\n');
+		f.write(
+			'lectures/index.md',
+			'---\ntitle: Lectures\nlayout: lectures\nsection: 1\ndescription: Choose a topic.\n---\n'
+		);
+		f.write('hidden.md', '---\ndraft: true\nsection: 3\n---\n# Draft\n');
+		const lecture = (number: number, title: string, metadata = '') =>
+			`---\ntype: lecture\nnumber: ${number}\ntitle: ${title}\n${metadata}\n---\nA private lecture. #inline\n`;
+		f.write(
+			'lectures/a.md',
+			lecture(
+				14,
+				'Accessibility',
+				'description: Check contrast.\ndate: 2026-03-05\ntags: [lecture, accessibility, wcag, wcag, assistive-technology]'
+			)
+		);
+		f.write('lectures/b.md', lecture(2, 'Design', 'inferred_date: 2026-01-22'));
+		f.write('lectures/extra.md', '# Extra\n');
+		f.write('unrelated.md', lecture(1, 'Outside this folder'));
+		f.git(f.course, 'add', '.');
+		const page = (name: string) => JSON.parse(f.pages()[`course/${name}.json`]);
+		await f.run();
+		const home = page('README');
+		expect(home.listing).toEqual({
+			kind: 'sections',
+			term: 'Spring 2026',
+			entries: [
+				{ slug: 'course/lectures/', title: 'Lectures', description: 'Choose a topic.' },
+				{ slug: 'course/source', title: 'Homework' }
+			]
+		});
+		expect(home.markdown.trim()).toBe('');
+		expect(home.links).toEqual(['course/lectures/', 'course/source']);
+		expect(page('source').backlinks.map((link: { slug: string }) => link.slug)).toContain(
+			'course/README'
+		);
+		expect(page('lectures/index').listing).toEqual({
+			kind: 'lectures',
+			entries: [
+				{ slug: 'course/lectures/b', number: 2, title: 'Design' },
+				{
+					slug: 'course/lectures/a',
+					number: 14,
+					title: 'Accessibility',
+					description: 'Check contrast.',
+					date: '2026-03-05',
+					tags: ['wcag', 'assistive-technology']
+				}
+			]
+		});
+		expect(page('lectures/a').title).toBe('Lecture 14: Accessibility');
+		f.write(
+			'lectures/a.md',
+			lecture(
+				14,
+				'Accessibility',
+				'description: Use a keyboard.\ndate: 2026-02-30\ntag: keyboard, wcag'
+			)
+		);
+		await f.run();
+		expect(page('lectures/index').listing.entries[1]).toEqual({
+			slug: 'course/lectures/a',
+			number: 14,
+			title: 'Accessibility',
+			description: 'Use a keyboard.',
+			tags: ['keyboard', 'wcag']
+		});
+		f.write('publish.yaml', 'include: [README.md, lectures/index.md]\n');
+		await f.run(true, true);
+		expect(page('lectures/index').listing.entries[1]).toEqual({
+			slug: 'course/lectures/a',
+			number: 14,
+			title: 'Accessibility'
+		});
+		f.write('publish.yaml', 'include: [README.md]\n');
+		f.write('lectures/a.md', lecture(1, 'Introduction'));
+		f.write('source.md', '# Unlisted\n');
+		await f.run();
+		expect(page('lectures/index').listing.entries[0]).toEqual({
+			slug: 'course/lectures/a',
+			number: 1,
+			title: 'Introduction'
+		});
+		expect(page('README').links).toEqual(['course/lectures/']);
+		expect(page('source').backlinks).toEqual([]);
+		await f.reference();
+		await f.run(true, true);
+		expect(page('README').listing.entries).toEqual([
+			{ slug: 'course/lectures/', title: 'Lectures' }
+		]);
+		expect(page('lectures/index').listing).toBeUndefined();
+		writeFileSync(
+			path.join(f.root, 'twiki.config.json'),
+			JSON.stringify({
+				version: 1,
+				contentDir: 'content',
+				discovery: 'git',
+				publication: 'policies',
+				showLockedOutlines: false
+			})
+		);
+		await f.run(true, true);
+		expect(page('README').listing.entries).toEqual([]);
+		expect(page('README').links).toEqual([]);
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);

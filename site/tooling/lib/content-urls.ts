@@ -21,15 +21,7 @@ function isLocalContentUrl(value: string): boolean {
 	);
 }
 
-export function resolveContentUrl(
-	value: string,
-	pageUrl: URL,
-	assetPaths: ReadonlyMap<string, string>
-): string {
-	return resolveContentTarget(value, pageUrl, assetPaths).href;
-}
-
-function resolveContentTarget(
+export function resolveContentTarget(
 	value: string,
 	pageUrl: URL,
 	assetPaths: ReadonlyMap<string, string>

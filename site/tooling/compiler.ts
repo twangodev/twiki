@@ -1,8 +1,9 @@
-import { contentAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
+import { contentAssetPaths, resolveContentTarget, rewriteContentUrls } from './lib/content-urls';
+import { courseFolders, courseListing, displayTitle, noteDetails } from './lib/course-notes';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import { graphNodeForPage } from '../src/lib/server/graph-node';
-import type { ContentManifest, ManifestPage, TreeNode } from '../src/lib/types';
+import type { ContentManifest, CourseListing, ManifestPage, TreeNode } from '../src/lib/types';
 import { browsablePath, assetExtensions, imageExtensions } from './lib/file-policy';
 import { preserveCurrency } from './lib/currency';
 /** Render tracked notes, resolve links and transclusions, and emit pages, assets, and graph data. */
@@ -530,6 +531,7 @@ export async function compileContent(
 
 		// tags first so the inline-#tag plugin can append (fork order: FrontMatter -> AutoTag -> ... -> OFM)
 		const fmTags = coerceToArray(coalesceAliases(data, ['tags', 'tag']));
+		if (fmTags) data.tags = fmTags;
 		let tags: string[] = fmTags ? [...new Set(fmTags.map((tag) => slugTag(tag)))] : [];
 		// AutoTag (fork ran it right after FrontMatter, before OFM appends inline tags)
 		if (project.discovery === 'git') tags = applyAutoTags(tags, file.rel);
@@ -631,7 +633,7 @@ export async function compileContent(
 			rel: file.rel,
 			frontmatter: data as PageParse['frontmatter'],
 			heading,
-			title,
+			title: displayTitle(title, data),
 			description,
 			tags: ofmData.tags,
 			toc,
@@ -1130,6 +1132,7 @@ export async function compileContent(
 			: notes;
 		const omitPrivateOutlines = publicEdition && !project.showLockedOutlines;
 		const catalog = omitPrivateOutlines ? pages : notes;
+		const courses = courseFolders(catalog);
 		const lockedPages =
 			publicEdition && project.showLockedOutlines
 				? notes.filter((page) => !publicationFor(page.rel).public)
@@ -1179,7 +1182,8 @@ export async function compileContent(
 		const publicLinkSlugs = omitPrivateOutlines
 			? new Set([...catalogSlugs].map((slug) => simplifySlug(slug as FullSlug)))
 			: undefined;
-		const linkAuditSlugs = omitPrivateOutlines
+		// Audit existence against discovery without making private assets available to public pages.
+		const linkAuditSlugs = publicEdition
 			? new Set([
 					...catalogSlugs,
 					...notes.map((page) => page.slug),
@@ -1248,6 +1252,7 @@ export async function compileContent(
 		else
 			for (const page of catalog)
 				if (changedSlugs.has(page.slug) || renderDirty.has(page.slug)) await hydrate(page);
+		const listings = new Map<FullSlug, CourseListing>();
 		const outgoingBySlug = new Map<string, SimpleSlug[]>();
 		for (const page of catalog) {
 			const record = currentRecords[page.rel];
@@ -1268,7 +1273,12 @@ export async function compileContent(
 				record.transcludes = directTranscludes(page.tree);
 				record.linkWarnings = warnings.slice(start);
 			} else warnings.push(...record.linkWarnings);
-			outgoingBySlug.set(page.slug, record.outgoing as SimpleSlug[]);
+			const listing = pageSlugSet.has(page.slug) && courseListing(page, catalog, pageSlugSet);
+			if (listing) listings.set(page.slug, listing);
+			const outgoing = listing
+				? [...new Set([...record.outgoing, ...listing.entries.map((entry) => entry.slug)])]
+				: record.outgoing;
+			outgoingBySlug.set(page.slug, outgoing as SimpleSlug[]);
 		}
 
 		// tag pages exist for every tag (incl. hierarchical prefixes) — add them to
@@ -1446,7 +1456,7 @@ export async function compileContent(
 			wantedPages.add(outPath);
 			const pageUrl = new URL('/' + stripSlashes(simple, true), 'https://content.invalid');
 			const properties = noteProperties(page.frontmatter, (target) => {
-				if (target.startsWith('#')) return splitAnchor(target)[1];
+				if (target.startsWith('#')) return { href: splitAnchor(target)[1] };
 				if (!target || isAbsoluteUrl(target) || target.startsWith('//')) return undefined;
 				try {
 					const resolved = transformLink(page.slug, target, transformOptions);
@@ -1454,15 +1464,19 @@ export async function compileContent(
 					const destination = decodeURIComponent(stripSlashes(url.pathname, true));
 					const full = destination as FullSlug;
 					const file = fileRoutes.get(full);
-					if (file) return file + url.hash;
+					if (file) return { href: file + url.hash };
 					if (catalogSlugs.has(full) || catalogSlugs.has(joinSegments(full, 'index')))
-						return resolveContentUrl(resolved, pageUrl, assetPaths);
+						return resolveContentTarget(resolved, pageUrl, assetPaths);
 				} catch (error) {
 					if (!(error instanceof URIError || error instanceof TypeError)) throw error;
 				}
 			});
+			const details = {
+				...noteDetails(page, properties, courses),
+				listing: listings.get(page.slug)
+			};
 			const documentKey = contentHash(
-				JSON.stringify([meta, page.toc, pageBacklinks, record.body, properties])
+				JSON.stringify([meta, page.toc, pageBacklinks, record.body, details])
 			);
 			const size = emitContentDocument(
 				CACHE_DIR,
@@ -1476,7 +1490,7 @@ export async function compileContent(
 						...meta,
 						toc: page.toc,
 						backlinks: pageBacklinks,
-						...(properties.length ? { properties } : {}),
+						...details,
 						html: body.html,
 						markdown: body.markdown,
 						clipboardMarkdown: body.clipboardMarkdown

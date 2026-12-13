@@ -284,7 +284,8 @@ export async function prepareAssets(
 	const idRe = /id="([^"]*)"/g;
 	for (const slug of Object.keys(manifest.pages)) {
 		const doc = loadPage(slug);
-		const ids = new Set<string>();
+		// Locked pages render outline headings instead of the note body.
+		const ids = new Set(doc.locked ? doc.toc.map((heading) => heading.slug) : []);
 		for (const m of doc.html.matchAll(idRe)) ids.add(m[1]);
 		pageIds.set(slug, ids);
 	}
