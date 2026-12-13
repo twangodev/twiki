@@ -16,7 +16,12 @@ import path from 'node:path';
 import type { ContentManifest, PageDoc } from '../../src/lib/types';
 import { fileRoute } from '../../src/lib/files';
 import { createContentModel, isLockedPageOutline } from '../../src/lib/server/content-model';
-import { publicHomeAssetPath, type ContentContext } from '../../worker/content-runtime';
+import {
+	publicHomeAssetPath,
+	type ContentContext,
+	type ContentRouting
+} from '../../worker/content-runtime';
+import { courseSearchPath, type CoursePackages } from '../../worker/course-packages';
 import { captureAssetHashes } from './asset-hash-cache';
 import { sha256 } from './deployment-config';
 import {
@@ -38,6 +43,9 @@ export type CapturedEdition = {
 };
 const copyOptions = { recursive: true, mode: constants.COPYFILE_FICLONE, preserveTimestamps: true };
 const urlPath = (file: string) => '/' + file.split('/').map(encodeURIComponent).join('/');
+function editionAssetPath(edition: RuntimeEdition, pathname: string) {
+	return edition === 'public' ? `/_published${pathname}` : pathname;
+}
 function ownedFile(root: string, file: string) {
 	const absolute = path.resolve(root, file);
 	if (
@@ -167,13 +175,14 @@ export function captureRuntimeEdition(
 			}
 		}
 	const aliases: Record<string, string> = Object.create(null);
-	for (const name of Object.keys(staticAssets))
-		aliases[urlPath(name)] = edition === 'public' ? `/_published${urlPath(name)}` : urlPath(name);
+	for (const name of Object.keys(staticAssets)) {
+		const route = urlPath(name);
+		aliases[route] = editionAssetPath(edition, route);
+	}
 	for (const name of manifest.htmlAssets) {
-		const target =
-			edition === 'public' ? `/_published${urlPath(`${name}.html`)}` : urlPath(`${name}.html`);
-		if (!staticAssets[`${name}.html`]) throw new Error('Runtime HTML asset is missing');
-		aliases[urlPath(name)] = aliases[urlPath(`${name}.html`)] = target;
+		const target = aliases[urlPath(`${name}.html`)];
+		if (!target) throw new Error('Runtime HTML asset is missing');
+		aliases[urlPath(name)] = target;
 	}
 	const navHash = captureAssetHashes(site, path.join(metadata, 'nav.json')).sha256;
 	const iconHash = captureAssetHashes(site, path.join(metadata, 'file-icons.json')).sha256;
@@ -198,6 +207,69 @@ export function captureRuntimeEdition(
 	return { edition, metadata, staticRoot, routes: [...routes].sort(), staticAssets, sources };
 }
 
+function assetIdentity(value: DeploymentAsset) {
+	return `${value.sha256}:${value.hash}:${value.size}:${value.contentType}`;
+}
+
+function canShareAsset(name: string, value: DeploymentAsset) {
+	return (
+		name.startsWith('pagefind/fragment/') ||
+		name.startsWith('_files/blobs/') ||
+		name.startsWith('_files/history/') ||
+		(name !== 'favicon.ico' && value.contentType.startsWith('image/')) ||
+		value.contentType === 'application/pdf'
+	);
+}
+
+function routeStaticAssets(
+	edition: CapturedEdition,
+	routing: ContentRouting,
+	stored: Map<string, string>
+) {
+	const unique: Record<string, DeploymentAsset> = Object.create(null);
+	for (const [name, value] of Object.entries(edition.staticAssets)) {
+		if (canShareAsset(name, value)) {
+			const key = assetIdentity(value);
+			const route = urlPath(name);
+			const target = stored.get(key);
+			if (target) {
+				routing.assets[route] = target;
+				continue;
+			}
+			routing.assets[route] = editionAssetPath(edition.edition, route);
+			stored.set(key, routing.assets[route]);
+		}
+		unique[name] = value;
+	}
+	return unique;
+}
+
+function routeCourseAssets(
+	metadata: string,
+	assets: Record<string, DeploymentAsset>,
+	routing: ContentRouting,
+	stored: Map<string, string>
+) {
+	const file = ownedFile(metadata, 'courses.json');
+	const courses: CoursePackages = JSON.parse(readFileSync(file, 'utf8'));
+	for (const course of Object.values(courses))
+		for (const route of Object.keys(course.assets))
+			if (Object.hasOwn(routing.assets, route)) course.assets[route] = routing.assets[route];
+
+	const shared = new Set<string>();
+	for (const [name, value] of Object.entries(assets)) {
+		const match = /^courses\/([^/]+)\/pagefind\/(fragment\/[\w.-]+\.pf_fragment)$/.exec(name);
+		if (!match) continue;
+		const [, id, fragment] = match;
+		const target = stored.get(assetIdentity(value));
+		if (!target || !Object.hasOwn(courses, id) || !courses[id].search) continue;
+		courses[id].assets[`${courseSearchPath(id)}/${fragment}`] = target;
+		shared.add(name);
+	}
+	writeFileSync(file, JSON.stringify(courses));
+	return shared;
+}
+
 export async function packageRuntime(
 	site: string,
 	output: string,
@@ -206,11 +278,9 @@ export async function packageRuntime(
 	appInventory: AssetInventory,
 	renderHome?: (context: ContentContext) => Promise<Response>
 ) {
-	if (
-		!/^[a-f0-9]{64}$/.test(applicationVersion) ||
-		editions.length !== 2 ||
-		new Set(editions.map((value) => value.edition)).size !== 2
-	)
+	const published = editions.find((edition) => edition.edition === 'public');
+	const full = editions.find((edition) => edition.edition === 'full');
+	if (!/^[a-f0-9]{64}$/.test(applicationVersion) || editions.length !== 2 || !published || !full)
 		throw new Error('Runtime package requires one verified public and full edition');
 	const pieces = [{ owner: 'application', inventory: appInventory }];
 	const ownership: Record<string, { owner: string; sha256: string; size: number }> =
@@ -218,10 +288,12 @@ export async function packageRuntime(
 	for (const [name, value] of Object.entries(appInventory.assets))
 		ownership[name] = { owner: 'application', sha256: value.sha256, size: value.size };
 	const snapshots = { public: '', full: '' };
-	for (const edition of editions) {
+	const stored = new Map<string, string>();
+	for (const edition of [published, full]) {
+		const routeFile = ownedFile(edition.metadata, 'routing.json');
+		const routing: ContentRouting = JSON.parse(readFileSync(routeFile, 'utf8'));
+		const staticAssets = routeStaticAssets(edition, routing, stored);
 		if (edition.edition === 'public') {
-			const routeFile = path.join(edition.metadata, 'routing.json');
-			const routing = JSON.parse(readFileSync(routeFile, 'utf8'));
 			for (const [name, value] of Object.entries(appInventory.assets)) {
 				if (!name.startsWith('/_app/') && !name.startsWith('/fonts/') && name !== '/favicon.ico')
 					continue;
@@ -231,11 +303,20 @@ export async function packageRuntime(
 					throw new Error('Shared application asset conflicts with public static output');
 				routing.assets[key] = key;
 			}
-			writeFileSync(routeFile, JSON.stringify(routing));
 		}
+		writeFileSync(routeFile, JSON.stringify(routing));
 		const metadataAssets: Record<string, DeploymentAsset> = Object.create(null);
 		for (const name of files(edition.metadata))
 			metadataAssets[name] = asset(site, ownedFile(edition.metadata, name), urlPath(name));
+		let sharedSearch: Set<string> | undefined;
+		if (edition.edition === 'full' && metadataAssets['courses.json']) {
+			sharedSearch = routeCourseAssets(edition.metadata, metadataAssets, routing, stored);
+			metadataAssets['courses.json'] = asset(
+				site,
+				ownedFile(edition.metadata, 'courses.json'),
+				'/courses.json'
+			);
+		}
 		const snapshot = sha256(
 			JSON.stringify([
 				edition.edition,
@@ -250,12 +331,13 @@ export async function packageRuntime(
 		snapshots[edition.edition] = snapshot;
 		const assets: Record<string, DeploymentAsset> = Object.create(null);
 		for (const [name, value] of Object.entries(metadataAssets)) {
+			if (sharedSearch?.has(name)) continue;
 			const physical = `/_content/${edition.edition}/${snapshot}/${name}`;
 			copy(ownedFile(edition.metadata, name), path.join(output, physical));
 			assets[physical] = value;
 		}
-		for (const [name, value] of Object.entries(edition.staticAssets)) {
-			const physical = edition.edition === 'public' ? `/_published/${name}` : `/${name}`;
+		for (const [name, value] of Object.entries(staticAssets)) {
+			const physical = editionAssetPath(edition.edition, '/' + name);
 			const source = edition.sources[name];
 			if (!source || !lstatSync(source).isFile() || realpathSync(source) !== source)
 				throw new Error('Runtime source changed before packaging');
@@ -328,7 +410,7 @@ export async function packageRuntime(
 		snapshots,
 		provenance,
 		inventory,
-		publicRoutes: editions.find((value) => value.edition === 'public')!.routes.length
+		publicRoutes: published.routes.length
 	};
 }
 

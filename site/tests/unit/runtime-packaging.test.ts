@@ -168,6 +168,74 @@ test('runtime packages hidden immutable snapshots, neutral public bootstrap alia
 	).toBeDefined();
 });
 
+test('identical runtime files share storage without adding logical routes or expanding course access', async () => {
+	const { site, output, appInventory } = fixture();
+	const image = 'course/a b.png';
+	const download = '_files/blobs/image.png';
+	write(site, 'build/generated/public-static/' + image, 'published image');
+	write(site, 'static/' + download, 'published image');
+	write(site, 'static/' + image, 'different private image');
+	write(site, 'static/course/copy.png', 'different private image');
+	write(site, 'static/_files/blobs/image.bin', 'published image');
+	const fragment = 'fragment/en_123.pf_fragment';
+	write(site, 'build/search-public/pagefind/' + fragment, 'published');
+	write(site, 'build/search-full/pagefind/' + fragment, 'private');
+	const published = edition(site, 'public');
+	const full = edition(site, 'full');
+	const course = {
+		title: 'One',
+		pages: {},
+		routes: [],
+		assets: { ['/' + download]: '/' + download },
+		search: true
+	};
+	write(full.metadata, 'courses.json', {
+		'course one': course,
+		other: { ...course, assets: {} },
+		third: { ...course, assets: {} }
+	});
+	write(full.metadata, 'courses/course one/pagefind/' + fragment, 'published');
+	write(full.metadata, 'courses/other/pagefind/' + fragment, 'private');
+	write(full.metadata, 'courses/third/pagefind/' + fragment, 'unique');
+	const { snapshots, inventory } = await packageRuntime(
+		site,
+		output,
+		appVersion,
+		[full, published],
+		appInventory
+	);
+	const fullRoot = `/_content/full/${snapshots.full}/`;
+	const publicRoot = `/_content/public/${snapshots.public}/`;
+	const read = (name: string) => JSON.parse(readFileSync(path.join(output, name), 'utf8'));
+	const publicAssets = read(publicRoot + 'routing.json').assets;
+	const fullAssets = read(fullRoot + 'routing.json').assets;
+	expect(publicAssets['/' + download]).toBeUndefined();
+	expect(publicAssets['/course/a%20b.png']).toBe('/_published/course/a%20b.png');
+	expect(fullAssets['/' + download]).toBe('/_published/course/a%20b.png');
+	expect(fullAssets['/course/copy.png']).toBe('/course/a%20b.png');
+	expect(inventory.assets['/_files/blobs/image.bin']).toBeDefined();
+	expect(inventory.assets['/' + download]).toBeUndefined();
+	expect(inventory.assets['/course/copy.png']).toBeUndefined();
+	const courses = read(fullRoot + 'courses.json');
+	const scoped = '/pagefind/courses/course%20one/' + fragment;
+	expect(courses['course one'].assets).toEqual({
+		['/' + download]: '/_published/course/a%20b.png',
+		[scoped]: '/_published/pagefind/' + fragment
+	});
+	expect(courses.other.assets).toEqual({
+		['/pagefind/courses/other/' + fragment]: '/pagefind/' + fragment
+	});
+	expect(courses.third.assets).toEqual({});
+	expect(publicAssets[scoped]).toBeUndefined();
+	expect(fullAssets[scoped]).toBeUndefined();
+	for (const id of ['course one', 'other']) {
+		const file = fullRoot + 'courses/' + id + '/pagefind/' + fragment;
+		expect(inventory.assets[file]).toBeUndefined();
+		expect(existsSync(path.join(output, file))).toBe(false);
+	}
+	expect(inventory.assets[fullRoot + 'courses/third/pagefind/' + fragment]).toBeDefined();
+});
+
 test('content-only changes alter snapshot and affected HTML key without altering the application bytes', async () => {
 	const { site, output, appInventory } = fixture();
 	const publicEdition = edition(site, 'public');

@@ -246,7 +246,7 @@ async function runtimeBuild(appOnly: boolean) {
 		packaging.promoteRuntimeProduct(site, product);
 		flushAssetHashCache(site);
 		console.log(
-			`publishing: ${packed.publicRoutes} public SSR routes; edition data remains private`
+			`publishing: ${packed.publicRoutes} public SSR routes, ${Object.keys(packed.inventory.assets).length} Cloudflare static files`
 		);
 		console.log(`build: all completed in ${((performance.now() - started) / 1000).toFixed(2)}s`);
 	} finally {
