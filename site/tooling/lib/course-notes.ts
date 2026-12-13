@@ -16,7 +16,34 @@ export function courseFolders(catalog: Note[]) {
 	return catalog.filter(isCourseHome).map(folderOf);
 }
 
+function lectureNumber({ type, number }: Record<string, unknown>) {
+	if (
+		type === 'lecture' &&
+		typeof number === 'number' &&
+		Number.isSafeInteger(number) &&
+		number >= 0
+	)
+		return number;
+}
+
+export function displayTitle(title: string, frontmatter: Record<string, unknown>) {
+	const number = lectureNumber(frontmatter);
+	return number === undefined ? title : `Lecture ${number}: ${title}`;
+}
+
+function lectureListing(folder: string, catalog: Note[]): CourseListing {
+	const entries = catalog.flatMap((note) => {
+		const number = lectureNumber(note.frontmatter);
+		if (number === undefined || folderOf(note) !== folder) return [];
+		return [{ number, slug: simplifySlug(note.slug), title: note.frontmatter.title }];
+	});
+	entries.sort((a, b) => a.number - b.number || a.slug.localeCompare(b.slug));
+	return { kind: 'lectures', entries };
+}
+
 export function courseListing(page: Note, catalog: Note[]): CourseListing | undefined {
+	if (page.frontmatter.layout === 'lectures' && /(^|\/)index$/.test(page.slug))
+		return lectureListing(folderOf(page), catalog);
 	if (!isCourseHome(page)) return;
 	const folder = folderOf(page);
 	const { term } = page.frontmatter;

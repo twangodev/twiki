@@ -78,11 +78,14 @@ export interface ManifestPage {
 	relativePath: string;
 }
 
-export interface CourseListing {
-	kind: 'sections';
-	term?: string;
-	entries: { slug: string; title: string }[];
+interface IndexEntry {
+	slug: string;
+	title: string;
 }
+
+export type CourseListing =
+	| { kind: 'sections'; term?: string; entries: IndexEntry[] }
+	| { kind: 'lectures'; entries: (IndexEntry & { number: number })[] };
 
 export interface NoteProperty {
 	name: string;

@@ -676,6 +676,12 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 		f.write('source.md', '---\nsection: 2\n---\n# Homework\n');
 		f.write('lectures/index.md', '---\ntitle: Lectures\nlayout: lectures\nsection: 1\n---\n');
 		f.write('hidden.md', '---\ndraft: true\nsection: 3\n---\n# Draft\n');
+		const lecture = (number: number, title: string) =>
+			`---\ntype: lecture\nnumber: ${number}\ntitle: ${title}\n---\nA private lecture.\n`;
+		f.write('lectures/a.md', lecture(14, 'Accessibility'));
+		f.write('lectures/b.md', lecture(2, 'Design'));
+		f.write('lectures/extra.md', '# Extra\n');
+		f.write('unrelated.md', lecture(1, 'Outside this folder'));
 		f.git(f.course, 'add', '.');
 		const page = (name: string) => JSON.parse(f.pages()[`course/${name}.json`]);
 		await f.run();
@@ -693,8 +699,22 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 		expect(page('source').backlinks.map((link: { slug: string }) => link.slug)).toContain(
 			'course/README'
 		);
+		expect(page('lectures/index').listing).toEqual({
+			kind: 'lectures',
+			entries: [
+				{ slug: 'course/lectures/b', number: 2, title: 'Design' },
+				{ slug: 'course/lectures/a', number: 14, title: 'Accessibility' }
+			]
+		});
+		expect(page('lectures/a').title).toBe('Lecture 14: Accessibility');
+		f.write('lectures/a.md', lecture(1, 'Introduction'));
 		f.write('source.md', '# Unlisted\n');
 		await f.run();
+		expect(page('lectures/index').listing.entries[0]).toEqual({
+			slug: 'course/lectures/a',
+			number: 1,
+			title: 'Introduction'
+		});
 		expect(page('README').links).toEqual(['course/lectures/']);
 		expect(page('source').backlinks).toEqual([]);
 		await f.reference();

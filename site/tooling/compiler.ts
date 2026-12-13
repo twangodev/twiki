@@ -1,5 +1,5 @@
 import { contentAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
-import { courseFolders, courseListing, noteDetails } from './lib/course-notes';
+import { courseFolders, courseListing, displayTitle, noteDetails } from './lib/course-notes';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import { graphNodeForPage } from '../src/lib/server/graph-node';
@@ -632,7 +632,7 @@ export async function compileContent(
 			rel: file.rel,
 			frontmatter: data as PageParse['frontmatter'],
 			heading,
-			title,
+			title: displayTitle(title, data),
 			description,
 			tags: ofmData.tags,
 			toc,
