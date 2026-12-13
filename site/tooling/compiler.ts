@@ -1,9 +1,9 @@
 import { contentAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
-import { courseFolders, noteDetails } from './lib/course-notes';
+import { courseFolders, courseListing, noteDetails } from './lib/course-notes';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import { graphNodeForPage } from '../src/lib/server/graph-node';
-import type { ContentManifest, ManifestPage, TreeNode } from '../src/lib/types';
+import type { ContentManifest, CourseListing, ManifestPage, TreeNode } from '../src/lib/types';
 import { browsablePath, assetExtensions, imageExtensions } from './lib/file-policy';
 import { preserveCurrency } from './lib/currency';
 /** Render tracked notes, resolve links and transclusions, and emit pages, assets, and graph data. */
@@ -1250,6 +1250,7 @@ export async function compileContent(
 		else
 			for (const page of catalog)
 				if (changedSlugs.has(page.slug) || renderDirty.has(page.slug)) await hydrate(page);
+		const listings = new Map<FullSlug, CourseListing>();
 		const outgoingBySlug = new Map<string, SimpleSlug[]>();
 		for (const page of catalog) {
 			const record = currentRecords[page.rel];
@@ -1270,7 +1271,12 @@ export async function compileContent(
 				record.transcludes = directTranscludes(page.tree);
 				record.linkWarnings = warnings.slice(start);
 			} else warnings.push(...record.linkWarnings);
-			outgoingBySlug.set(page.slug, record.outgoing as SimpleSlug[]);
+			const listing = pageSlugSet.has(page.slug) && courseListing(page, catalog);
+			if (listing) listings.set(page.slug, listing);
+			const outgoing = listing
+				? [...new Set([...record.outgoing, ...listing.entries.map((entry) => entry.slug)])]
+				: record.outgoing;
+			outgoingBySlug.set(page.slug, outgoing as SimpleSlug[]);
 		}
 
 		// tag pages exist for every tag (incl. hierarchical prefixes) — add them to
@@ -1463,7 +1469,10 @@ export async function compileContent(
 					if (!(error instanceof URIError || error instanceof TypeError)) throw error;
 				}
 			});
-			const details = noteDetails(page, properties, courses);
+			const details = {
+				...noteDetails(page, properties, courses),
+				listing: listings.get(page.slug)
+			};
 			const documentKey = contentHash(
 				JSON.stringify([meta, page.toc, pageBacklinks, record.body, details])
 			);

@@ -18,7 +18,8 @@ export function isLockedPageOutline(page: PageDoc): boolean {
 			!page.description &&
 			page.properties === undefined &&
 			page.recap === undefined &&
-			page.sources === undefined
+			page.sources === undefined &&
+			page.listing === undefined
 	);
 }
 

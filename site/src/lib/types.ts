@@ -78,6 +78,12 @@ export interface ManifestPage {
 	relativePath: string;
 }
 
+export interface CourseListing {
+	kind: 'sections';
+	term?: string;
+	entries: { slug: string; title: string }[];
+}
+
 export interface NoteProperty {
 	name: string;
 	value: NotePropertyValue;
@@ -99,6 +105,7 @@ export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 	properties?: NoteProperty[];
 	recap?: string;
 	sources?: NoteProperty;
+	listing?: CourseListing;
 	html: string;
 	markdown?: string;
 	clipboardMarkdown?: string;

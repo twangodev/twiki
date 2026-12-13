@@ -203,6 +203,7 @@ test.each([
 	['html', 'Private HTML'],
 	['clipboardMarkdown', 'Private clipboard Markdown'],
 	['recap', 'Private recap'],
+	['listing', { kind: 'sections', entries: [{ slug: 'secret', title: 'Private' }] }],
 	['sources', { name: 'sources', value: 'Private citation' }],
 	['properties', [{ name: 'private', value: 'Private metadata' }]]
 ] as const)(
