@@ -1,4 +1,4 @@
-import { contentAssetPaths, resolveContentUrl, rewriteContentUrls } from './lib/content-urls';
+import { contentAssetPaths, resolveContentTarget, rewriteContentUrls } from './lib/content-urls';
 import { courseFolders, courseListing, displayTitle, noteDetails } from './lib/course-notes';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
@@ -1454,7 +1454,7 @@ export async function compileContent(
 			wantedPages.add(outPath);
 			const pageUrl = new URL('/' + stripSlashes(simple, true), 'https://content.invalid');
 			const properties = noteProperties(page.frontmatter, (target) => {
-				if (target.startsWith('#')) return splitAnchor(target)[1];
+				if (target.startsWith('#')) return { href: splitAnchor(target)[1] };
 				if (!target || isAbsoluteUrl(target) || target.startsWith('//')) return undefined;
 				try {
 					const resolved = transformLink(page.slug, target, transformOptions);
@@ -1462,9 +1462,9 @@ export async function compileContent(
 					const destination = decodeURIComponent(stripSlashes(url.pathname, true));
 					const full = destination as FullSlug;
 					const file = fileRoutes.get(full);
-					if (file) return file + url.hash;
+					if (file) return { href: file + url.hash };
 					if (catalogSlugs.has(full) || catalogSlugs.has(joinSegments(full, 'index')))
-						return resolveContentUrl(resolved, pageUrl, assetPaths);
+						return resolveContentTarget(resolved, pageUrl, assetPaths);
 				} catch (error) {
 					if (!(error instanceof URIError || error instanceof TypeError)) throw error;
 				}

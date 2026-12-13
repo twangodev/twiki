@@ -22,7 +22,7 @@ const reserved = new Set([
 	'cssclass'
 ]);
 
-type ResolveWikilink = (target: string) => string | undefined;
+type ResolveWikilink = (target: string) => { href: string; isAsset?: boolean } | undefined;
 
 function webUrl(value: string): string | undefined {
 	if (/^https?:\/\/\S+$/i.test(value) && URL.canParse(value)) return value;
@@ -39,8 +39,12 @@ function propertyValue(value: unknown, resolveWikilink: ResolveWikilink): NotePr
 			const file = match[1]?.trim() ?? '';
 			const anchor = match[2]?.trim() ?? '';
 			const label = match[3]?.replace(/^\\?\|/, '').trim() || file || anchor;
-			const href = webUrl(file + anchor) ?? resolveWikilink(file + anchor);
-			if (href && label) return { kind: 'link', href, label };
+			const external = webUrl(file + anchor);
+			const target = external ? { href: external } : resolveWikilink(file + anchor);
+			if (target && label) {
+				const { href, isAsset } = target;
+				return { kind: 'link', href, label, ...(isAsset && { isAsset }) };
+			}
 		}
 
 		return value;

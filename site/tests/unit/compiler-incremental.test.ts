@@ -629,11 +629,13 @@ test('course recaps and source credits require an opted-in course and a readable
 	const f = fixture();
 	try {
 		f.write('publish.yaml', 'include: [README.md]\n');
+		f.write('paper.pdf', 'Test attachment');
+		f.git(f.course, 'add', 'paper.pdf');
 		f.write(
 			'source.md',
 			`---
 description: A short recap.
-sources: ["[[target|The paper]]", "A citation"]
+sources: ["[[target|The paper]]", "[[paper.pdf|Print]]", "A citation"]
 answer_source: study
 ---
 # Source
@@ -653,7 +655,11 @@ A different opening paragraph.
 				name: 'sources',
 				value: {
 					kind: 'list',
-					values: [{ kind: 'link', href: '/course/target', label: 'The paper' }, 'A citation']
+					values: [
+						{ kind: 'link', href: '/course/target', label: 'The paper' },
+						{ kind: 'link', href: '/course/paper.pdf', label: 'Print', isAsset: true },
+						'A citation'
+					]
 				}
 			},
 			properties: [{ name: 'answer_source', value: 'study' }]

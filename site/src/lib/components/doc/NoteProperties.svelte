@@ -31,6 +31,7 @@
 	{:else if property.kind === 'link'}
 		<a
 			href={property.href}
+			data-sveltekit-reload={property.isAsset}
 			class="break-all underline decoration-border underline-offset-2 hover:decoration-current"
 			>{property.label}</a
 		>

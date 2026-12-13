@@ -97,7 +97,7 @@ export type NotePropertyValue =
 	| number
 	| boolean
 	| null
-	| { kind: 'link'; href: string; label: string }
+	| { kind: 'link'; href: string; label: string; isAsset?: boolean }
 	| { kind: 'list'; values: NotePropertyValue[] }
 	| { kind: 'map'; entries: NoteProperty[] };
 
