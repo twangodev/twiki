@@ -1181,7 +1181,8 @@ export async function compileContent(
 		const publicLinkSlugs = omitPrivateOutlines
 			? new Set([...catalogSlugs].map((slug) => simplifySlug(slug as FullSlug)))
 			: undefined;
-		const linkAuditSlugs = omitPrivateOutlines
+		// Audit existence against discovery without making private assets available to public pages.
+		const linkAuditSlugs = publicEdition
 			? new Set([
 					...catalogSlugs,
 					...notes.map((page) => page.slug),
