@@ -22,7 +22,8 @@ function projectManifest(base: ContentManifest, full: ContentManifest, scope: Sc
 	const pages: Record<string, ManifestPage> = Object.create(null);
 	for (const [slug, meta] of Object.entries(visible)) {
 		const source = displaySlug(slug);
-		const outgoing = meta.locked ? [] : meta.links.filter((target) => ids.has(target));
+		const sourcePage = active(slug) ? (full.pages[slug] ?? meta) : meta;
+		const outgoing = meta.locked ? [] : sourcePage.links.filter((target) => ids.has(target));
 		pages[slug] = { ...meta, links: outgoing, backlinks: [] };
 		for (const target of outgoing) {
 			links.push({ source, target });
@@ -102,7 +103,8 @@ export function scopedContentProvider(
 			const metadata = (await manifest).pages[slug];
 			if (!metadata) throw new Error('Unknown scoped page');
 			const course = slug.split('/')[0];
-			const entries = Object.hasOwn(scope.courses, course) ? scope.courses[course].pages : {};
+			const granted = Object.hasOwn(scope.courses, course);
+			const entries = granted ? scope.courses[course].pages : {};
 			const document = Object.hasOwn(entries, slug)
 				? entries[slug]
 					? await readVariant(course, slug)
@@ -110,12 +112,17 @@ export function scopedContentProvider(
 				: await base.page(slug);
 			if (document.slug !== slug || document.publication.public !== metadata.publication.public)
 				throw new Error('Scoped page does not match snapshot');
+			const listing =
+				granted && document.publication.public && document.listing
+					? (await full.page(slug)).listing
+					: document.listing;
 			const summaries = (await manifest).pages;
 			const byId = new Map(
 				Object.values(summaries).map((page) => [displaySlug(page.slug), page.title])
 			);
 			return {
 				...document,
+				listing,
 				links: metadata.links,
 				backlinks: metadata.backlinks.map((id) => ({ slug: id, title: byId.get(id) ?? id }))
 			};
