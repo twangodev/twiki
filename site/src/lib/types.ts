@@ -78,7 +78,7 @@ export interface ManifestPage {
 	relativePath: string;
 }
 
-interface IndexEntry {
+export interface IndexEntry {
 	locked?: boolean;
 	slug: string;
 	title: string;

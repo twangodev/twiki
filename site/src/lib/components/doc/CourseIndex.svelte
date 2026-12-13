@@ -1,32 +1,67 @@
 <script lang="ts">
 	import LinkLock from './LinkLock.svelte';
-	import type { CourseListing } from '$lib/types';
+	import type { CourseListing, IndexEntry } from '$lib/types';
 
 	const { listing }: { listing: CourseListing } = $props();
+	const lectureDate = new Intl.DateTimeFormat('en-US', {
+		month: 'short',
+		day: 'numeric',
+		timeZone: 'UTC'
+	});
 
 	function href(slug: string) {
 		return '/' + slug.replace(/\/$/, '').split('/').map(encodeURIComponent).join('/');
 	}
 </script>
 
+{#snippet entryDetails(entry: IndexEntry, date?: string)}
+	<div class="flex items-baseline justify-between gap-3">
+		<a class="internal text-base/6 font-semibold hover:underline" href={href(entry.slug)}>
+			{entry.title}{#if entry.locked}<LinkLock />{/if}
+		</a>
+		{#if date}
+			<time class="shrink-0 text-sm text-text/75 tabular-nums" datetime={date}>
+				{lectureDate.format(new Date(date))}
+			</time>
+		{/if}
+	</div>
+	{#if entry.description}
+		<div class="mt-0.5 text-sm/5 text-text/75">{entry.description}</div>
+	{/if}
+{/snippet}
+
 {#if listing.kind === 'lectures'}
 	{#if listing.entries.length}
-		<table aria-label="Lectures">
+		<table class="not-prose w-full text-left" aria-label="Lectures">
 			<thead>
 				<tr>
-					<th class="min-w-20 whitespace-nowrap" scope="col">Lecture</th>
-					<th class="w-full" scope="col">Title</th>
+					<th scope="col"><span class="sr-only">Lecture</span></th>
+					<th scope="col"><span class="sr-only">Title and topics</span></th>
 				</tr>
 			</thead>
-			<tbody>
+			<tbody class="divide-y divide-border border-y border-border">
 				{#each listing.entries as lecture (lecture.slug)}
 					<tr>
-						<td class="whitespace-nowrap text-text/75 tabular-nums">{lecture.number}</td>
-						<td
-							><a class="internal" href={href(lecture.slug)}
-								>{lecture.title}{#if lecture.locked}<LinkLock />{/if}</a
-							></td
+						<th
+							scope="row"
+							class="py-3.5 pr-4 text-right align-top text-sm/6 font-normal whitespace-nowrap text-text/75 tabular-nums"
 						>
+							{lecture.number}
+						</th>
+						<td class="w-full py-3.5 align-top">
+							{@render entryDetails(lecture, lecture.date)}
+							{#if lecture.tags?.length}
+								<div class="mt-2 flex flex-wrap gap-1.5">
+									{#each lecture.tags as tag (tag)}
+										<a
+											class="rounded-md bg-surface px-2 py-0.5 text-xs/5 text-text/80 hover:underline"
+											href={href('tags/' + tag)}
+											rel="tag">#{tag}</a
+										>
+									{/each}
+								</div>
+							{/if}
+						</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -39,10 +74,8 @@
 	{#if listing.entries.length}
 		<ul class="not-prose m-0 list-none divide-y divide-border p-0" aria-label="Course sections">
 			{#each listing.entries as section (section.slug)}
-				<li>
-					<a class="internal block py-2.5 font-medium hover:underline" href={href(section.slug)}
-						>{section.title}{#if section.locked}<LinkLock />{/if}</a
-					>
+				<li class="py-3">
+					{@render entryDetails(section)}
 				</li>
 			{/each}
 		</ul>
@@ -50,7 +83,7 @@
 {/if}
 
 <style>
-	a {
+	.internal {
 		color: color-mix(in srgb, var(--color-accent) 80%, var(--color-text));
 	}
 </style>
