@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.1](https://github.com/twangodev/twiki/compare/v0.16.0...v0.16.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **cloudflare:** share identical assets across editions and course search ([8059129](https://github.com/twangodev/twiki/commit/805912952c8caff399d195f9709f0c129561f767))
+
 ## [0.16.0](https://github.com/twangodev/twiki/compare/v0.15.0...v0.16.0) (2026-12-13)
 
 
