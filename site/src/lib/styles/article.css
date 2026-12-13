@@ -293,10 +293,15 @@
 .prose blockquote.callout > .callout-content {
 	display: grid;
 	grid-template-rows: 1fr;
-	transition: grid-template-rows 0.3s ease;
+	transition:
+		grid-template-rows 0.3s ease,
+		visibility 0.3s;
 }
-.prose blockquote.callout.is-collapsed > .callout-content {
-	grid-template-rows: 0fr;
+@media screen {
+	.prose blockquote.callout.is-collapsed > .callout-content {
+		grid-template-rows: 0fr;
+		visibility: hidden;
+	}
 }
 .prose .callout-content-inner {
 	overflow: hidden;
