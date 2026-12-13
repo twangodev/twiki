@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.16.0](https://github.com/twangodev/twiki/compare/v0.15.0...v0.16.0) (2026-12-13)
+
+
+### Features
+
+* **courses:** derive index details from readable note frontmatter ([355c725](https://github.com/twangodev/twiki/commit/355c7258a5a3ff73e37e8d003b07b00200a26a1e))
+* **courses:** integrate course navigation and reader-aware links ([b433ee7](https://github.com/twangodev/twiki/commit/b433ee790fae3b575fd85eefa2d9d25746f810b8))
+* **lectures:** derive headings and ordered indexes from numbered notes ([f5f32f7](https://github.com/twangodev/twiki/commit/f5f32f774c9c51bea85378261f95483e8c03d0d5))
+* **navigation:** build course homepages from section frontmatter ([e7337ad](https://github.com/twangodev/twiki/commit/e7337adb2d1b12d787eb4b37675b8dd425e2e99c))
+* **reader:** show authored recaps and source credits in opted-in courses ([61f0f61](https://github.com/twangodev/twiki/commit/61f0f618b3880c01861f1497a94cfbf6293f2424))
+* **reader:** show course summaries, lecture dates and linked topics ([16f315a](https://github.com/twangodev/twiki/commit/16f315ad402b89e2b8ccddb8092f78f219cacde7))
+
+
+### Bug Fixes
+
+* **build:** distinguish restricted assets and locked headings from missing targets ([3d54199](https://github.com/twangodev/twiki/commit/3d541996505e5479a406bf71a6dceab5b02381b5))
+* **navigation:** restore course indexes for readers with course access ([f700f66](https://github.com/twangodev/twiki/commit/f700f66750a3f08b4978499986778b27bee6e3f6))
+* **reader:** improve course text contrast in light and dark themes ([e594a7a](https://github.com/twangodev/twiki/commit/e594a7a60f4f1bef0b9681fc016034f8de85902e))
+* **reader:** keep folded answers out of readable screen text ([c01a70b](https://github.com/twangodev/twiki/commit/c01a70b4ca79efd706370959daf0edaf71f371d6))
+* **reader:** keep lecture numbers legible and indexes free of duplicate navigation ([a1002bd](https://github.com/twangodev/twiki/commit/a1002bd634e7059daa76795ad96655af5da3c7c4))
+* **reader:** mark links to locked notes using the current reader’s access ([2c4c5c4](https://github.com/twangodev/twiki/commit/2c4c5c41fdfbe805ebbb54015bcc3e66f66b6ee5))
+* **reader:** open frontmatter attachments with native document navigation ([fdc6eec](https://github.com/twangodev/twiki/commit/fdc6eec71f95ba50f8682dfb7e8494d202a872e0))
+
 ## [0.15.0](https://github.com/twangodev/twiki/compare/v0.14.1...v0.15.0) (2026-12-12)
 
 
