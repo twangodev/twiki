@@ -223,9 +223,6 @@
 			{/key}
 		{/if}
 	</nav>
-	{#if authEnabled && page.data.mcpUrl}
-		<ConnectToAI serverUrl={page.data.mcpUrl} />
-	{/if}
 	<div class="flex shrink-0 items-center justify-between border-t border-border pt-3">
 		{#if site.repository}
 			<a
@@ -243,6 +240,9 @@
 		{/if}
 		<ThemeToggle /><ReaderModeToggle />
 		{#if authEnabled}
+			{#if page.data.mcpUrl}
+				<ConnectToAI serverUrl={page.data.mcpUrl} />
+			{/if}
 			<AccessLink />
 			{#if publicEdition}
 				<a

@@ -59,12 +59,13 @@ bunx twiki build --target cloudflare
 bunx twiki deploy --migrate
 ```
 
-Sign in to the site, open the sidebar and choose **Connect to AI**. Select
-**ChatGPT**, **Claude** or **Other apps** for setup instructions.
+Sign in and select the plug icon (**MCP server**) at the bottom of the
+sidebar. Choose **ChatGPT**, **Claude** or **Other apps** for setup instructions.
 
 - Choose **Copy URL and open ChatGPT** to open [Plugins](https://chatgpt.com/plugins).
   Select **+ → Add custom MCP server**, enter the site name, paste the URL and
-  choose **OAuth**. [Create and install the plugin](https://developers.openai.com/api/docs/guides/custom-mcp-server),
+  choose **OAuth**. Under **OAuth advanced settings**, select **Dynamic Client
+  Registration (DCR)**. [Create and install the plugin](https://developers.openai.com/api/docs/guides/custom-mcp-server),
   then select it with `@` in a chat.
 - Choose **Open Claude** to open [Connectors](https://claude.ai/customize/connectors) with the
   site name and server URL. If the form is blank, add a custom connector and

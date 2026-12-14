@@ -9,9 +9,9 @@ test('readers can connect an AI app without sharing the current note URL', async
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/?source=private#section');
 	await page.getByRole('button', { name: 'Toggle navigation' }).click();
-	const connect = page.getByRole('button', { name: 'Connect to AI' });
+	const connect = page.getByRole('button', { name: 'MCP server' });
 	await connect.click();
-	const dialog = page.getByRole('dialog', { name: 'Connect to AI' });
+	const dialog = page.getByRole('dialog', { name: 'MCP server' });
 	const endpoint = new URL('/mcp', baseURL).href;
 	await expect(dialog.getByRole('textbox')).toHaveValue(endpoint);
 	await dialog.getByRole('button', { name: 'Copy server URL' }).click();

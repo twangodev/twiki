@@ -2,13 +2,14 @@
 	import { Dialog, Tabs } from 'bits-ui';
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 	import Check from '@lucide/svelte/icons/check';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Plug from '@lucide/svelte/icons/plug';
 	import X from '@lucide/svelte/icons/x';
+	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import { site } from '$lib/config';
 
 	const { serverUrl }: { serverUrl: string } = $props();
+	const dialogTitle = 'MCP server';
 	const claudeUrl = $derived(
 		'https://claude.ai/customize/connectors?' +
 			new URLSearchParams({
@@ -34,12 +35,12 @@
 </script>
 
 <Dialog.Root onOpenChange={() => (copyState = 'ready')}>
-	<Dialog.Trigger
-		class="flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-md border border-border px-2.5 py-2 text-sm font-medium text-text hover:bg-surface focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-	>
-		<Plug class="size-4 text-accent" />
-		Connect to AI
-		<ChevronRight class="ml-auto size-4 text-muted" />
+	<Dialog.Trigger>
+		{#snippet child({ props })}
+			<IconButton {...props} aria-label={dialogTitle} title={dialogTitle}>
+				<Plug size={16} />
+			</IconButton>
+		{/snippet}
 	</Dialog.Trigger>
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/40" />
@@ -47,7 +48,7 @@
 			class="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain rounded-xl border border-border bg-bg p-5 text-sm text-text shadow-2xl sm:p-6"
 		>
 			<div class="flex items-center justify-between gap-3">
-				<Dialog.Title class="text-xl font-bold tracking-tight">Connect to AI</Dialog.Title>
+				<Dialog.Title class="text-xl font-bold tracking-tight">{dialogTitle}</Dialog.Title>
 				<Dialog.Close
 					aria-label="Close"
 					class="-mr-1.5 grid size-8 cursor-pointer place-items-center rounded-md hover:bg-surface focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
@@ -107,6 +108,10 @@
 						<li>
 							Enter <strong>{site.name}</strong> as the name, paste the server URL and choose
 							<strong>OAuth</strong>.
+						</li>
+						<li>
+							Under <strong>OAuth advanced settings</strong>, select
+							<strong>Dynamic Client Registration (DCR)</strong>.
 						</li>
 						<li>
 							Choose <strong>Create as a plugin</strong>, then install it. Type <strong>@</strong> in
