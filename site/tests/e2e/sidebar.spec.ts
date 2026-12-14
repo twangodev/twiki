@@ -1,5 +1,32 @@
 import { expect, test } from '@playwright/test';
 
+test('readers can connect an AI app without sharing the current note URL', async ({
+	page,
+	context,
+	baseURL
+}) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/?source=private#section');
+	await page.getByRole('button', { name: 'Toggle navigation' }).click();
+	const connect = page.getByRole('button', { name: 'Connect to AI' });
+	await connect.click();
+	const dialog = page.getByRole('dialog', { name: 'Connect to AI' });
+	const endpoint = new URL('/mcp', baseURL).href;
+	await expect(dialog.getByRole('textbox')).toHaveValue(endpoint);
+	await dialog.getByRole('button', { name: 'Copy server URL' }).click();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(endpoint);
+	await expect(dialog.getByRole('link')).toHaveAttribute('href', 'https://chatgpt.com/plugins');
+	await dialog.getByRole('tab', { name: 'Claude' }).click();
+	const claude = new URL((await dialog.getByRole('link').getAttribute('href'))!);
+	expect(claude.origin).toBe('https://claude.ai');
+	expect(claude.searchParams.get('connectorUrl')).toBe(endpoint);
+	await page.keyboard.press('ArrowRight');
+	await expect(dialog.getByRole('tabpanel', { name: 'Other apps' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(connect).toBeFocused();
+});
+
 test('mobile course switcher supports keyboard selection with reduced motion', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -21,6 +21,7 @@
 	import NavTree from './NavTree.svelte';
 	import ReaderModeToggle from './ReaderModeToggle.svelte';
 	import AccessLink from './AccessLink.svelte';
+	import ConnectToAI from './ConnectToAI.svelte';
 	import FileExplorer from '$lib/components/files/FileExplorer.svelte';
 	import { fileWorkspace } from '$lib/components/files/file-workspace.svelte';
 	import { SearchButton } from '$lib/components/search';
@@ -120,9 +121,9 @@
 </script>
 
 <div class="doc-sidebar-content flex h-full min-h-0 flex-col gap-3">
-	<a class="text-[1.05rem] font-bold tracking-[-0.01em] text-text no-underline" href="/"
-		>{site.name}</a
-	>
+	<a class="text-[1.05rem] font-bold tracking-[-0.01em] text-text no-underline" href="/">
+		{site.name}
+	</a>
 	<SearchButton />
 	<button
 		class="course-switcher"
@@ -133,11 +134,11 @@
 		aria-controls={`${uid}-courses`}
 		onclick={toggleCourses}
 	>
-		<span
-			><small>{course ? caption(course) : site.navigation.workspace}</small><strong
-				>{course ? label(course) : site.navigation.browse}</strong
-			></span
-		>
+		<span>
+			<small>{course ? caption(course) : site.navigation.workspace}</small><strong>
+				{course ? label(course) : site.navigation.browse}
+			</strong>
+		</span>
 		<ChevronsUpDown size={15} />
 	</button>
 	{#if course && !choosing}
@@ -193,8 +194,10 @@
 							class="course-option"
 							href={item.route}
 							onclick={() => (choosing = false)}
-							aria-current={item.segment === course?.segment ? 'true' : undefined}>{label(item)}</a
+							aria-current={item.segment === course?.segment ? 'true' : undefined}
 						>
+							{label(item)}
+						</a>
 					{/each}
 				{/each}
 				{#if !groups.length}<p class="empty">No matches for “{query}”.</p>{/if}
@@ -202,8 +205,10 @@
 					<a class="course-option" href="/">{site.navigation.home}</a>
 					{#each navigation.workspaceLinks as node (node.segment)}<a
 							class="course-option"
-							href={node.route}>{node.title}</a
-						>{/each}
+							href={node.route}
+						>
+							{node.title}
+						</a>{/each}
 				</div>
 			</div>
 		{:else}
@@ -218,6 +223,9 @@
 			{/key}
 		{/if}
 	</nav>
+	{#if authEnabled && page.data.mcpUrl}
+		<ConnectToAI serverUrl={page.data.mcpUrl} />
+	{/if}
 	<div class="flex shrink-0 items-center justify-between border-t border-border pt-3">
 		{#if site.repository}
 			<a
@@ -243,13 +251,14 @@
 					aria-label="Sign in"
 					title="Sign in"
 					class="inline-flex size-9 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-text"
-					><LogIn size={16} /></a
 				>
+					<LogIn size={16} />
+				</a>
 			{:else}
 				<form method="post" action="/logout" onsubmit={() => workspace.clear()}>
-					<IconButton type="submit" aria-label="Sign out" title="Sign out"
-						><LogOut size={16} /></IconButton
-					>
+					<IconButton type="submit" aria-label="Sign out" title="Sign out">
+						<LogOut size={16} />
+					</IconButton>
 				</form>
 			{/if}
 		{/if}

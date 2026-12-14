@@ -59,10 +59,21 @@ bunx twiki build --target cloudflare
 bunx twiki deploy --migrate
 ```
 
-In ChatGPT, [add a custom MCP server](https://developers.openai.com/api/docs/guides/custom-mcp-server)
-at `https://your-domain/mcp` and select OAuth. Twiki supports dynamic client
-registration and PKCE. Sign in with your usual GitHub account if prompted.
-Check the account and callback domain before choosing **Allow read access**.
+Sign in to the site, open the sidebar and choose **Connect to AI**. Select
+**ChatGPT**, **Claude** or **Other apps** for setup instructions.
+
+- Choose **Copy URL and open ChatGPT** to open [Plugins](https://chatgpt.com/plugins).
+  Select **+ → Add custom MCP server**, enter the site name, paste the URL and
+  choose **OAuth**. [Create and install the plugin](https://developers.openai.com/api/docs/guides/custom-mcp-server),
+  then select it with `@` in a chat.
+- Choose **Open Claude** to open [Connectors](https://claude.ai/customize/connectors) with the
+  site name and server URL. If the form is blank, add a custom connector and
+  paste the URL. Choose **OAuth** and **Automatic registration (DCR)**.
+- **Other apps** can use `https://your-domain/mcp` with Streamable HTTP,
+  OAuth, dynamic client registration and PKCE.
+
+Sign in with your usual GitHub account if prompted. Check the account and
+callback domain before choosing **Allow read access**.
 
 - `search(query)` returns up to 20 matching notes with titles, IDs and source URLs.
 - `fetch(id)` returns the note's Markdown with attribution and a link for citations.
