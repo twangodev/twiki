@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/twangodev/twiki/compare/v0.18.0...v0.18.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **mcp:** move MCP server setup to the sidebar footer ([a63f85e](https://github.com/twangodev/twiki/commit/a63f85e1110afd7254a3ba32417724df946a0aca))
+
 ## [0.18.0](https://github.com/twangodev/twiki/compare/v0.17.0...v0.18.0) (2026-12-14)
 
 
