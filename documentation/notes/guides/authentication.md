@@ -26,7 +26,15 @@ Set `showLockedOutlines` to `false` to omit private note titles, outlines, and
 filenames from public navigation, the file browser, and search. Review links and
 text written directly in public notes when they refer to private material.
 
-A `DB` D1 binding enables GitHub authentication. Supply the owner GitHub ID and client ID through Worker variables, configure the GitHub application's callback for your site origin, and provide `GITHUB_CLIENT_SECRET` and a `BETTER_AUTH_SECRET` of at least 32 characters through Cloudflare. The GitHub callback URL is `https://your-domain/api/auth/callback/github`. Apply the shipped database migrations before serving authentication traffic.
+A `DB` D1 binding enables GitHub authentication. Supply the owner GitHub ID and client ID through Worker variables, configure the GitHub application's callback for your site origin, and provide `GITHUB_CLIENT_SECRET` and a `BETTER_AUTH_SECRET` of at least 32 characters through Cloudflare. The GitHub callback URL is `https://your-domain/api/auth/callback/github`.
+
+For new sites and upgrades, build the site and run `bunx twiki deploy --migrate`.
+This applies pending D1 migrations before uploading the Worker.
+
+If your site already uses GitHub sign-in, pause authentication while deploying
+migration `0006_account_provider_identity`. It preserves existing accounts and
+sessions but removes the `issuer` column required by the previous Worker.
+Resume sign-in once the new Worker is live.
 
 The owner can manage GitHub readers at `/admin/access`. **All courses** includes
 future offerings. **Specific courses** grants access to the notes and files of

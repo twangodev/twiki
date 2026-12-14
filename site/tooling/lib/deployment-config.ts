@@ -206,7 +206,11 @@ export function readDeploymentConfig(siteRoot: string): DeploymentConfig {
 export function expectedBindings(config: DeploymentConfig): Record<string, unknown>[] {
 	return [
 		...Object.entries(config.vars).map(([name, text]) => ({ name, type: 'plain_text', text })),
-		...config.d1_databases.map(({ binding: name, database_id: id }) => ({ name, type: 'd1', id })),
+		...config.d1_databases.map(({ binding: name, database_id }) => ({
+			name,
+			type: 'd1',
+			database_id
+		})),
 		...(config.r2_buckets ?? []).map(({ binding: name, bucket_name, jurisdiction }) => ({
 			name,
 			type: 'r2_bucket',

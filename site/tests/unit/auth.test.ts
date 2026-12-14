@@ -48,8 +48,7 @@ describe('private Worker gate', () => {
 		await ctx.internalAdapter.createAccount({
 			userId,
 			providerId: 'github',
-			accountId: env.OWNER_GITHUB_ID,
-			issuer: 'local:oauth:github'
+			accountId: env.OWNER_GITHUB_ID
 		});
 		const login = await ctx.test.login({ userId });
 		cookie = login.headers.get('cookie')!;
@@ -396,7 +395,6 @@ describe('private Worker gate', () => {
 		await ctx.internalAdapter.createAccount({
 			userId: user.id,
 			providerId: 'github',
-			issuer: 'local:oauth:github',
 			accountId: '12345'
 		});
 		const member = await ctx.test.login({ userId: user.id });

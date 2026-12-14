@@ -59,8 +59,7 @@ try {
 	await ctx.internalAdapter.createAccount({
 		userId: user.id,
 		providerId: 'github',
-		accountId: proxy.env.OWNER_GITHUB_ID,
-		issuer: 'local:oauth:github'
+		accountId: proxy.env.OWNER_GITHUB_ID
 	});
 	const { cookies } = await ctx.test.login({ userId: user.id });
 	mkdirSync('build/generated', { recursive: true });
@@ -77,8 +76,7 @@ try {
 	await ctx.internalAdapter.createAccount({
 		userId: member.id,
 		providerId: 'github',
-		accountId: '123456',
-		issuer: 'local:oauth:github'
+		accountId: '123456'
 	});
 	const memberSession = await ctx.test.login({ userId: member.id });
 	writeFileSync(

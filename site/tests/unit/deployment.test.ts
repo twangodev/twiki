@@ -251,6 +251,11 @@ test('manifest deployment retrieves only requested bodies, preserves secrets/bin
 	const deployment = calls.find((call) => call.init?.method === 'PUT')!;
 	const metadata = JSON.parse((deployment.init!.body as FormData).get('metadata') as string);
 	expect(metadata.bindings).toEqual(expectedBindings(config));
+	expect(metadata.bindings).toContainEqual({
+		name: 'DB',
+		type: 'd1',
+		database_id: config.d1_databases[0].database_id
+	});
 	expect(metadata.keep_bindings).toEqual(['secret_text', 'secret_key']);
 	expect(metadata.assets).toEqual({
 		jwt: 'completion-secret',
