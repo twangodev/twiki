@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.18.0](https://github.com/twangodev/twiki/compare/v0.17.0...v0.18.0) (2026-12-14)
+
+
+### Features
+
+* **mcp:** guide signed-in readers through connecting AI apps ([2cbb565](https://github.com/twangodev/twiki/commit/2cbb5650384aec291119373c0902c2e9bb43bfbf))
+
+
+### Bug Fixes
+
+* **deps:** update runtime dependencies and migrate GitHub account identities ([0785c64](https://github.com/twangodev/twiki/commit/0785c64eaa3b43d8c923c59ef352b5e21293a2e6))
+
 ## [0.17.0](https://github.com/twangodev/twiki/compare/v0.16.2...v0.17.0) (2026-12-14)
 
 
