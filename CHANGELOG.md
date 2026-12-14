@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.2](https://github.com/twangodev/twiki/compare/v0.16.1...v0.16.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **graph:** prevent stretched layouts and lag when zooming the global graph ([0eaa075](https://github.com/twangodev/twiki/commit/0eaa0756b92afa4f799f06fd6935b74c0c38b297))
+
 ## [0.16.1](https://github.com/twangodev/twiki/compare/v0.16.0...v0.16.1) (2026-12-13)
 
 
