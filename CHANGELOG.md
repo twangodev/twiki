@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/twangodev/twiki/compare/v0.16.2...v0.17.0) (2026-12-14)
+
+
+### Features
+
+* **mcp:** enable read-only note access on authenticated sites ([b281800](https://github.com/twangodev/twiki/commit/b2818005275dbcbe52f5d134ba048c9b699bbb4c))
+
 ## [0.16.2](https://github.com/twangodev/twiki/compare/v0.16.1...v0.16.2) (2026-12-14)
 
 
