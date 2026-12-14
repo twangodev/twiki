@@ -36,3 +36,34 @@ directory, update its grants to the new slug in the access page.
 Without a `DB` binding, Twiki disables authentication and private assets remain unavailable. Public documentation, including this site, does not need a database or account controls.
 
 Static hosts cannot enforce private access. See [[guides/static-hosting|Static hosting]] and [[reference/configuration|Configuration reference]].
+
+## Connect ChatGPT to your notes
+
+Twiki enables its read-only MCP server by default on Cloudflare sites with GitHub
+sign-in and a D1 binding named `DB`. Each reader must approve access before an
+app can read their notes. Static exports and sites without authentication do
+not serve MCP.
+
+Build the site and apply the OAuth tables when you deploy.
+
+```sh
+bunx twiki build --target cloudflare
+bunx twiki deploy --migrate
+```
+
+In ChatGPT, [add a custom MCP server](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+at `https://your-domain/mcp` and select OAuth. Twiki supports dynamic client
+registration and PKCE. Sign in with your usual GitHub account if prompted.
+Check the account and callback domain before choosing **Allow read access**.
+
+- `search(query)` returns up to 20 matching notes with titles, IDs and source URLs.
+- `fetch(id)` returns the note's Markdown with attribution and a link for citations.
+
+Each request uses the reader's current course access. Locked outlines and
+attachment contents are excluded. The app can read private notes while the
+authorizing session is active, even when the browser is closed. Signing out of
+that session or removing the reader's access stops further reads. Content already
+sent to the app remains subject to its data policies.
+
+To disable MCP for the whole site, set `"MCP_ENABLED": "false"` in
+`cloudflare.vars` in `twiki.config.json`, then rebuild and redeploy.

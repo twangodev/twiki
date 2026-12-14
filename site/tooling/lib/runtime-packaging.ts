@@ -23,6 +23,7 @@ import {
 } from '../../worker/content-runtime';
 import { courseSearchPath, type CoursePackages } from '../../worker/course-packages';
 import { captureAssetHashes } from './asset-hash-cache';
+import { McpIndexBuilder } from './mcp-index';
 import { sha256 } from './deployment-config';
 import {
 	assetContentType,
@@ -104,7 +105,8 @@ export function captureRuntimeEdition(
 	site: string,
 	edition: RuntimeEdition,
 	metadata: string,
-	searchDirectory?: string
+	searchDirectory?: string,
+	enableMcp = false
 ): CapturedEdition {
 	if (existsSync(metadata)) throw new Error('Runtime metadata staging already exists');
 	mkdirSync(metadata, { recursive: true });
@@ -113,6 +115,7 @@ export function captureRuntimeEdition(
 		readFileSync(ownedFile(generated, 'content-manifest.json'), 'utf8')
 	);
 	copy(ownedFile(generated, 'content-manifest.json'), path.join(metadata, 'manifest.json'));
+	const mcp = enableMcp && edition === 'full' ? new McpIndexBuilder() : undefined;
 	for (const slug of Object.keys(manifest.pages)) {
 		const name = `pages/${slug}.json`;
 		const source = ownedFile(generated, name);
@@ -124,7 +127,9 @@ export function captureRuntimeEdition(
 		)
 			throw new Error('Runtime PageDoc publication does not match its edition');
 		copy(source, path.join(metadata, name));
+		mcp?.add(page);
 	}
+	mcp?.write(metadata);
 	for (const name of ['nav.json', 'file-icons.json'])
 		copy(ownedFile(path.join(site, 'src/lib/generated'), name), path.join(metadata, name));
 	const staticRoot = path.join(

@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth/minimal';
+import type { BetterAuthOptions } from 'better-auth';
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { APIError } from 'better-auth/api';
 import type { D1Database } from '@cloudflare/workers-types';
@@ -11,6 +12,7 @@ export interface AuthEnv {
 	ORIGIN: string;
 	DISABLE_ANALYTICS?: string;
 	AUTH_MODE?: 'none' | 'github';
+	MCP_ENABLED?: string;
 	SITE_NAME?: string;
 	SITE_DESCRIPTION?: string;
 	ANALYTICS_SITE_ID?: string;
@@ -21,7 +23,7 @@ export interface AuthEnv {
 	OWNER_GITHUB_ID: string;
 }
 
-export function createAuth(env: AuthEnv) {
+export function authOptions(env: AuthEnv) {
 	if (
 		!env.DB ||
 		!env.ORIGIN ||
@@ -33,7 +35,7 @@ export function createAuth(env: AuthEnv) {
 	) {
 		throw new Error('Authentication configuration is incomplete');
 	}
-	return betterAuth({
+	return {
 		appName: env.SITE_NAME ?? 'twiki',
 		baseURL: env.ORIGIN,
 		secret: env.BETTER_AUTH_SECRET,
@@ -74,5 +76,9 @@ export function createAuth(env: AuthEnv) {
 				create: { before: async (session) => Boolean(await accessForUser(env, session.userId)) }
 			}
 		}
-	});
+	} satisfies BetterAuthOptions;
+}
+
+export function createAuth(env: AuthEnv) {
+	return betterAuth(authOptions(env));
 }

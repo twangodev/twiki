@@ -7,7 +7,7 @@ const origin = 'https://vault.example.test';
 const env = {
 	ORIGIN: origin,
 	AUTH_MODE: 'none',
-	get DB() {
+	get DB(): AuthEnv['DB'] {
 		throw Error('Public-only hosting must not query D1');
 	}
 } as AuthEnv;
@@ -58,15 +58,17 @@ test('public-only hosting denies internal assets, login, APIs, writes and foreig
 		);
 		expect(result.status).toBe(404);
 	}
-	const write = await authenticateRequest(
-		new Request(origin + '/note', { method: 'POST' }),
-		env,
-		async () => {
-			throw Error('write fallback');
-		},
-		async () => new Response('public')
-	);
-	expect(write.status).toBe(404);
+	for (const pathname of ['/note', '/mcp', '/api/auth/oauth2/register']) {
+		const write = await authenticateRequest(
+			new Request(origin + pathname, { method: 'POST' }),
+			env,
+			async () => {
+				throw Error('write fallback');
+			},
+			async () => new Response('public')
+		);
+		expect(write.status).toBe(404);
+	}
 	const foreign = await authenticateRequest(
 		new Request('https://foreign.example/note'),
 		env,
@@ -83,9 +85,12 @@ test('custom login branding is escaped and analytics is disabled without configu
 	expect(html).toContain('&lt;vault&gt;');
 	expect(html).toContain('Notes &amp; ideas');
 	expect(html).not.toContain('<h1><vault>');
-	const disabled = await proxyAnalytics(new Request(origin + '/api/analytics/track'), (() => {
-		throw Error('analytics must be opt-in');
-	}) as typeof fetch);
+	const disabled = await proxyAnalytics(
+		new Request(origin + '/api/analytics/track'),
+		((_input): Promise<Response> => {
+			throw Error('analytics must be opt-in');
+		}) as typeof fetch
+	);
 	expect(disabled.status).toBe(404);
 	const result = await proxyAnalytics(
 		new Request(origin + '/api/analytics/site/tracking-config/99'),

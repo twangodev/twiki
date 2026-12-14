@@ -167,6 +167,100 @@ describe('private Worker gate', () => {
 		expect(await response.text()).toBe('private course content');
 		expect(response.headers.get('cache-control')).toBe('private, no-store');
 	});
+	test('MCP defaults to on but requires PKCE consent and checks current access on every request', async () => {
+		const disabled = { ...env, MCP_ENABLED: 'false' };
+		const resource = origin + '/mcp';
+		const callback = 'http://127.0.0.1:4012/callback';
+		const denied = await request('/mcp', { method: 'POST', headers: { cookie } });
+		expect(denied.status).toBe(401);
+		expect(denied.headers.get('www-authenticate')).toContain(
+			'/.well-known/oauth-protected-resource/mcp'
+		);
+		const metadata = await (await request('/.well-known/oauth-protected-resource/mcp')).json();
+		expect(metadata).toMatchObject({ resource, authorization_servers: [origin + '/api/auth'] });
+		const issuer = await (await request('/.well-known/oauth-authorization-server/api/auth')).json();
+		expect(issuer.code_challenge_methods_supported).toEqual(['S256']);
+		const registration = {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				client_name: 'Test client',
+				redirect_uris: [callback],
+				grant_types: ['authorization_code', 'refresh_token'],
+				token_endpoint_auth_method: 'none'
+			})
+		};
+		const register = new URL(issuer.registration_endpoint).pathname;
+		expect((await request(register, registration, disabled)).status).toBe(404);
+		const client = await request(register, registration);
+		expect(client.status).toBe(201);
+		const { client_id } = await client.json();
+		const verifier = 'test-code-verifier-'.repeat(3);
+		const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+		const params = new URLSearchParams({
+			response_type: 'code',
+			client_id,
+			redirect_uri: callback,
+			resource,
+			scope: 'notes:read offline_access',
+			state: 'test-state',
+			code_challenge_method: 'S256',
+			code_challenge: Buffer.from(digest).toString('base64url')
+		});
+		const authorize = new URL(issuer.authorization_endpoint).pathname + '?' + params;
+		const start = await request(authorize, { headers: { cookie, accept: 'text/html' } });
+		const consent = new URL(start.headers.get('location')!, origin);
+		expect(consent.pathname).toBe('/mcp/consent');
+		const screen = await request(consent.pathname + consent.search, { headers: { cookie } });
+		expect(await screen.text()).toContain(new URL(callback).origin);
+		const approve = (decision: string, from = origin) =>
+			request(consent.pathname, {
+				method: 'POST',
+				headers: { cookie, origin: from },
+				body: new URLSearchParams({ decision, oauth_query: consent.searchParams.toString() })
+			});
+		expect((await approve('allow', 'https://other.example')).status).toBe(403);
+		expect(
+			new URL((await approve('deny')).headers.get('location')!).searchParams.get('error')
+		).toBe('access_denied');
+		const approval = new URL((await approve('allow')).headers.get('location')!);
+		expect(approval.origin + approval.pathname).toBe(callback);
+		expect(approval.searchParams.get('state')).toBe('test-state');
+		const exchange = (fields: Record<string, string>) =>
+			request(new URL(issuer.token_endpoint).pathname, {
+				method: 'POST',
+				body: new URLSearchParams({ client_id, resource, ...fields })
+			});
+		const authorization = {
+			grant_type: 'authorization_code',
+			code: approval.searchParams.get('code')!,
+			redirect_uri: callback,
+			code_verifier: verifier
+		};
+		const tokens = await (await exchange(authorization)).json();
+		expect(tokens.token_type).toMatch(/^bearer$/i);
+		const renewed = await (
+			await exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token })
+		).json();
+		const headers = { authorization: 'Bearer ' + renewed.access_token };
+		const access = (config = env) =>
+			authenticateRequest(
+				new Request(resource, { method: 'POST', headers }),
+				config,
+				async (reader) => Response.json(reader)
+			);
+		expect(await (await access()).json()).toBe('owner');
+		expect((await access(disabled)).status).toBe(401);
+		expect((await request('/admin/access', { headers })).status).toBe(401);
+		const member = { ...env, OWNER_GITHUB_ID: '999' };
+		await saveGrant(member, env.OWNER_GITHUB_ID, 'reader', ['math']);
+		expect(await (await access(member)).json()).toEqual({ courses: ['math'] });
+		await env.DB.prepare('DELETE FROM courseAccess WHERE githubId = ?')
+			.bind(env.OWNER_GITHUB_ID)
+			.run();
+		expect((await access(member)).status).toBe(401);
+		expect((await exchange(authorization)).status).toBe(400);
+	});
 	test('PDF embeds remain authenticated and allow same-origin framing for both URL forms', async () => {
 		for (const path of [
 			'/sp26-cs537/exams/midterm-1/assets/cheatsheet.pdf',

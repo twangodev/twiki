@@ -1,7 +1,7 @@
 import type { createAuth } from './auth';
 import { loginPage, returnPath } from './login';
 
-type Auth = ReturnType<typeof createAuth>;
+type Auth = Pick<ReturnType<typeof createAuth>, 'handler'>;
 
 const endpoints = new Set([
 	'/api/auth/sign-in/social',
@@ -28,14 +28,14 @@ export function handleAuthEndpoint(request: Request, auth: Auth) {
 	return auth.handler(request);
 }
 
-function sameOrigin(request: Request) {
+export function sameOrigin(request: Request) {
 	return (
 		request.headers.get('origin') === new URL(request.url).origin &&
 		request.headers.get('sec-fetch-site') !== 'cross-site'
 	);
 }
 
-function postAuth(request: Request, auth: Auth, path: string, body: object) {
+export function postAuth(request: Request, auth: Auth, path: string, body: object) {
 	const headers = new Headers(request.headers);
 	headers.set('Content-Type', 'application/json');
 	headers.delete('content-length');
@@ -59,10 +59,12 @@ function formError(response: Response, next: string) {
 
 export async function signIn(request: Request, auth: Auth) {
 	if (!sameOrigin(request)) return new Response('Forbidden', { status: 403 });
-	const next = returnPath((await request.formData()).get('next'));
+	const form = await request.formData();
+	const next = returnPath(form.get('next'));
 	const response = await postAuth(request, auth, '/api/auth/sign-in/social', {
 		provider: 'github',
 		callbackURL: next,
+		...(form.has('oauth_query') && { oauth_query: form.get('oauth_query') }),
 		errorCallbackURL: '/login?error=1'
 	});
 	if (!response.ok) return formError(response, next);

@@ -1,4 +1,7 @@
 import { authenticateRequest } from './gate';
+import { isMcpRequest } from './mcp-auth';
+import { mcpPath } from './mcp-config';
+import { serveMcp } from './mcp';
 import type { AuthEnv } from './auth';
 import { coursePackages, coursePackagePath, type ScopedContent } from './course-packages';
 import { isFileBrowserPath, publicResponse } from './publication';
@@ -104,6 +107,8 @@ export function createContentWorker(
 				const selected = await descriptor();
 				endDescriptor?.();
 				const context = { ...contentContext(selected, edition), scope };
+				if (!published && url.pathname === mcpPath && isMcpRequest(env, url.pathname))
+					return serveMcp(request, env.ASSETS, context);
 				const versionResponse = (response: Response) => {
 					const versioned = versionedResponse(response, context);
 					if (versioned.ok || versioned.status === 304) timing?.appendTo(versioned.headers);

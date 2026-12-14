@@ -1,4 +1,5 @@
 import { resolveProject, writeProjectSiteConfig } from './lib/project-config';
+import { mcpEnabled } from '../worker/mcp-config';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -80,6 +81,11 @@ async function runtimeBuild(appOnly: boolean) {
 		const { contentInputFingerprint } = await import('./lib/dev-state');
 		const project = resolveProject(site);
 		writeProjectSiteConfig(site, project);
+		const config = readDeploymentConfig(site);
+		const scoped = config.d1_databases.some((database) => database.binding === 'DB');
+		const enableMcp = scoped && mcpEnabled(config.vars);
+		if (config.vars.MCP_ENABLED === 'true' && !enableMcp)
+			throw new Error('MCP requires GitHub authentication and a D1 binding named DB');
 		const environment = app.applicationEnvironment();
 		const identity = app.applicationCacheIdentity(site, environment);
 		const contentRepo = project.root;
@@ -179,9 +185,6 @@ async function runtimeBuild(appOnly: boolean) {
 			identity.identity
 		);
 		const scopeOutput = path.join(staging, 'scoped-bodies');
-		const scoped = readDeploymentConfig(site).d1_databases?.some(
-			(database) => database.binding === 'DB'
-		);
 		const editions: import('./lib/runtime-packaging').CapturedEdition[] = [];
 		for (const edition of ['public', 'full'] as const) {
 			const editionStarted = performance.now();
@@ -195,7 +198,13 @@ async function runtimeBuild(appOnly: boolean) {
 			const search = path.join(staging, `search-${edition}`);
 			await command('node', ['tooling/search.js', search], selected, abort.signal);
 			editions.push(
-				packaging.captureRuntimeEdition(site, edition, path.join(staging, edition), search)
+				packaging.captureRuntimeEdition(
+					site,
+					edition,
+					path.join(staging, edition),
+					search,
+					enableMcp
+				)
 			);
 			console.log(
 				`build: ${edition} content completed in ${((performance.now() - editionStarted) / 1000).toFixed(2)}s`
@@ -229,7 +238,6 @@ async function runtimeBuild(appOnly: boolean) {
 			appInventory,
 			(context) => renderPublicHome(product, project.site.url, context)
 		);
-		const config = readDeploymentConfig(site);
 		const worker = await loadPreparedWorker(path.join(product, 'prepared-worker'), config);
 		writeFileSync(
 			path.join(product, 'deployment.json'),

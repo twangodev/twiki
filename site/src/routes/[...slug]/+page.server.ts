@@ -4,7 +4,7 @@ import LinkLock from '$lib/components/doc/LinkLock.svelte';
 import { withLinkLocks } from '$lib/server/locked-links';
 import type { EntryGenerator, PageServerLoad } from './$types';
 import { requestContent } from '$lib/server/runtime-content';
-import { markdownLicenseNotice } from '$lib/content-license';
+import { attributedMarkdown } from '$lib/content-license';
 import type { TocEntry } from '$lib/types';
 
 const lockIcon = render(LinkLock).body;
@@ -27,11 +27,7 @@ export const load: PageServerLoad = async ({ params, platform, depends }) => {
 			...page
 		} = await withLinkLocks(await content.page(slug), model, lockIcon);
 		const toc: TocEntry[] = page.toc.map((t) => ({ id: t.slug, text: t.text, level: t.depth + 1 }));
-		const licenseNotice = markdownLicenseNotice(page.license);
-		const clipboardMarkdown =
-			noteMarkdown !== undefined && licenseNotice
-				? `${noteMarkdown.trimEnd()}\n\n${licenseNotice}\n`
-				: noteMarkdown;
+		const clipboardMarkdown = attributedMarkdown(noteMarkdown, page.license);
 		return { kind: 'page' as const, route, page, toc, clipboardMarkdown };
 	}
 	const listing = model.folderListing(route);

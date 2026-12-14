@@ -45,3 +45,9 @@ export function markdownLicenseNotice(license?: ContentLicense): string {
 
 	return toMarkdown(notice, { extensions: [gfmToMarkdown(), mathToMarkdown()] }).trimEnd();
 }
+
+export function attributedMarkdown(markdown: string | undefined, license?: ContentLicense) {
+	if (markdown === undefined) return;
+	const notice = markdownLicenseNotice(license);
+	return notice ? `${markdown.trimEnd()}\n\n${notice}\n` : markdown;
+}

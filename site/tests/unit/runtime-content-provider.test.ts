@@ -10,6 +10,8 @@ import {
 import type { ContentContext } from '../../src/lib/server/content-provider';
 import { withLinkLocks } from '../../src/lib/server/locked-links';
 import type { ContentManifest, PageDoc } from '../../src/lib/types';
+import { McpIndexBuilder } from '../../tooling/lib/mcp-index';
+import { serveMcp } from '../../worker/mcp';
 
 const applicationVersion = 'a'.repeat(64);
 function context(edition: 'public' | 'full', snapshot = 'b'.repeat(64)): ContentContext {
@@ -164,6 +166,80 @@ test('course-scoped graphs and indexes include only public and granted notes', a
 		{ source: home.slug, target: week.slug },
 		{ source: week.slug, target: published.slug }
 	]);
+});
+
+test('MCP searches only readable notes and fetches the scoped Markdown for transclusions', async () => {
+	const root = mkdtempSync(path.join(tmpdir(), 'twiki-mcp-'));
+	const intro = { ...page('index', 'Welcome'), markdown: 'Course catalog' };
+	const secret = { ...page('history/private', 'Private', false), markdown: 'Confidential notes' };
+	const notes = {
+		...page('math/week/index', 'Week one', false),
+		markdown: 'Spectral radius ![[history/private]]',
+		clipboardMarkdown: 'Spectral radius\nConfidential notes'
+	};
+	const variant = { ...notes, clipboardMarkdown: 'Spectral radius [link](/history/private)' };
+	const documents = [intro, notes, secret];
+	const scope = {
+		full: 'c'.repeat(64),
+		courses: {
+			math: { title: 'Math', pages: { [notes.slug]: true }, routes: [], assets: {}, search: true }
+		}
+	};
+	const assets = {
+		async fetch(request: Request) {
+			const file = new URL(request.url).pathname;
+			if (file.endsWith('/manifest.json'))
+				return Response.json(
+					manifest(file.includes('/full/') ? documents : [intro, { ...secret, locked: true }])
+				);
+			if (file.includes('/mcp/'))
+				return new Response(Bun.file(path.join(root, 'mcp', path.basename(file))));
+			if (file.endsWith('/courses/math/pages/math/week/index.json')) return Response.json(variant);
+			return Response.json(documents.find((doc) => file.endsWith('/pages/' + doc.slug + '.json')));
+		}
+	};
+	async function call(name: string, args: Record<string, string>, selection: ContentContext) {
+		const response = await serveMcp(
+			new Request('https://notes.test/mcp', {
+				method: 'POST',
+				headers: {
+					'content-type': 'application/json',
+					accept: 'application/json, text/event-stream'
+				},
+				body: JSON.stringify({
+					jsonrpc: '2.0',
+					id: 1,
+					method: 'tools/call',
+					params: { name, arguments: args }
+				})
+			}),
+			assets,
+			selection
+		);
+		const message = (await response.text()).split('\n').find((line) => line.startsWith('data: '))!;
+		return JSON.parse(message.slice(6)).result;
+	}
+	try {
+		const index = new McpIndexBuilder();
+		for (const doc of documents) index.add(doc);
+		index.write(root);
+		const scoped = { ...context('public'), scope };
+		const result = await call('search', { query: 'spectral confidential' }, scoped);
+		expect(result.structuredContent.results).toEqual([
+			{ id: notes.slug, title: 'Week one', url: 'https://notes.test/math/week' }
+		]);
+		expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+		const read = (id: string) => call('fetch', { id }, scoped);
+		expect((await read(notes.slug)).structuredContent.text).toBe(variant.clipboardMarkdown);
+		expect((await read(intro.slug)).structuredContent.url).toBe('https://notes.test/');
+		const forbidden = await read(secret.slug);
+		expect(forbidden.isError).toBe(true);
+		expect(forbidden).toEqual(await read('../history/private'));
+		const full = await call('fetch', { id: notes.slug }, context('full', scope.full));
+		expect(full.structuredContent.text).toBe(notes.clipboardMarkdown);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test('links to locked outlines follow the current reader without changing the cached note', async () => {

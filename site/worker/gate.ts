@@ -6,6 +6,7 @@ import { publicResponse } from './publication';
 import { frameOptions } from './framing';
 import { proxyAnalytics } from './analytics';
 import { isInternalContentPath } from './content-runtime';
+import { handleMcpAuth, isMcpRequest } from './mcp-auth';
 
 function privateResponse(response: Response, cookies: Headers, request: Request) {
 	const result = new Response(response.body, response);
@@ -41,6 +42,7 @@ async function routeRequest(
 	const url = new URL(request.url);
 	if (url.origin !== env.ORIGIN) return new Response('Misdirected request', { status: 421 });
 	if (isInternalContentPath(url.pathname)) return new Response('Not found', { status: 404 });
+	if (isMcpRequest(env, url.pathname)) return handleMcpAuth(request, env, cookies);
 	// Analytics also serves anonymous public readers, before session/database access.
 	if (url.pathname.startsWith('/api/analytics/')) {
 		if (env.DISABLE_ANALYTICS === 'true')
