@@ -18,11 +18,11 @@ export function createFolderCamera(
 	let lastFrameAt = 0;
 	let duration = 0;
 	let frame = 0;
-	let touching = false;
+	let gesturing = false;
 
 	function present(transform: ZoomTransform) {
 		current = transform;
-		onTransform(transform, transform === destination && !touching);
+		onTransform(transform, transform === destination && !gesturing);
 	}
 
 	function draw(time: number) {
@@ -56,13 +56,14 @@ export function createFolderCamera(
 		.scaleExtent([0.5, 64])
 		.duration(0)
 		.on('end.camera', () => {
-			if (!touching) return;
-			touching = false;
+			if (!gesturing) return;
+			gesturing = false;
 			if (!frame) present(current);
 		})
 		.on('zoom.camera', ({ transform, sourceEvent }) => {
 			destination = transform;
-			touching = sourceEvent?.type === 'touchmove';
+			const direct = sourceEvent?.type === 'mousemove' || sourceEvent?.type === 'touchmove';
+			gesturing = direct || sourceEvent?.type === 'wheel';
 			if (destination === current || reducedMotion.matches) {
 				cancelAnimationFrame(frame);
 				frame = 0;
@@ -72,7 +73,6 @@ export function createFolderCamera(
 			origin = current;
 			startedAt = frame ? lastFrameAt : performance.now();
 			lastFrameAt = startedAt;
-			const direct = sourceEvent?.type === 'mousemove' || sourceEvent?.type === 'touchmove';
 			duration = direct ? 0 : cameraMotionMs;
 			if (!frame) frame = requestAnimationFrame(draw);
 		});

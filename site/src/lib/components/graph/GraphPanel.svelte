@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext, onMount, tick } from 'svelte';
 	import { page } from '$app/state';
-	import { Spring, prefersReducedMotion } from 'svelte/motion';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import Network from '@lucide/svelte/icons/network';
 	import X from '@lucide/svelte/icons/x';
@@ -20,7 +20,7 @@
 	const getContentVersion = getContext<() => string>('twiki:content-version') ?? (() => 'local');
 	const contentVersion = $derived(getContentVersion());
 	let revision = $state(0);
-	let data = $state<GraphData | null>(null);
+	let data = $state.raw<GraphData | null>(null);
 	let requested = $state(false);
 	let failed = $state(false);
 	let renderReady = $state(false);
@@ -37,41 +37,40 @@
 	let dialog: HTMLDialogElement;
 	let slot: HTMLDivElement;
 	let opener: HTMLElement | null = null;
-	const bounds = new Spring(
-		{ x: 0, y: 0, width: 0, height: 0 },
-		{ stiffness: 0.16, damping: 0.85, precision: 0.5 }
-	);
+	let transition: Animation | undefined;
 	const currentId = $derived(data ? idForRoute(page.url.pathname, data) : undefined);
 	const mode = $derived(expanded && data && !currentId ? 'global' : selectedScope);
 	const currentNote = $derived(data?.nodes.find((node) => node.id === currentId));
 	const currentFolder = $derived(currentNote && (graphNodeFolder(currentNote) || '/'));
-	function homeBounds() {
-		const rect = slot.getBoundingClientRect();
-		return wide
-			? { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
-			: { x: innerWidth / 2, y: innerHeight / 2, width: 1, height: 1 };
+	function animateDialog(direction: 'normal' | 'reverse') {
+		transition?.cancel();
+		if (prefersReducedMotion.current) return;
+		transition = dialog.animate(
+			[
+				{ opacity: 0, transform: 'scale(0.965)' },
+				{ opacity: 1, transform: 'none' }
+			],
+			{ duration: 180, easing: 'ease-out', direction }
+		);
+		return transition.finished.catch(() => {});
 	}
 	async function openGraph(scope: GraphScope) {
 		if (expanded) return;
 		opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		const initialBounds = homeBounds();
 		expanded = true;
 		selectedScope = scope;
 		if (failed) revision++;
 		requested = true;
-		await bounds.set(initialBounds, { instant: true });
 		await tick();
 		if (!expanded || closing) return;
 		dialog.showModal();
-		void bounds.set(
-			{ x: 0, y: 0, width: innerWidth, height: innerHeight },
-			{ instant: prefersReducedMotion.current }
-		);
+		void animateDialog('normal');
 	}
 	async function closeGraph() {
 		if (!expanded || closing) return;
 		closing = true;
-		await bounds.set(homeBounds(), { instant: prefersReducedMotion.current }).catch(() => {});
+		await animateDialog('reverse');
+		if (!closing) return;
 		dialog.close();
 		expanded = false;
 		closing = false;
@@ -85,13 +84,6 @@
 			.trim();
 		const media = window.matchMedia(`(width >= ${breakpoint})`);
 		const updateWidth = () => (wide = media.matches);
-		const resize = () => {
-			if (expanded)
-				void bounds.set(
-					closing ? homeBounds() : { x: 0, y: 0, width: innerWidth, height: innerHeight },
-					{ instant: true }
-				);
-		};
 		updateWidth();
 		const observer = new IntersectionObserver(([entry]) => {
 			if (entry.isIntersecting && media.matches) {
@@ -101,13 +93,12 @@
 		});
 		observer.observe(slot);
 		media.addEventListener('change', updateWidth);
-		window.addEventListener('resize', resize);
 		const unsubscribe = onGraphInvalidated(() => revision++);
 		return () => {
 			observer.disconnect();
 			unsubscribe();
 			media.removeEventListener('change', updateWidth);
-			window.removeEventListener('resize', resize);
+			transition?.cancel();
 		};
 	});
 	$effect(() => {
@@ -180,9 +171,6 @@
 				event.preventDefault();
 				void closeGraph();
 			}}
-			style={expanded
-				? `left:${bounds.current.x}px;top:${bounds.current.y}px;width:${bounds.current.width}px;height:${bounds.current.height}px`
-				: undefined}
 		>
 			{#if failed}
 				<p class="status">Graph unavailable.</p>
@@ -196,6 +184,7 @@
 					onready={() => (renderReady = true)}
 					onerror={() => (failed = true)}
 					onnavigate={() => {
+						transition?.cancel();
 						dialog.close();
 						expanded = false;
 						closing = false;
@@ -295,6 +284,8 @@
 	}
 	dialog.expanded {
 		position: fixed;
+		inset: 0;
+		height: 100%;
 	}
 	dialog.expanded .graph-heading {
 		top: auto;

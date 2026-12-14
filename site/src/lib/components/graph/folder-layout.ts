@@ -255,11 +255,28 @@ function routeFolderBranches(parent: FolderTreeNode, edges: FolderTreeEdge[]) {
 	}
 }
 
+function centerBranch(folder: Entry, region: Region) {
+	const members = [...folder.children];
+	for (const member of members) {
+		for (const child of member.children) members.push(child);
+	}
+	if (members.length < 4) return;
+
+	const middle = folder.kind === 'root' ? center(region) : center(members);
+	const clearance = 0.65 * Math.sqrt(area(region) / folder.weight);
+	for (let step = 0; step < 10; step++) {
+		const point = interpolate(middle, folder, step / 10);
+		if (members.every(({ x, y }) => (x - point.x) ** 2 + (y - point.y) ** 2 >= clearance ** 2)) {
+			Object.assign(folder, point);
+			return;
+		}
+	}
+}
+
 export function layoutFolderTree(notes: readonly CatalogNote[], aspectRatio = 1.6) {
 	const root = catalogHierarchy(notes);
 	const height = 1000;
 	const width = height * (Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1.6);
-	const mapCenter = { x: width / 2, y: height / 2 };
 	const nodes: FolderTreeNode[] = [];
 	const edges: FolderTreeEdge[] = [];
 	let seed = 0x811c9dc5;
@@ -267,14 +284,12 @@ export function layoutFolderTree(notes: readonly CatalogNote[], aspectRatio = 1.
 		seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
 		return seed / 0x100000000;
 	};
-	const boundary = Array.from({ length: 18 }, (_, i) => {
-		const angle = ((i + 0.3) * Math.PI) / 9,
-			radius = 0.473 + random() * 0.016;
-		return {
-			x: mapCenter.x + width * Math.cos(angle) * radius,
-			y: mapCenter.y + height * Math.sin(angle) * radius
-		};
-	});
+	const boundary = [
+		{ x: 0, y: 0 },
+		{ x: width, y: 0 },
+		{ x: width, y: height },
+		{ x: 0, y: height }
+	];
 
 	function place(folder: Entry, region: Region) {
 		const origin = center(region);
@@ -307,7 +322,7 @@ export function layoutFolderTree(notes: readonly CatalogNote[], aspectRatio = 1.
 				weight: child.weight,
 				occupy(cell) {
 					const middle = center(cell);
-					const fill = child.depth === 1 ? 0.88 : 0.93;
+					const fill = child.depth === 1 ? 0.81 : 0.92;
 					place(
 						child,
 						cell.map((p) => interpolate(middle, p, fill))
@@ -316,6 +331,7 @@ export function layoutFolderTree(notes: readonly CatalogNote[], aspectRatio = 1.
 			});
 		}
 		partition(region, patches, random, origin);
+		if (folder.depth <= 1) centerBranch(folder, region);
 		if (directNotes.length > 3) {
 			const phase = folder.id.length * 2.4;
 			for (const note of directNotes) {

@@ -62,9 +62,14 @@ test('fullscreen graph switches to the full folder tree and keeps it mounted acr
 	await expect(tree).toHaveAttribute('data-graph-links', String(data.nodes.length + folders));
 	const svg = tree.locator('svg');
 	const original = await svg.elementHandle();
-	await page.setViewportSize({ width: 1000, height: 700 });
-	await expect.poll(async () => Math.round((await svg.boundingBox())!.width)).toBe(1000);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect.poll(async () => Math.round((await svg.boundingBox())!.width)).toBe(390);
 	expect(await svg.evaluate((el, original) => el === original, original)).toBe(true);
+	const scaleRatio = await tree.locator('[data-base-marks]').evaluate((marks) => {
+		const { a, b, c, d } = (marks as SVGGElement).getCTM()!;
+		return Math.hypot(a, b) / Math.hypot(c, d);
+	});
+	expect(scaleRatio).toBeCloseTo(1);
 	await fullscreen.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(fullscreen).toHaveCount(0);
 	await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden');
@@ -126,9 +131,22 @@ test('Global shows subfolders at fit and reveals note labels and connections as 
 	await expect(noteLabels).toHaveCount(0);
 	const box = (await finalNote.boundingBox())!;
 	const wheel = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, deltaY: -250 };
-	await svg.dispatchEvent('wheel', wheel);
+	const marker = finalNote.locator('ellipse');
+	const markerWidth = () => marker.evaluate((dot) => (dot as SVGEllipseElement).getBBox().width);
+	const initialWidth = await markerWidth();
+	const moving = await marker.evaluate((el, wheel) => {
+		const dot = el as SVGEllipseElement;
+		const tree = dot.ownerSVGElement!;
+		tree.dispatchEvent(new WheelEvent('wheel', { ...wheel, cancelable: true }));
+		return {
+			width: dot.getBBox().width,
+			labels: tree.querySelectorAll('text[data-label-kind="note"]').length
+		};
+	}, wheel);
+	expect(moving).toEqual({ width: initialWidth, labels: 0 });
 	await expect(finalNote).toBeInViewport();
 	await expect(finalEdge).toBeVisible();
+	await expect.poll(markerWidth).toBeLessThan(initialWidth);
 	await expect(noteLabels.first()).toBeVisible();
 	const firstLabelCount = await noteLabels.count();
 	const opacity = () =>

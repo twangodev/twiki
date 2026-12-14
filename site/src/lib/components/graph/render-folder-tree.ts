@@ -12,7 +12,21 @@ import { hrefForId, type GraphNode } from './graph-data';
 const branchTones = ['#14847c', '#b46b31', '#7960ad', '#4378b0', '#ae5a77', '#638036', '#607e93'];
 const svgNamespace = 'http://www.w3.org/2000/svg';
 const rootRadiusPx = 5.5;
-const markerResizeTolerancePx = 0.75;
+const maxMarkerScaleDrift = 2.5;
+
+function plotSize(graph: HTMLElement) {
+	const width = Math.max(1, graph.clientWidth);
+	const height = Math.max(1, graph.clientHeight);
+	const plotWidth = width - Math.min(24, width * 0.08);
+	const plotHeight = height - Math.min(80, height * 0.2);
+	return {
+		width,
+		height,
+		longSide: Math.max(plotWidth, plotHeight),
+		shortSide: Math.min(plotWidth, plotHeight),
+		portrait: plotHeight > plotWidth
+	};
+}
 
 function markerRadiusAtFit(node: FolderTreeNode, currentNote: boolean, noteCount: number) {
 	if (node.kind === 'root') return rootRadiusPx;
@@ -40,7 +54,8 @@ export function renderFolderTree(
 ): () => void {
 	graph.replaceChildren();
 	graph.dataset.graphReady = 'false';
-	const tree = layoutFolderTree(notes);
+	const initial = plotSize(graph);
+	const tree = layoutFolderTree(notes, initial.longSide / initial.shortSide);
 	const svg = append(graph, 'svg', {
 		width: '100%',
 		height: '100%',
@@ -50,8 +65,7 @@ export function renderFolderTree(
 	});
 	svg.style.cssText = 'display:block;touch-action:none;user-select:none;overflow:hidden';
 	append(svg, 'style').textContent = `
-		[data-folder-tree] [data-kind="note"] { opacity: .73 }
-		[data-folder-tree] [aria-current="page"] { opacity: 1 }
+		[data-folder-tree] [data-kind="note"]:not([aria-current="page"]) { fill-opacity: .73 }
 		[data-folder-tree].is-inspecting :is([data-base-marks], [data-base-edges]) { opacity: .2 }
 		[data-folder-tree] path:is(.is-traced, .is-member) { visibility: visible }
 		[data-folder-tree] text { transform-box: fill-box; transform-origin: center bottom }
@@ -76,7 +90,7 @@ export function renderFolderTree(
 	});
 	const noteEdges = append(paths, 'g', { 'data-note-edges': '' });
 	const folderEdges = append(paths, 'g');
-	const topLevelEdges = append(paths, 'g', { 'stroke-opacity': 0.72, 'stroke-width': 1.8 });
+	const topLevelEdges = append(paths, 'g', { 'stroke-opacity': 0.3, 'stroke-width': 1.5 });
 	const markers = append(plot, 'g', { 'data-base-marks': '' });
 	const overlay = append(plot, 'g', { 'pointer-events': 'none', 'aria-hidden': 'true' });
 	const branches = tree.nodes.filter((node) => node.kind === 'folder' && node.depth === 1);
@@ -150,7 +164,7 @@ export function renderFolderTree(
 		const dot = append(mark, 'ellipse', {
 			fill: subfolder ? 'var(--color-bg)' : nodeColor
 		});
-		dot.style.cssText = `rx:calc(var(--tree-rx) * ${radius});ry:calc(var(--tree-ry) * ${radius})`;
+		dot.style.cssText = `rx:calc(var(--tree-unit) * ${radius});ry:calc(var(--tree-unit) * ${radius})`;
 		dot.setAttribute('vector-effect', 'non-scaling-stroke');
 		if (note) {
 			dot.setAttribute('stroke', 'transparent');
@@ -170,9 +184,8 @@ export function renderFolderTree(
 	const highlight = createFolderHighlight(overlay, marks, incomingPaths);
 	let width = 0,
 		height = 0;
-	let layoutScaleX = 1,
-		layoutScaleY = 1,
-		topPadding = 0;
+	let layoutScale = 1;
+	let placement = new DOMMatrix();
 	let styledScale: number | undefined;
 	let paintedMarkerScale: number | undefined;
 	let detail: FolderZoomDetail;
@@ -183,9 +196,10 @@ export function renderFolderTree(
 	let currentInspection: FolderInspection | undefined;
 	let pending = 0;
 	function screenPosition(node: FolderTreeNode) {
+		const point = placement.transformPoint(node);
 		return {
-			x: camera.current.applyX(node.x * layoutScaleX),
-			y: camera.current.applyY(topPadding + node.y * layoutScaleY)
+			x: camera.current.applyX(point.x),
+			y: camera.current.applyY(point.y)
 		};
 	}
 	function drawLabels() {
@@ -207,53 +221,53 @@ export function renderFolderTree(
 		() => ({ width, height }),
 		(transform, settled) => {
 			viewport.setAttribute('transform', transform.toString());
+			detail = folderZoomDetail(transform.k, notes.length, width * height, settled);
 			if (styledScale !== transform.k) {
 				styledScale = transform.k;
-				detail = folderZoomDetail(transform.k, notes.length, width * height);
 				noteEdges.style.visibility = detail.zoomedIn ? 'visible' : 'hidden';
 				noteEdges.style.opacity = String(detail.noteEdgeOpacity);
 				folderEdges.style.opacity = String(detail.subfolderEdgeOpacity);
 			}
-			updateStrokeGeometry(transform.k, settled);
+			updateStrokeGeometry(settled);
 			drawLabels();
 		}
 	);
-	function updateStrokeGeometry(scale: number, settled: boolean) {
+	function updateStrokeGeometry(settled: boolean) {
 		if (paintedMarkerScale === detail.markerScale) return;
 		if (paintedMarkerScale !== undefined && !settled) {
-			const radiusErrorPx =
-				Math.abs(detail.markerScale - paintedMarkerScale) * scale * rootRadiusPx;
-			if (radiusErrorPx < markerResizeTolerancePx) return;
+			const drift = paintedMarkerScale / detail.markerScale;
+			if (drift < maxMarkerScaleDrift && drift > 1 / maxMarkerScaleDrift) return;
 		}
 		paintedMarkerScale = detail.markerScale;
-		const style = plot.style;
-		style.setProperty('--tree-rx', detail.markerScale / layoutScaleX + 'px');
-		style.setProperty('--tree-ry', detail.markerScale / layoutScaleY + 'px');
+		const unit = detail.markerScale / layoutScale + 'px';
+		markers.style.setProperty('--tree-unit', unit);
+		overlay.style.setProperty('--tree-unit', unit);
 		folderEdges.setAttribute('stroke-width', String(detail.subfolderEdgeWidth));
 	}
-	function resize() {
-		const nextWidth = Math.max(1, graph.clientWidth),
-			nextHeight = Math.max(1, graph.clientHeight);
-		if (nextWidth === width && nextHeight === height) return;
+	function resize(size: ReturnType<typeof plotSize>) {
+		if (size.width === width && size.height === height) return;
 		const transform = camera.current;
-		const previousCenterX = transform.invertX(width / 2) / layoutScaleX;
-		const previousCenterY = (transform.invertY(height / 2) - topPadding) / layoutScaleY;
-		width = nextWidth;
-		height = nextHeight;
-		topPadding = Math.min(40, height * 0.1);
-		layoutScaleX = width / tree.width;
-		layoutScaleY = Math.max(1, height - 2 * topPadding) / tree.height;
-		plot.setAttribute(
-			'transform',
-			`translate(0,${topPadding}) scale(${layoutScaleX},${layoutScaleY})`
-		);
+		const center = placement.inverse().transformPoint({
+			x: transform.invertX(width / 2),
+			y: transform.invertY(height / 2)
+		});
+		width = size.width;
+		height = size.height;
+		layoutScale = Math.min(size.longSide / tree.width, size.shortSide / tree.height);
+		placement = new DOMMatrix()
+			.translate(width / 2, height / 2)
+			.rotate(size.portrait ? 90 : 0)
+			.scale(layoutScale)
+			.translate(-tree.width / 2, -tree.height / 2);
+		plot.setAttribute('transform', placement.toString());
+		const nextCenter = placement.transformPoint(center);
 		const next =
 			transform.k === 1 && transform.x === 0 && transform.y === 0
 				? zoomIdentity
 				: zoomIdentity
 						.translate(
-							width / 2 - previousCenterX * layoutScaleX * transform.k,
-							height / 2 - (previousCenterY * layoutScaleY + topPadding) * transform.k
+							width / 2 - nextCenter.x * transform.k,
+							height / 2 - nextCenter.y * transform.k
 						)
 						.scale(transform.k);
 		styledScale = undefined;
@@ -283,7 +297,8 @@ export function renderFolderTree(
 			focused = next === pressedMark ? undefined : next;
 			if (focused) {
 				hovered = undefined;
-				camera.reveal(focused.x * layoutScaleX, topPadding + focused.y * layoutScaleY);
+				const point = placement.transformPoint(focused);
+				camera.reveal(point.x, point.y);
 			}
 			redraw();
 		})
@@ -309,8 +324,8 @@ export function renderFolderTree(
 			e.preventDefault();
 			navigate(node.id);
 		});
-	resize();
-	const observer = new ResizeObserver(resize);
+	resize(initial);
+	const observer = new ResizeObserver(() => resize(plotSize(graph)));
 	observer.observe(graph);
 	graph.dataset.graphNodes = String(tree.nodes.length);
 	graph.dataset.graphNotes = String(notes.length);

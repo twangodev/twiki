@@ -155,7 +155,10 @@ export function createFolderLabelRenderer(
 			const selected = node === inspection?.selected;
 			const subfolder = node.kind === 'folder' && node.depth > 1;
 			const contextSubfolder = subfolder && !selected;
-			if (contextSubfolder && contextSubfolderCount >= detail.subfolderLabelLimit) continue;
+			if (contextSubfolder && contextSubfolderCount >= detail.subfolderLabelLimit) {
+				if (!detail.showNoteLabels) break;
+				continue;
+			}
 			const anchor = viewport.project(node);
 			if (anchor.x < 0 || anchor.y < 0 || anchor.x > viewport.width || anchor.y > viewport.height)
 				continue;
