@@ -26,6 +26,9 @@
 .prose :where(p, ul, ol) {
 	margin-block: 0.875rem;
 }
+.prose :where(blockquote) {
+	font-style: normal;
+}
 .prose :where(li) {
 	margin-block: 0.25rem;
 }

@@ -9,11 +9,13 @@
 	font-display: swap;
 }
 
+/* v0.5 only slants a few letters. The complete v0.4 italics use the slnt
+   axis (oblique). https://github.com/RandomMaerks/Overused-Grotesk/issues/16 */
 @font-face {
 	font-family: 'Overused Grotesk';
-	src: url('/fonts/OverusedGroteskItalic-VF.woff2') format('woff2');
-	font-weight: 400;
-	font-style: italic;
+	src: url('/fonts/OverusedGrotesk-v0.4-VF.woff2') format('woff2');
+	font-weight: 300 900;
+	font-style: oblique;
 	font-display: swap;
 }
 
