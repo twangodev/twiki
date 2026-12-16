@@ -7,6 +7,7 @@
 	import { mode, ModeWatcher } from 'mode-watcher';
 	import { Toaster } from 'svelte-sonner';
 	import { site } from '$lib/config';
+	import { copyMath } from '$lib/components/doc/copy-math';
 	import { defaultFileIcons, type FileIconContext, type FileIconTheme } from '$lib/file-icons';
 	import { invalidateGraph } from '$lib/components/graph/graph-data';
 	import DocShell from '$lib/components/doc/DocShell.svelte';
@@ -71,6 +72,8 @@
 		import.meta.hot.dispose(() => import.meta.hot?.off('wisconsin:content', refreshContent));
 	}
 </script>
+
+<svelte:document oncopy={copyMath} />
 
 <svelte:head>
 	<link rel="icon" type="image/x-icon" href="/favicon.ico" />
