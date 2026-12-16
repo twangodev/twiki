@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/twangodev/twiki/compare/v0.18.1...v0.18.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **typography:** use complete italics and keep blockquotes upright ([3632f29](https://github.com/twangodev/twiki/commit/3632f293634262207357ae9b186ca00f6a048e5f))
+
 ## [0.18.1](https://github.com/twangodev/twiki/compare/v0.18.0...v0.18.1) (2026-12-14)
 
 
