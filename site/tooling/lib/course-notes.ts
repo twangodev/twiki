@@ -95,12 +95,17 @@ function collectionChildren(folder: string, catalog: Note[]) {
 
 const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
-function includesNumber(label: string, number: string) {
-	const at = label.indexOf(number);
-	if (at < 0) return false;
-	const before = label.slice(0, at);
-	const after = label.slice(at + number.length);
-	return (!before || /^\S+\s+$/.test(before)) && (!after || /^(?:[\s:—–)]|\.(?:\s|$))/.test(after));
+function numberedLabel(label: string, number?: string) {
+	if (!number) return label;
+	const words = label.split(/[\s#():]+/);
+	const hasNumber = words.some(
+		(word) =>
+			word === number ||
+			word === number + '.' ||
+			word.startsWith(number + '–') ||
+			word.startsWith(number + '—')
+	);
+	return hasNumber ? label : `${number} — ${label}`;
 }
 
 function collectionListing(
@@ -108,34 +113,30 @@ function collectionListing(
 	catalog: Note[],
 	readable: ReadonlySet<string>
 ): CourseListing {
-	const items: { entry: CollectionEntry; order: number }[] = [];
-	for (const note of collectionChildren(folder, catalog)) {
-		const entry: CollectionEntry = { slug: simplifySlug(note.slug), title: note.title };
-		if (!readable.has(note.slug)) {
-			items.push({ entry, order: Infinity });
-			continue;
-		}
-		const { number, navTitle, group, order } = note.frontmatter;
-		entry.number =
-			typeof number === 'number' && Number.isFinite(number) ? String(number) : text(number);
-		const label = text(navTitle) ?? note.title;
-		if (entry.number && !includesNumber(label, entry.number))
-			entry.navTitle = `${entry.number} — ${label}`;
-		else if (label !== note.title) entry.navTitle = label;
-		entry.group = text(group);
-		entry.description = authoredDescription(note);
-		items.push({
-			entry,
-			order: typeof order === 'number' && Number.isFinite(order) ? order : Infinity
-		});
-	}
+	const items = Array.from(collectionChildren(folder, catalog), (note) => {
+		const slug = simplifySlug(note.slug);
+		const fields: Record<string, unknown> = readable.has(note.slug) ? note.frontmatter : {};
+		const order =
+			typeof fields.order === 'number' && Number.isFinite(fields.order) ? fields.order : Infinity;
+		const number =
+			typeof fields.number === 'number' && Number.isFinite(fields.number)
+				? String(fields.number)
+				: text(fields.number);
+		const entry: CollectionEntry = {
+			slug,
+			title: numberedLabel(text(fields.navTitle) ?? note.title, number),
+			group: text(fields.group),
+			description: text(fields.description)
+		};
+		return { order, number, entry };
+	});
 	items.sort(
-		({ entry: a, order: left }, { entry: b, order: right }) =>
-			left - right ||
+		(a, b) =>
+			a.order - b.order ||
 			Number(!a.number) - Number(!b.number) ||
 			natural.compare(a.number ?? '', b.number ?? '') ||
-			natural.compare(a.navTitle ?? a.title, b.navTitle ?? b.title) ||
-			a.slug.localeCompare(b.slug)
+			natural.compare(a.entry.title, b.entry.title) ||
+			a.entry.slug.localeCompare(b.entry.slug)
 	);
 	const groups = Map.groupBy(items, ({ entry }) => entry.group);
 	return { kind: 'collection', entries: [...groups.values()].flat().map(({ entry }) => entry) };
@@ -185,7 +186,6 @@ export function noteDetails(
 	const recap = inCourse && authoredDescription(page);
 	const sources = inCourse && properties.find(({ name }) => name === 'sources');
 	const other = properties.filter(({ name }) => {
-		if (name === 'navTitle' || name === 'navOrder') return false;
 		if (name === 'layout' && (inCourse || catalog || page.frontmatter.layout === 'collection'))
 			return false;
 		if (inCourse && (name === 'sources' || name === 'section')) return false;

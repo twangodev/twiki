@@ -1,6 +1,6 @@
 import { contentAssetPaths, resolveContentTarget, rewriteContentUrls } from './lib/content-urls';
 import { courseFolders, courseListing, displayTitle, noteDetails } from './lib/course-notes';
-import { applyReadingOrder, guideLinks } from './lib/reading-order';
+import { applyReadingOrder, guideLinkTargets } from './lib/reading-order';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import { graphNodeForPage } from '../src/lib/server/graph-node';
@@ -1253,11 +1253,12 @@ export async function compileContent(
 				if (changedSlugs.has(page.slug) || renderDirty.has(page.slug)) await hydrate(page);
 		const listings = new Map<FullSlug, CourseListing>();
 		const guides = new Map<string, string[]>();
-		const generated = new Map<string, string[]>();
+		const indexOrders = new Map<string, string[]>();
 		const collectionTitles = new Map<string, string>();
-		const outgoingBySlug = new Map<string, SimpleSlug[]>();
+		const outgoingBySlug = new Map<string, string[]>();
 		for (const page of catalog) {
 			const record = currentRecords[page.rel];
+			const readable = pageSlugSet.has(page.slug);
 			if (fullResolve || loaded.has(page.rel)) {
 				const start = warnings.length;
 				const outgoing = crawlLinks(
@@ -1267,34 +1268,33 @@ export async function compileContent(
 					droppedSlugs,
 					fileRoutes
 				);
-				if (publicEdition && publicationFor(page.rel).public)
+				if (publicEdition && readable)
 					protectPublicLinks(page.tree, page.slug, emittedSlugs, catalogSlugs);
 				record.outgoing = publicLinkSlugs
 					? outgoing.filter((slug) => publicLinkSlugs.has(slug))
 					: outgoing;
-				if (page.frontmatter.navOrder === 'links' && /(^|\/)(index|README)$/.test(page.slug))
-					record.guideLinks = guideLinks(page.tree);
+				if (
+					readable &&
+					page.frontmatter.navOrder === 'links' &&
+					/(^|\/)(index|README)$/.test(page.slug)
+				)
+					record.guideLinks = guideLinkTargets(page.tree);
 				record.transcludes = directTranscludes(page.tree);
 				record.linkWarnings = warnings.slice(start);
 			} else warnings.push(...record.linkWarnings);
-			const listing = pageSlugSet.has(page.slug) && courseListing(page, catalog, pageSlugSet);
-			if (pageSlugSet.has(page.slug) && record.guideLinks) guides.set(page.slug, record.guideLinks);
+			if (readable && record.guideLinks) guides.set(page.slug, record.guideLinks);
+			const listing = readable && courseListing(page, catalog, pageSlugSet);
+			let outgoing = record.outgoing;
 			if (listing) {
 				listings.set(page.slug, listing);
+				const targets = listing.entries.map((entry) => entry.slug);
+				outgoing = [...new Set([...outgoing, ...targets])];
 				if (listing.kind === 'collection' || project.site.navigation.order === 'index')
-					generated.set(
-						page.slug,
-						listing.entries.map((entry) => entry.slug)
-					);
-				if (listing.kind === 'collection') {
-					for (const entry of listing.entries)
-						collectionTitles.set(entry.slug, entry.navTitle ?? entry.title);
-				}
+					indexOrders.set(page.slug, targets);
+				if (listing.kind === 'collection')
+					for (const entry of listing.entries) collectionTitles.set(entry.slug, entry.title);
 			}
-			const outgoing = listing
-				? [...new Set([...record.outgoing, ...listing.entries.map((entry) => entry.slug)])]
-				: record.outgoing;
-			outgoingBySlug.set(page.slug, outgoing as SimpleSlug[]);
+			outgoingBySlug.set(page.slug, outgoing);
 		}
 
 		// tag pages exist for every tag (incl. hierarchical prefixes) — add them to
@@ -1560,16 +1560,16 @@ export async function compileContent(
 
 		// manifest
 		const tree = buildTree(catalog);
-		if (guides.size || generated.size) applyReadingOrder(tree, guides, generated, warn);
+		if (guides.size || indexOrders.size) applyReadingOrder(tree, guides, indexOrders, warn);
 		const nodes = catalog.map(({ slug }) => graphNodeForPage(pageMeta[slug], simplifySlug(slug)));
 		const catalogIds = new Set(nodes.map((node) => node.id));
 		const graph = {
 			nodes,
-			links: catalog.flatMap((p) =>
-				(outgoingBySlug.get(p.slug) ?? [])
-					.filter((out) => catalogIds.has(out))
-					.map((out) => ({ source: simplifySlug(p.slug), target: out }))
-			)
+			links: catalog.flatMap(({ slug, frontmatter }) => {
+				const targets = (outgoingBySlug.get(slug) ?? []).filter((target) => catalogIds.has(target));
+				if (frontmatter.navOrder === 'links') targets.sort();
+				return targets.map((target) => ({ source: simplifySlug(slug), target }));
+			})
 		};
 		// Body metadata also changes the manifest. Invalidate the dev graph only
 		// when its actual nodes or links change, preserving the existing canvas.
