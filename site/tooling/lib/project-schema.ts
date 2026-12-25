@@ -47,14 +47,12 @@ export const navigationSchema = z.strictObject({
 		.describe('Course navigation or general documentation sections.'),
 	pager: z
 		.enum(['site', 'course'])
-		.optional()
-		.describe('Keep Previous and Next within each course or traverse the whole site (default).'),
+		.default('site')
+		.describe('Limit Previous and Next to one course or traverse the whole site.'),
 	order: z
 		.enum(['natural', 'index'])
-		.optional()
-		.describe(
-			'Use natural sorting (default) or follow generated index order in the sidebar and pager.'
-		),
+		.default('natural')
+		.describe('Sort the sidebar and pager naturally or follow generated indexes.'),
 	grouping: groupingSchema
 		.default(groupingSchema.parse({}))
 		.describe('Course grouping independent of folder organization.'),

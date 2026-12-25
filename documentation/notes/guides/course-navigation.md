@@ -160,8 +160,8 @@ The sidebar and pager follow the collection. Only give a child its own
 
 Set `layout: catalog` on a page such as the vault’s `index.md` to list the
 current reader’s courses under the same groups as the course switcher. Keep
-any introduction or other Markdown on the page. A link such as
-`[[index#Senior Year]]` can target a generated group heading on the site.
+any introduction or other Markdown on the page. From a course README, use
+`[[../index#Senior Year]]` to link to a generated group on the homepage.
 Keep a Markdown directory if readers need it in Obsidian. The catalog is
 generated for each reader on the site and adds no links to the note graph.
 

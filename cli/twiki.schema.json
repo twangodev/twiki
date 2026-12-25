@@ -125,7 +125,8 @@
               ]
             },
             "pager": {
-              "description": "Keep Previous and Next within each course or traverse the whole site (default).",
+              "default": "site",
+              "description": "Limit Previous and Next to one course or traverse the whole site.",
               "type": "string",
               "enum": [
                 "site",
@@ -133,7 +134,8 @@
               ]
             },
             "order": {
-              "description": "Use natural sorting (default) or follow generated index order in the sidebar and pager.",
+              "default": "natural",
+              "description": "Sort the sidebar and pager naturally or follow generated indexes.",
               "type": "string",
               "enum": [
                 "natural",
