@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/twangodev/twiki/compare/v0.18.3...v0.19.0) (2026-12-25)
+
+
+### Features
+
+* **navigation:** add course paging, ordered guides, collections and catalogs ([#55](https://github.com/twangodev/twiki/issues/55)) ([1b6ae88](https://github.com/twangodev/twiki/commit/1b6ae88d627c8200c577e461a071dfaa9a9a8a16))
+
 ## [0.18.3](https://github.com/twangodev/twiki/compare/v0.18.2...v0.18.3) (2026-12-16)
 
 
