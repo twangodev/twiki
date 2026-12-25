@@ -30,7 +30,7 @@
 	let navigationReady = $state(false);
 	type RailPageData = { kind?: string };
 	const railPageData = $derived(page.data as RailPageData);
-	const isCourseIndex = $derived(Boolean(page.data.page?.listing));
+	const isCourseIndex = $derived(Boolean(page.data.page?.listing || page.data.page?.catalog));
 	const showContentRail = $derived(railPageData.kind === 'page' && !isCourseIndex);
 	const heading = createHeadingTracker(() => page.data.toc ?? []);
 

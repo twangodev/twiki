@@ -34,6 +34,8 @@ For editor completion, add `"$schema": "./node_modules/@twango/twiki/cli/twiki.s
 | `site.language` | string | No | `"en"` | HTML language. |
 | `site.navigation` | object | No | — |  |
 | `site.navigation.mode` | `courses`, `sections` | No | `"courses"` | Course navigation or general documentation sections. |
+| `site.navigation.pager` | `site`, `course` | No | — | Keep Previous and Next within each course or traverse the whole site (default). |
+| `site.navigation.order` | `natural`, `index` | No | — | Use natural sorting (default) or follow generated index order in the sidebar and pager. |
 | `site.navigation.grouping` | object | No | `{"mode":"semester","groups":[],"fallback":"Other"}` | Course grouping independent of folder organization. |
 | `site.navigation.grouping.mode` | `semester`, `patterns`, `none` | No | `"semester"` | Semester grouping, ordered custom groups, or a flat course list. |
 | `site.navigation.grouping.groups` | array | No | `[]` | Custom groups in display order. The first matching group wins. |

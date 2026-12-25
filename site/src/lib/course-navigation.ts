@@ -1,5 +1,6 @@
+import Slugger from 'github-slugger';
 import type { NavigationSettings } from '../../tooling/lib/project-schema';
-import type { NavNode } from './types';
+import type { CollectionEntry, NavNode } from './types';
 
 /** Explicit grouping also recognizes courses containing only an overview page. */
 export function isCourse(node: NavNode, navigation: NavigationSettings): boolean {
@@ -91,4 +92,22 @@ export function groupCourses<T extends Pick<NavNode, 'segment' | 'title'>>(
 	for (const { node, group } of entries)
 		groups.set(group.label, [...(groups.get(group.label) ?? []), node]);
 	return [...groups];
+}
+
+export function collectionGroups(entries: CollectionEntry[]) {
+	const groups = Map.groupBy(entries, (entry) => entry.group);
+	if (groups.size < 2 || !groups.has(undefined)) return groups;
+	let fallback = 'Other';
+	for (let n = 2; groups.has(fallback); n++) fallback = 'Other ' + n;
+	return new Map([...groups].map(([group, items]) => [group ?? fallback, items] as const));
+}
+
+/** Respect IDs already used by the authored body, including a single heading omitted from the TOC. */
+export function groupHeadingIds(html: string, labels: Iterable<string | undefined>) {
+	const slugger = new Slugger();
+	for (const [, id] of html.matchAll(/\sid="([^"]+)"/g)) slugger.slug(id, true);
+	const ids = new Map<string, string>();
+	for (const label of labels)
+		if (label && !ids.has(label)) ids.set(label, slugger.slug(label) || slugger.slug('group'));
+	return ids;
 }

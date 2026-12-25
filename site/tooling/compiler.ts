@@ -1,5 +1,6 @@
 import { contentAssetPaths, resolveContentTarget, rewriteContentUrls } from './lib/content-urls';
 import { courseFolders, courseListing, displayTitle, noteDetails } from './lib/course-notes';
+import { applyReadingOrder, guideLinks } from './lib/reading-order';
 import { noteProperties } from './lib/note-properties';
 import { fileRoute } from '../src/lib/files';
 import { graphNodeForPage } from '../src/lib/server/graph-node';
@@ -1127,9 +1128,7 @@ export async function compileContent(
 
 		const drafts = parses.filter((p) => p.draft);
 		const notes = parses.filter((p) => !p.draft);
-		const pages = publicEdition
-			? notes.filter((page) => publicationFor(page.rel).public)
-			: notes;
+		const pages = publicEdition ? notes.filter((page) => publicationFor(page.rel).public) : notes;
 		const omitPrivateOutlines = publicEdition && !project.showLockedOutlines;
 		const catalog = omitPrivateOutlines ? pages : notes;
 		const courses = courseFolders(catalog);
@@ -1253,6 +1252,9 @@ export async function compileContent(
 			for (const page of catalog)
 				if (changedSlugs.has(page.slug) || renderDirty.has(page.slug)) await hydrate(page);
 		const listings = new Map<FullSlug, CourseListing>();
+		const guides = new Map<string, string[]>();
+		const generated = new Map<string, string[]>();
+		const collectionTitles = new Map<string, string>();
 		const outgoingBySlug = new Map<string, SimpleSlug[]>();
 		for (const page of catalog) {
 			const record = currentRecords[page.rel];
@@ -1270,11 +1272,25 @@ export async function compileContent(
 				record.outgoing = publicLinkSlugs
 					? outgoing.filter((slug) => publicLinkSlugs.has(slug))
 					: outgoing;
+				if (page.frontmatter.navOrder === 'links' && /(^|\/)(index|README)$/.test(page.slug))
+					record.guideLinks = guideLinks(page.tree);
 				record.transcludes = directTranscludes(page.tree);
 				record.linkWarnings = warnings.slice(start);
 			} else warnings.push(...record.linkWarnings);
 			const listing = pageSlugSet.has(page.slug) && courseListing(page, catalog, pageSlugSet);
-			if (listing) listings.set(page.slug, listing);
+			if (pageSlugSet.has(page.slug) && record.guideLinks) guides.set(page.slug, record.guideLinks);
+			if (listing) {
+				listings.set(page.slug, listing);
+				if (listing.kind === 'collection' || project.site.navigation.order === 'index')
+					generated.set(
+						page.slug,
+						listing.entries.map((entry) => entry.slug)
+					);
+				if (listing.kind === 'collection') {
+					for (const entry of listing.entries)
+						collectionTitles.set(entry.slug, entry.navTitle ?? entry.title);
+				}
+			}
 			const outgoing = listing
 				? [...new Set([...record.outgoing, ...listing.entries.map((entry) => entry.slug)])]
 				: record.outgoing;
@@ -1429,7 +1445,11 @@ export async function compileContent(
 			}
 			const readBody = bodies.get(page.rel);
 			if (!readBody || !record.body) throw new Error(`Missing resolved content body: ${page.rel}`);
+			const navTitle = page.frontmatter.navTitle;
 			const meta = {
+				navTitle:
+					collectionTitles.get(simple) ??
+					(typeof navTitle === 'string' ? navTitle.trim() || undefined : undefined),
 				author: contentAuthor(page.frontmatter.author),
 				license: licenseFor(page.rel),
 				publication: publicEdition ? { public: true } : publicationFor(page.rel),
@@ -1472,7 +1492,7 @@ export async function compileContent(
 				}
 			});
 			const details = {
-				...noteDetails(page, properties, courses),
+				...noteDetails(page, properties, courses, collectionTitles.has(simple)),
 				listing: listings.get(page.slug)
 			};
 			const documentKey = contentHash(
@@ -1540,6 +1560,7 @@ export async function compileContent(
 
 		// manifest
 		const tree = buildTree(catalog);
+		if (guides.size || generated.size) applyReadingOrder(tree, guides, generated, warn);
 		const nodes = catalog.map(({ slug }) => graphNodeForPage(pageMeta[slug], simplifySlug(slug)));
 		const catalogIds = new Set(nodes.map((node) => node.id));
 		const graph = {

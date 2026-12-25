@@ -124,6 +124,22 @@
                 "sections"
               ]
             },
+            "pager": {
+              "description": "Keep Previous and Next within each course or traverse the whole site (default).",
+              "type": "string",
+              "enum": [
+                "site",
+                "course"
+              ]
+            },
+            "order": {
+              "description": "Use natural sorting (default) or follow generated index order in the sidebar and pager.",
+              "type": "string",
+              "enum": [
+                "natural",
+                "index"
+              ]
+            },
             "grouping": {
               "default": {
                 "mode": "semester",

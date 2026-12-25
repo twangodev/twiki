@@ -22,6 +22,13 @@ import { pruneOutputs, recordOutput, removeOutput, writeChanged } from './lib/ou
 import { writeTextExports } from './lib/text-exports';
 import { buildCourseFiles } from './lib/course-files';
 import { assetSources } from './lib/asset-sources';
+import { site } from '../src/lib/config';
+import {
+	collectionGroups,
+	groupCourses,
+	groupHeadingIds,
+	isCourse
+} from '../src/lib/course-navigation';
 import { addNotebookNavigation } from '../src/lib/notebook-nav';
 import { runtimeDataAssets, runtimeDataModuleSource } from './lib/runtime-data-modules';
 import { getManifest, resetContentCache, loadPage } from '../src/lib/server/content';
@@ -287,6 +294,16 @@ export async function prepareAssets(
 		// Locked pages render outline headings instead of the note body.
 		const ids = new Set(doc.locked ? doc.toc.map((heading) => heading.slug) : []);
 		for (const m of doc.html.matchAll(idRe)) ids.add(m[1]);
+		if (doc.catalog || doc.listing?.kind === 'collection') {
+			const labels =
+				doc.listing?.kind === 'collection'
+					? collectionGroups(doc.listing.entries).keys()
+					: groupCourses(
+							navigation.filter((node) => isCourse(node, site.navigation)),
+							site.navigation
+						).map(([name]) => name);
+			for (const id of groupHeadingIds(doc.html, labels).values()) ids.add(id);
+		}
 		pageIds.set(slug, ids);
 	}
 

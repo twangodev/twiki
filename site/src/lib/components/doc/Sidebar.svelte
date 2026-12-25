@@ -37,25 +37,19 @@
 			: course
 				? [{ ...course, segment: 'index', children: [] }]
 				: []
-		)
-			.map((node) => ({
-				...node,
-				title: ['README', 'index'].includes(node.segment)
-					? 'Overview'
-					: ((
-							{
-								lectures: 'Lectures',
-								homework: 'Homework',
-								exams: 'Exams',
-								projects: 'Projects'
-							} as Record<string, string>
-						)[node.title] ?? node.title)
-			}))
-			.sort(
-				(a, b) =>
-					Number(['README', 'index'].includes(b.segment)) -
-					Number(['README', 'index'].includes(a.segment))
-			)
+		).map((node) => ({
+			...node,
+			title: ['README', 'index'].includes(node.segment)
+				? 'Overview'
+				: ((
+						{
+							lectures: 'Lectures',
+							homework: 'Homework',
+							exams: 'Exams',
+							projects: 'Projects'
+						} as Record<string, string>
+					)[node.title] ?? node.title)
+		}))
 	);
 	let choosing = $state(false);
 	let explorer = $derived<'notes' | 'files'>(

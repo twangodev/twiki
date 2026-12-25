@@ -12,14 +12,16 @@ import { site } from '../config';
 export function isLockedPageOutline(page: PageDoc): boolean {
 	return Boolean(
 		page.locked &&
-			!page.html &&
-			!page.markdown &&
-			!page.clipboardMarkdown &&
-			!page.description &&
-			page.properties === undefined &&
-			page.recap === undefined &&
-			page.sources === undefined &&
-			page.listing === undefined
+		!page.html &&
+		!page.markdown &&
+		!page.clipboardMarkdown &&
+		!page.description &&
+		page.properties === undefined &&
+		page.recap === undefined &&
+		page.sources === undefined &&
+		page.listing === undefined &&
+		page.navTitle === undefined &&
+		page.catalog === undefined
 	);
 }
 
@@ -82,52 +84,60 @@ export function createContentModel(manifest: ContentManifest) {
 		return node;
 	}
 
-	function toNavNode(node: TreeNode): NavNode {
-		const indexSlug = `${node.slug}/index`;
-		const folders = node.children.map(toNavNode).sort((a, b) => collator.compare(a.title, b.title));
+	function inReadingOrder<T extends { route?: string }>(node: TreeNode, entries: T[]) {
+		if (!node.readingOrder) return entries;
+		const positions = new Map(node.readingOrder.map((name, i) => [name, i]));
+		const prefixLength = node.slug ? node.slug.length + 2 : 1;
+		function rank(entry: T) {
+			const name = entry.route?.slice(prefixLength).split('/', 1)[0];
+			return positions.get(name ?? '') ?? positions.size;
+		}
+		return entries.sort((a, b) => rank(a) - rank(b));
+	}
+
+	function folderLink(parent: TreeNode, folder: TreeNode) {
+		const index = manifest.pages[folder.slug + '/index'];
+		const listed = parent.slug && parent.readingOrder?.includes(folder.name);
+		const landing = index ?? (listed ? manifest.pages[folder.slug + '/README'] : undefined);
+		const title = listed && landing?.title !== 'README' ? landing?.title : undefined;
+		return {
+			title: landing?.navTitle ?? title ?? folder.name,
+			route: '/' + (landing ? displayRoute(landing.slug) : folder.slug),
+			locked: landing?.locked
+		};
+	}
+
+	function childrenOf(node: TreeNode): NavNode[] {
+		const folders = node.children
+			.map((child): NavNode => {
+				const link = folderLink(node, child);
+				return {
+					...link,
+					isIndex: manifest.pages[child.slug + '/index'] ? true : undefined,
+					ordered: child.readingOrder ? true : undefined,
+					segment: child.name,
+					children: childrenOf(child).filter((entry) => entry.route !== link.route)
+				};
+			})
+			.sort((a, b) => collator.compare(a.title, b.title));
+		const indexSlug = node.slug ? node.slug + '/index' : 'index';
 		const pages = node.pages
 			.filter((p) => p.slug !== indexSlug)
-			.map(
-				(p): NavNode => ({
-					locked: getManifest().pages[p.slug]?.locked,
-					title: p.title,
-					route: `/${displayRoute(p.slug)}`,
-					children: [],
-					segment: p.slug.split('/').pop() ?? p.slug
-				})
-			)
+			.map((p): NavNode => ({
+				locked: manifest.pages[p.slug]?.locked,
+				title: manifest.pages[p.slug]?.navTitle ?? p.title,
+				route: '/' + displayRoute(p.slug),
+				children: [],
+				segment: p.slug.split('/').pop() ?? p.slug
+			}))
 			.sort((a, b) => collator.compare(a.title, b.title));
-		return {
-			locked: getManifest().pages[indexSlug]?.locked,
-			// Explorer shows folder names (matching the live Quartz explorer), not
-			// index-page titles — those can be long ("Midterm 1 - Practice Questions").
-			title: node.name,
-			route: `/${node.slug}`, // every folder has a route: index page or listing
-			children: [...folders, ...pages],
-			segment: node.name
-		};
+		return inReadingOrder(node, [...folders, ...pages]);
 	}
 
 	let navCache: NavNode[] | undefined;
 
-	/** Sidebar Explorer tree: course folders first, then root pages (minus home). */
 	function navTree(): NavNode[] {
-		if (navCache) return navCache;
-		const root = getManifest().tree;
-		const folders = root.children.map(toNavNode).sort((a, b) => collator.compare(a.title, b.title));
-		const rootPages = root.pages
-			.filter((p) => p.slug !== 'index')
-			.map(
-				(p): NavNode => ({
-					title: p.title,
-					route: `/${displayRoute(p.slug)}`,
-					children: [],
-					segment: p.slug
-				})
-			)
-			.sort((a, b) => collator.compare(a.title, b.title));
-		navCache = [...folders, ...rootPages];
-		return navCache;
+		return (navCache ??= childrenOf(manifest.tree));
 	}
 
 	function countPages(node: TreeNode): number {
@@ -141,17 +151,12 @@ export function createContentModel(manifest: ContentManifest) {
 		const node = findTreeNode(folder);
 		if (!node) return undefined;
 		const subfolders: FolderEntry[] = node.children
-			.map((c) => ({
-				title: c.name,
-				route: `/${c.slug}`,
-				isFolder: true,
-				locked: isLockedRoute(c.slug)
-			}))
+			.map((child) => ({ ...folderLink(node, child), isFolder: true }))
 			.sort((a, b) => collator.compare(a.title, b.title));
 		const pages: FolderEntry[] = node.pages
 			.filter((p) => p.slug !== `${folder}/index`)
 			.map((p) => ({
-				title: p.title,
+				title: getManifest().pages[p.slug]?.navTitle ?? p.title,
 				route: `/${displayRoute(p.slug)}`,
 				isFolder: false,
 				locked: m.pages[p.slug]?.locked,
@@ -167,8 +172,7 @@ export function createContentModel(manifest: ContentManifest) {
 			folder,
 			name: folder === '' ? site.name : (folder.split('/').pop() ?? folder),
 			entries: [
-				...subfolders,
-				...pages,
+				...inReadingOrder(node, [...subfolders, ...pages]),
 				...(m.fileCourses?.includes(folder)
 					? [{ title: 'Files', route: `/${folder}/files`, isFolder: true }]
 					: [])

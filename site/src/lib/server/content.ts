@@ -5,15 +5,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type {
-	ContentManifest,
-	FolderEntry,
-	FolderListing,
-	ManifestPage,
-	NavNode,
-	PageDoc,
-	TreeNode
-} from '../types';
+import type { ContentManifest, FolderListing, ManifestPage, NavNode, PageDoc } from '../types';
+import { createContentModel } from './content-model';
 import { site } from '../config';
 
 /** `vite`/`bun` are always invoked from `site/`, so cwd-relative is stable. */
@@ -91,103 +84,14 @@ export function contentEntries(): string[] {
 /** Natural sort, Quartz Explorer-style (numeric, case-insensitive). */
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-function findTreeNode(folder: string): TreeNode | undefined {
-	let node: TreeNode | undefined = getManifest().tree;
-	if (folder === '') return node;
-	for (const segment of folder.split('/')) {
-		node = node?.children.find((c) => c.name === segment);
-		if (!node) return undefined;
-	}
-	return node;
-}
-
-function toNavNode(node: TreeNode): NavNode {
-	const indexSlug = `${node.slug}/index`;
-	const folders = node.children.map(toNavNode).sort((a, b) => collator.compare(a.title, b.title));
-	const pages = node.pages
-		.filter((p) => p.slug !== indexSlug)
-		.map(
-			(p): NavNode => ({
-				locked: getManifest().pages[p.slug]?.locked,
-				title: p.title,
-				route: `/${displayRoute(p.slug)}`,
-				children: [],
-				segment: p.slug.split('/').pop() ?? p.slug
-			})
-		)
-		.sort((a, b) => collator.compare(a.title, b.title));
-	return {
-		locked: getManifest().pages[indexSlug]?.locked,
-		// Explorer shows folder names (matching the live Quartz explorer), not
-		// index-page titles — those can be long ("Midterm 1 - Practice Questions").
-		title: node.name,
-		route: `/${node.slug}`, // every folder has a route: index page or listing
-		children: [...folders, ...pages],
-		segment: node.name
-	};
-}
-
 let navCache: NavNode[] | undefined;
 
-/** Sidebar Explorer tree: course folders first, then root pages (minus home). */
 export function navTree(): NavNode[] {
-	if (navCache) return navCache;
-	const root = getManifest().tree;
-	const folders = root.children.map(toNavNode).sort((a, b) => collator.compare(a.title, b.title));
-	const rootPages = root.pages
-		.filter((p) => p.slug !== 'index')
-		.map(
-			(p): NavNode => ({
-				title: p.title,
-				route: `/${displayRoute(p.slug)}`,
-				children: [],
-				segment: p.slug
-			})
-		)
-		.sort((a, b) => collator.compare(a.title, b.title));
-	navCache = [...folders, ...rootPages];
-	return navCache;
+	return (navCache ??= createContentModel(getManifest()).navTree());
 }
 
-function countPages(node: TreeNode): number {
-	return node.pages.length + node.children.reduce((n, c) => n + countPages(c), 0);
-}
-
-/** Listing data for a folder without its own index page. */
 export function folderListing(folder: string): FolderListing | undefined {
-	const m = getManifest();
-	if (folder !== '' && !m.folders.includes(folder)) return undefined;
-	const node = findTreeNode(folder);
-	if (!node) return undefined;
-	const subfolders: FolderEntry[] = node.children
-		.map((c) => ({ title: c.name, route: `/${c.slug}`, isFolder: true }))
-		.sort((a, b) => collator.compare(a.title, b.title));
-	const pages: FolderEntry[] = node.pages
-		.filter((p) => p.slug !== `${folder}/index`)
-		.map((p) => ({
-			title: p.title,
-			route: `/${displayRoute(p.slug)}`,
-			isFolder: false,
-			modified: m.pages[p.slug]?.dates.modified
-		}))
-		// Quartz folder pages list by date (newest first), then alphabetical.
-		.sort(
-			(a, b) =>
-				Date.parse(b.modified ?? '0') - Date.parse(a.modified ?? '0') ||
-				collator.compare(a.title, b.title)
-		);
-	return {
-		folder,
-		name: folder === '' ? site.name : (folder.split('/').pop() ?? folder),
-		entries: [
-			...subfolders,
-			...pages,
-			...(m.fileCourses?.includes(folder)
-				? [{ title: 'Files', route: `/${folder}/files`, isFolder: true }]
-				: [])
-		],
-		pageCount: countPages(node)
-	};
+	return createContentModel(getManifest()).folderListing(folder);
 }
 
 /** All tags (case-sensitive) with page counts, alphabetical. */

@@ -43,15 +43,17 @@ export function addNotebookNavigation(nav: NavNode[], course: string, files: Cou
 				children: []
 			});
 	}
-	function sort(nodes: NavNode[]) {
-		nodes.sort(
-			(a, b) =>
-				Number(!!b.children.length) - Number(!!a.children.length) ||
-				a.title.localeCompare(b.title, undefined, { numeric: true })
-		);
-		for (const node of nodes) sort(node.children);
+	function sort(parent: NavNode) {
+		const nodes = parent.children;
+		if (!parent.ordered)
+			nodes.sort(
+				(a, b) =>
+					Number(!!b.children.length) - Number(!!a.children.length) ||
+					a.title.localeCompare(b.title, undefined, { numeric: true })
+			);
+		for (const node of nodes) sort(node);
 	}
-	sort(root.children);
+	sort(root);
 }
 
 export function isNotebookRoute(nodes: NavNode[], path: string): boolean {

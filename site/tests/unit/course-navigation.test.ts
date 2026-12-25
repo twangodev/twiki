@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { navigationSchema, projectSchema } from '../../tooling/lib/project-schema';
 import { courseGroup, courseLabel, groupCourses, isCourse } from '../../src/lib/course-navigation';
+import { navigationForRoute } from '../../src/lib/server/navigation';
 import type { NavNode } from '../../src/lib/types';
 
 function course(segment: string, title = segment): NavNode {
@@ -13,6 +14,38 @@ function course(segment: string, title = segment): NavNode {
 }
 
 describe('course navigation grouping', () => {
+	test('course paging keeps the overview, lessons and workspace in their own sequences', () => {
+		const first = course('java');
+		first.children = [
+			{ segment: 'arrays', title: 'Arrays', route: '/java/arrays', children: [] },
+			{ segment: 'README', title: 'Java', route: '/java/README', children: [], locked: true }
+		];
+		const second = course('physics');
+		second.isIndex = true;
+		second.children = [{ segment: 'lab', title: 'Lab', route: '/physics/lab', children: [] }];
+		const nav = [
+			first,
+			second,
+			{ segment: 'about', title: 'About', route: '/about', children: [] }
+		];
+		const view = (path: string) =>
+			navigationForRoute(nav, path, navigationSchema.parse({ pager: 'course' }));
+		const overview = view('/java/README');
+		expect(overview.previousPage).toBeUndefined();
+		expect(overview.nextPage?.route).toBe('/java/arrays');
+		expect(overview.courses.map((c) => c.route)).toEqual(['/java/README', '/physics']);
+		expect(overview.courses[0].locked).toBe(true);
+		expect(view('/java/arrays').nextPage).toBeUndefined();
+		expect(view('/physics').course?.children[0].route).toBe('/physics');
+		expect(view('/physics').previousPage).toBeUndefined();
+		expect(view('/physics/lab').previousPage?.route).toBe('/physics');
+		expect(view('/physics/lab').nextPage).toBeUndefined();
+		expect(view('/about').previousPage).toBeUndefined();
+		expect(
+			navigationForRoute(nav, '/java/README', navigationSchema.parse({})).nextPage?.route
+		).toBe('/physics');
+	});
+
 	test('Wisconsin semester defaults keep labels and newest-first ordering', () => {
 		const navigation = navigationSchema.parse({});
 		const fall = course('fa26-cs759');
