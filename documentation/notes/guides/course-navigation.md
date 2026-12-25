@@ -79,9 +79,95 @@ follow the vault’s publication and locked outline settings, and never write
 back to your Markdown. Keep links that explain how two ideas connect in the
 text itself.
 
+## Reading order
+
+Choose either or both settings under `site.navigation` in `twiki.config.json`.
+
+- `"pager": "course"` stops Previous and Next at the course boundaries. The
+  default, `"site"`, lets readers continue into another course.
+- `"order": "index"` makes the sidebar and pager follow generated course and
+  lecture lists. Each folder keeps its children together. A nested section
+  stays in its folder even when the course homepage links straight to it.
+  The default is `"natural"`.
+
+For other material, choose an authored guide or a generated collection per
+folder. Both work independently of the two site settings.
+
+### Follow an existing guide
+
+To reuse a reading list in Obsidian and on the site, add `navOrder: links` to
+the folder’s `index.md` or `README.md`.
+
+```markdown
+---
+title: Practice midterms
+navOrder: links
+---
+
+- [[midterm-fall-2024|Fall 2024]]
+- [[midterm-spring-2025|Spring 2025]]
+- [[midterm-fall-2025|Fall 2025]]
+```
+
+Twiki uses the first occurrence of each direct child linked at the start of a
+top-level bullet or numbered item. Heading links, attachments, later links in
+the item and links outside the folder do not set the order. A link to a child
+folder’s `index.md` or `README.md` places that whole folder in the sequence.
+Twiki warns about unlisted children and keeps them at the end in their usual
+order. The list appears once, as written. Only readers who can open the guide
+get its reading order.
+
+### Generate a collection
+
+To let Twiki build the list, give `homework/index.md` this frontmatter.
+
+```yaml
+---
+title: Homework
+layout: collection
+section: 2
+---
+```
+
+Twiki lists sibling notes and indexes one folder down. Give a child index its
+own `layout: collection` to continue another level. The authored body stays on
+the page. Here is an example assignment in `homework/`.
+
+```yaml
+---
+title: Graph transformations and symmetry
+navTitle: Graph transformations
+group: Functions
+number: "3.4A"
+order: 7
+---
+```
+
+All four navigation fields are optional. Twiki sorts by numeric `order` first,
+then by `number` and finally by label. Missing values sort last. Quote identifiers
+such as `"2.10"` to keep the trailing zero. Use `navTitle` for a shorter label
+without changing the note’s title.
+
+Entries with the same `group` stay together under a heading. Groups appear in
+the order their first entries occur. If only some entries have a group, the
+rest appear under **Other**. Locked outlines use the note title without the
+collection’s private labels, groups or numbers.
+
+The sidebar and pager follow the collection. Only give a child its own
+`section` if it should also appear on the course homepage.
+
+## Course catalog
+
+Set `layout: catalog` on a page such as the vault’s `index.md` to list the
+current reader’s courses under the same groups as the course switcher. Keep
+any introduction or other Markdown on the page. A link such as
+`[[index#Senior Year]]` can target a generated group heading on the site.
+Keep a Markdown directory if readers need it in Obsidian. The catalog is
+generated for each reader on the site and adds no links to the note graph.
+
 ## School years and other custom groups
 
-Configure `site.navigation.grouping` in `twiki.config.json`:
+Configure `site.navigation.grouping` in `twiki.config.json`.
 
 ```json
 {
