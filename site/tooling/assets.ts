@@ -22,11 +22,17 @@ import { pruneOutputs, recordOutput, removeOutput, writeChanged } from './lib/ou
 import { writeTextExports } from './lib/text-exports';
 import { buildCourseFiles } from './lib/course-files';
 import { assetSources } from './lib/asset-sources';
+import { site } from '../src/lib/config';
+import {
+	collectionGroups,
+	groupCourses,
+	headingGroups,
+	isCourse
+} from '../src/lib/course-navigation';
 import { addNotebookNavigation } from '../src/lib/notebook-nav';
 import { runtimeDataAssets, runtimeDataModuleSource } from './lib/runtime-data-modules';
-import { getManifest, resetContentCache, loadPage } from '../src/lib/server/content';
 import { createContentModel } from '../src/lib/server/content-model';
-import type { ContentManifest } from '../src/lib/types';
+import type { ContentManifest, PageDoc } from '../src/lib/types';
 
 /** Narrowed sync requires the caller to independently verify untouched outputs. */
 export async function prepareAssets(
@@ -35,7 +41,6 @@ export async function prepareAssets(
 	compiledManifest?: ContentManifest,
 	changedOutputs?: ReadonlySet<string>
 ) {
-	resetContentCache();
 	const SITE_DIR = path.resolve(import.meta.dirname, '..');
 	const GENERATED = path.join(SITE_DIR, 'build/generated');
 	const STATIC_DIR = staticDirectory(SITE_DIR);
@@ -59,11 +64,13 @@ export async function prepareAssets(
 		}
 	}
 
-	if (!existsSync(path.join(GENERATED, 'content-manifest.json'))) {
+	const manifestFile = path.join(GENERATED, 'content-manifest.json');
+	if (!existsSync(manifestFile)) {
 		throw new Error('Content must be compiled before preparing assets');
 	}
 
-	const manifest = compiledManifest ?? getManifest();
+	const manifest: ContentManifest =
+		compiledManifest ?? JSON.parse(readFileSync(manifestFile, 'utf8'));
 	const { navTree, contentEntries, displayRoute, pageSlugForRoute } = createContentModel(manifest);
 	const {
 		outputs: courseOutputs,
@@ -256,8 +263,10 @@ export async function prepareAssets(
 
 	const expected404 = new Set<string>();
 	const attrRe = /(?:href|src)="([^"]*)"/g;
-	for (const slug of Object.keys(manifest.pages)) {
-		const doc = loadPage(slug);
+	const pages = Object.keys(manifest.pages).map((slug): PageDoc =>
+		JSON.parse(readFileSync(path.join(GENERATED, 'pages', slug + '.json'), 'utf8'))
+	);
+	for (const doc of pages) {
 		for (const match of doc.html.matchAll(attrRe)) {
 			const raw = match[1];
 			if (!raw.startsWith('/') || raw.startsWith('//')) continue; // internal only
@@ -282,23 +291,30 @@ export async function prepareAssets(
 	// Missing content anchors are reported without blocking publication.
 	const pageIds = new Map<string, Set<string>>();
 	const idRe = /id="([^"]*)"/g;
-	for (const slug of Object.keys(manifest.pages)) {
-		const doc = loadPage(slug);
+	for (const doc of pages) {
 		// Locked pages render outline headings instead of the note body.
 		const ids = new Set(doc.locked ? doc.toc.map((heading) => heading.slug) : []);
 		for (const m of doc.html.matchAll(idRe)) ids.add(m[1]);
-		pageIds.set(slug, ids);
+		if (doc.catalog) {
+			const courses = navigation.filter((node) => isCourse(node, site.navigation));
+			for (const { id } of headingGroups(doc.html, groupCourses(courses, site.navigation)))
+				if (id) ids.add(id);
+		}
+		if (doc.listing?.kind === 'collection') {
+			for (const { id } of headingGroups(doc.html, collectionGroups(doc.listing.entries)))
+				if (id) ids.add(id);
+		}
+		pageIds.set(doc.slug, ids);
 	}
 
 	const missingAnchor = new Set<string>();
 	const anchorRe = /(?:href|src)="((?:\/[^"#]*)?#[^"]+)"/g;
-	for (const slug of Object.keys(manifest.pages)) {
-		const doc = loadPage(slug);
+	for (const doc of pages) {
 		for (const m of doc.html.matchAll(anchorRe)) {
 			const raw = m[1];
 			if (raw.startsWith('//')) continue;
 			const hashIdx = raw.indexOf('#');
-			let target = raw.slice(0, hashIdx) || `/${displayRoute(slug)}`;
+			let target = raw.slice(0, hashIdx) || `/${displayRoute(doc.slug)}`;
 			let id = raw.slice(hashIdx + 1);
 			if (id.startsWith('page=')) continue; // PDF page anchors pass raw
 			try {

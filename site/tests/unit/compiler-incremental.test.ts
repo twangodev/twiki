@@ -16,6 +16,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createContentModel } from '../../src/lib/server/content-model';
+import type { ContentManifest } from '../../src/lib/types';
 import { compileContent } from '../../tooling/compiler';
 
 function fixture() {
@@ -89,6 +91,8 @@ function fixture() {
 				})
 		);
 	};
+	const manifest = (): ContentManifest =>
+		JSON.parse(readFileSync(path.join(site, 'build/generated/content-manifest.json'), 'utf8'));
 	const reference = async (publicEdition = false) => {
 		const destination = path.join(root, 'reference');
 		mkdirSync(destination, { recursive: true });
@@ -103,6 +107,7 @@ function fixture() {
 		write,
 		run,
 		pages,
+		manifest,
 		reference,
 		cleanup: () => rmSync(root, { recursive: true, force: true })
 	};
@@ -770,6 +775,27 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 			{ slug: 'course/lectures/', title: 'Lectures' }
 		]);
 		expect(page('lectures/index').listing).toBeUndefined();
+
+		writeFileSync(
+			path.join(f.root, 'twiki.config.json'),
+			JSON.stringify({
+				version: 1,
+				site: { navigation: { order: 'index' } }
+			})
+		);
+		f.write('exams/practice/z.md', '---\nsection: 3\n---\n# Zulu\n');
+		f.write('exams/practice/a.md', '---\nsection: 4\n---\n# Alpha\n');
+		f.git(f.course, 'add', 'exams');
+		await f.run();
+		const course = createContentModel(f.manifest()).navTree()[0];
+		expect(course.children.slice(0, 3).map((node) => node.segment)).toEqual([
+			'README',
+			'lectures',
+			'exams'
+		]);
+		const practice = course.children[2].children[0];
+		expect(practice.children.map((node) => node.segment)).toEqual(['z', 'a']);
+
 		writeFileSync(
 			path.join(f.root, 'twiki.config.json'),
 			JSON.stringify({
@@ -783,6 +809,78 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 		await f.run(true, true);
 		expect(page('README').listing.entries).toEqual([]);
 		expect(page('README').links).toEqual([]);
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);
+
+test('guide and collection order follows edits without exposing private labels or link order', async () => {
+	const f = fixture();
+	try {
+		f.write(
+			'README.md',
+			'---\nnavOrder: links\n---\n[[unrelated]]\n\n- [[target#Details]]\n- [[works/index]] · [[source]]\n- [[target]]\n- [[works/index]]\n'
+		);
+		f.write('works/index.md', '---\nlayout: collection\n---\nKeep this introduction.\n');
+		f.write('works/a.md', '---\nnumber: "2.10"\nnavTitle: Short\ngroup: Rules\n---\n# Alpha\n');
+		f.write('works/z.md', '---\nnumber: "2.9"\ngroup: Rules\n---\n# Zero\n');
+		f.write('works/unit/README.md', '---\ntitle: Chapters 1–6\nnumber: "1–6"\norder: 1\n---\n');
+		f.write('works/unit/extra.md', '# Inside\n');
+		f.write('publish.yaml', 'include: [works/index.md, works/z.md]\n');
+		f.git(f.course, 'add', '.');
+		const compileNavigation = async (publicEdition = false) => {
+			await f.run(true, publicEdition);
+			const manifest = f.manifest();
+			const course = createContentModel(manifest).navTree()[0];
+			const works = course.children.find((child) => child.segment === 'works')!;
+			const page = JSON.parse(f.pages()['course/works/index.json']);
+			const graphTargets = manifest.graph.links
+				.filter((link) => link.source === 'course/README')
+				.map((link) => link.target);
+			return { course, works, page, graphTargets };
+		};
+		const { course, works, page } = await compileNavigation();
+		expect(course.children.map((node) => node.segment)).toEqual([
+			'README',
+			'works',
+			'target',
+			'source',
+			'unrelated'
+		]);
+		expect(works.children.map((node) => node.route)).toEqual([
+			'/course/works/unit/README',
+			'/course/works/z',
+			'/course/works/a'
+		]);
+		expect(works.children[0].children.map((node) => node.segment)).toEqual(['extra']);
+		expect(page.links).toEqual(['course/works/unit/README', 'course/works/z', 'course/works/a']);
+		expect(page.html).toContain('Keep this introduction.');
+		expect(works.children.map((node) => node.title)).toEqual([
+			'Chapters 1–6',
+			'2.9 — Zero',
+			'2.10 — Short'
+		]);
+		f.write(
+			'works/a.md',
+			'---\norder: 0\nnavTitle: Private label\ngroup: Private group\n---\n# Alpha\n'
+		);
+		const edited = await compileNavigation();
+		expect(edited.works.children[0].title).toBe('Private label');
+		expect(edited.course.children.map((node) => node.segment)).toEqual(
+			course.children.map((node) => node.segment)
+		);
+		f.write(
+			'README.md',
+			'---\nnavOrder: links\n---\n1. [[target]]\n2. [[source]]\n3. [[works/index]]\n'
+		);
+		expect((await compileNavigation()).course.children[1].segment).toBe('target');
+		const restricted = await compileNavigation(true);
+		expect(restricted.course.children[0].segment).toBe('works');
+		expect(restricted.graphTargets).toEqual(['course/source', 'course/target', 'course/works/']);
+		expect(restricted.works.children[0].segment).toBe('z');
+		expect(restricted.page.listing.entries[1]).toEqual({ slug: 'course/works/a', title: 'Alpha' });
+		expect(restricted.works.children[1].title).toBe('Alpha');
+		await f.reference(true);
 	} finally {
 		f.cleanup();
 	}

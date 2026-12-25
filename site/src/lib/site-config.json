@@ -13,6 +13,8 @@
   "language": "en",
   "navigation": {
     "mode": "courses",
+    "pager": "site",
+    "order": "natural",
     "grouping": {
       "mode": "semester",
       "groups": [],

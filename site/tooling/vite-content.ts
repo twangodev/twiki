@@ -80,11 +80,8 @@ export function content(): Plugin {
 					const recovered = Boolean(failure) || earlyFailure;
 					failure = undefined;
 					if (!changed?.size && !recovered) return;
-					const reader = path.resolve(server.config.root, 'src/lib/server/content.ts');
 					const generated = path.resolve(server.config.root, 'src/lib/generated') + path.sep;
 					for (const environment of Object.values(server.environments)) {
-						for (const module of environment.moduleGraph.getModulesByFile(reader) ?? [])
-							environment.moduleGraph.invalidateModule(module);
 						for (const file of changed ?? []) {
 							if (!file.startsWith(generated)) continue;
 							for (const module of environment.moduleGraph.getModulesByFile(file) ?? [])
@@ -94,8 +91,7 @@ export function content(): Plugin {
 					const assetRoot = compiledAssetsDirectory(server.config.root) + path.sep;
 					const filesRoot = courseFilesDirectory(server.config.root) + path.sep;
 					const changedAsset = [...(changed ?? [])].some(
-						(file) =>
-							file.startsWith(assetRoot) && !file.startsWith(filesRoot)
+						(file) => file.startsWith(assetRoot) && !file.startsWith(filesRoot)
 					);
 					// Browsers cache image/PDF URLs independently of SvelteKit's page data.
 					if (changedAsset) server.ws.send({ type: 'full-reload' });

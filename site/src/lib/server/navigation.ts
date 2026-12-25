@@ -5,7 +5,7 @@ import type { NavNode } from '../types';
 type PageLink = { title: string; route: string };
 
 export interface NavigationView {
-	courses: (PageLink & { segment: string })[];
+	courses: (PageLink & { segment: string; locked?: boolean })[];
 	workspaceLinks: (PageLink & { segment: string })[];
 	course?: NavNode;
 	previousPage?: PageLink;
@@ -17,31 +17,28 @@ function normalizeRoute(route: string) {
 	return path.replace(/\/$/, '') || '/';
 }
 
+function courseOverview(node: NavNode, includeIndex: boolean) {
+	const overview = node.children.find(({ segment }) => segment === 'README' || segment === 'index');
+	if (overview) return overview;
+	if (!node.children.length || (includeIndex && node.hasIndexPage))
+		return { ...node, segment: 'index', children: [] };
+}
+
 export function navigationForRoute(
 	nav: NavNode[],
 	pathname: string,
 	settings: NavigationSettings
 ): NavigationView {
 	const route = normalizeRoute(pathname);
-	const segment = decodeURI(route).split('/')[1];
+	const decoded = decodeURI(route);
+	const segment = decoded.split('/')[1];
 	const courses: NavigationView['courses'] = [];
 	const workspaceLinks: NavigationView['workspaceLinks'] = [];
+	const coursePager = settings.pager === 'course';
+	const active = nav.find((node) => node.segment === segment && isCourse(node, settings));
 	let course: NavNode | undefined;
-	for (const node of nav) {
-		if (isCourse(node, settings)) {
-			const overview = node.children.find((child) => ['README', 'index'].includes(child.segment));
-			courses.push({
-				title: node.title,
-				segment: node.segment,
-				route: overview?.route ?? node.route ?? '/'
-			});
-			if (node.segment === segment) course = node;
-		} else if (node.route) {
-			workspaceLinks.push({ title: node.title, segment: node.segment, route: node.route });
-		}
-	}
-
 	const pages = new Map<string, PageLink>();
+
 	function visit(node: NavNode) {
 		if (node.route) {
 			const path = normalizeRoute(node.route);
@@ -49,9 +46,35 @@ export function navigationForRoute(
 		}
 		for (const child of node.children) visit(child);
 	}
-	for (const node of nav) visit(node);
+
+	for (const node of nav) {
+		if (!isCourse(node, settings)) {
+			if (node.route)
+				workspaceLinks.push({ title: node.title, segment: node.segment, route: node.route });
+			if (!coursePager || !active) visit(node);
+			continue;
+		}
+
+		const overviewFirst = coursePager || settings.order === 'index' || !!node.hasReadingOrder;
+		const overview = courseOverview(node, overviewFirst);
+		courses.push({
+			title: node.title,
+			segment: node.segment,
+			route: overview?.route ?? node.route ?? '/',
+			locked: (overview ?? node).locked
+		});
+		if (coursePager && node !== active) continue;
+
+		const children = overview
+			? [overview, ...node.children.filter((child) => child !== overview)]
+			: node.children;
+		if (node === active) course = { ...node, children };
+		if (overviewFirst && overview) {
+			for (const child of children) visit(child);
+		} else visit(node);
+	}
 	const ordered = [...pages.values()];
-	const position = ordered.findIndex((page) => page.route === route);
+	const position = ordered.findIndex((page) => page.route === route || page.route === decoded);
 
 	return {
 		courses,

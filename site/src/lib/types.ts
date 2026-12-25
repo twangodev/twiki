@@ -5,13 +5,14 @@
 
 /** A node in the sidebar navigation tree (Explorer). */
 export interface NavNode {
+	hasIndexPage?: boolean;
+	hasReadingOrder?: boolean;
 	/** Executable worksheet or its file-browser folder, shown in Notes. */
 	notebook?: boolean;
 	locked?: boolean;
 	title: string;
 	/** Route if this node is itself a page (folder landing pages, or leaf docs). No trailing slash. */
 	route?: string;
-	/** Child nodes (sections and pages), already naturally sorted (folders first). */
 	children: NavNode[];
 	/** Segment key used for sorting/keying within its parent. */
 	segment: string;
@@ -57,6 +58,7 @@ export interface PagePublication {
 
 /** Per-page metadata as stored in `content-manifest.json` `pages`. */
 export interface ManifestPage {
+	navTitle?: string;
 	heading?: string;
 	author?: import('./metadata').ContentAuthor;
 	locked?: boolean;
@@ -85,6 +87,10 @@ export interface IndexEntry {
 	description?: string;
 }
 
+export interface CollectionEntry extends IndexEntry {
+	group?: string;
+}
+
 interface LectureEntry extends IndexEntry {
 	number: number;
 	date?: string;
@@ -92,6 +98,7 @@ interface LectureEntry extends IndexEntry {
 }
 
 export type CourseListing =
+	| { kind: 'collection'; entries: CollectionEntry[] }
 	| { kind: 'sections'; term?: string; entries: IndexEntry[] }
 	| { kind: 'lectures'; entries: LectureEntry[] };
 
@@ -117,6 +124,7 @@ export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 	recap?: string;
 	sources?: NoteProperty;
 	listing?: CourseListing;
+	catalog?: boolean;
 	html: string;
 	markdown?: string;
 	clipboardMarkdown?: string;
@@ -124,6 +132,7 @@ export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 
 /** A folder-tree node from `content-manifest.json` `tree`. */
 export interface TreeNode {
+	readingOrder?: string[];
 	/** Last path segment (`midterm-1`); root is the site name. */
 	name: string;
 	/** Full folder slug (`sp26-cs537/exams/midterm-1`); root is ``. */

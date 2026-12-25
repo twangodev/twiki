@@ -2,6 +2,7 @@
 	import LinkLock from '$lib/components/doc/LinkLock.svelte';
 	import Folder from '@lucide/svelte/icons/folder';
 	import FileText from '@lucide/svelte/icons/file-text';
+	import CourseCatalog from '$lib/components/doc/CourseCatalog.svelte';
 	import CourseIndex from '$lib/components/doc/CourseIndex.svelte';
 	import NoteProperties from '$lib/components/doc/NoteProperties.svelte';
 	import NoteActions from '$lib/components/doc/NoteActions.svelte';
@@ -80,7 +81,7 @@
 
 	{#key articleKey}
 		<article
-			class="prose dark:prose-invert max-w-none"
+			class="prose max-w-none dark:prose-invert"
 			data-pagefind-body={data.page.locked ? undefined : true}
 			data-pagefind-ignore={data.page.locked ? true : undefined}
 			{@attach enhanceArticle(articleKey)}
@@ -101,7 +102,7 @@
 			{:else if data.kind === 'page'}
 				<h1>{data.page.title}</h1>
 			{/if}
-			{#if !data.page.listing}
+			{#if !data.isIndex}
 				<div class="doc-meta" data-pagefind-ignore>
 					{#if !data.page.locked && data.page.recap}
 						<p class="pb-2 text-sm text-text/75">{data.page.recap}</p>
@@ -133,8 +134,8 @@
 				{/if}
 			{:else}
 				{#if data.page.listing}
-					<CourseIndex listing={data.page.listing} />
-				{:else}
+					<CourseIndex listing={data.page.listing} html={data.page.html} />
+				{:else if !data.page.catalog}
 					{#key data.page.slug}
 						<NoteActions
 							slug={data.page.slug}
@@ -145,6 +146,9 @@
 					{/key}
 				{/if}
 				{@html body}
+				{#if data.page.catalog}
+					<CourseCatalog courses={data.navigation.courses} html={data.page.html} />
+				{/if}
 				{#if data.page.sources}
 					<section
 						aria-label="Sources"
@@ -161,7 +165,7 @@
 		<div class="mt-6"><LicenseNotice license={data.page.license} /></div>
 	{/if}
 
-	{#if !data.page.listing}
+	{#if !data.isIndex}
 		<Backlinks backlinks={data.page.backlinks} />
 	{/if}
 {:else}
@@ -173,10 +177,11 @@
 
 	<Breadcrumbs route={data.route} current={data.listing.name} />
 
-	<article class="prose dark:prose-invert max-w-none" data-pagefind-body>
+	<article class="prose max-w-none dark:prose-invert" data-pagefind-body>
 		{#if pagefindCourse}
-			<span class="hidden" data-pagefind-ignore data-pagefind-filter="course">{pagefindCourse}</span
-			>
+			<span class="hidden" data-pagefind-ignore data-pagefind-filter="course">
+				{pagefindCourse}
+			</span>
 		{/if}
 		<h1>{data.listing.name}</h1>
 		<p class="text-muted">

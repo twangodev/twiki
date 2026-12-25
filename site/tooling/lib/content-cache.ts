@@ -22,6 +22,7 @@ export interface ContentCachePage {
 	parseKey: string;
 	summary: ContentSummary;
 	outgoing: string[];
+	guideLinks?: string[];
 	transcludes: { target: string; selector?: string }[];
 	parseWarnings: string[];
 	unknownLanguages?: Record<string, number>;
@@ -345,6 +346,7 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 				typeof entry.slug === 'string'
 		) &&
 		strings(page.outgoing) &&
+		(page.guideLinks === undefined || strings(page.guideLinks)) &&
 		strings(page.parseWarnings) &&
 		strings(page.linkWarnings) &&
 		strings(page.transclusionWarnings) &&

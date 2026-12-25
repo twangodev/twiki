@@ -1,5 +1,5 @@
 import { simplifySlug, slugTag } from './slug';
-import type { CourseListing, NoteProperty, PageDoc } from '../../src/lib/types';
+import type { CollectionEntry, CourseListing, NoteProperty, PageDoc } from '../../src/lib/types';
 import type { ContentSummary } from './content-cache';
 
 type Note = Pick<ContentSummary, 'slug' | 'frontmatter' | 'title'>;
@@ -31,9 +31,12 @@ export function displayTitle(title: string, frontmatter: Record<string, unknown>
 	return number === undefined ? title : `Lecture ${number}: ${title}`;
 }
 
+function text(value: unknown) {
+	return typeof value === 'string' ? value.trim() || undefined : undefined;
+}
+
 function authoredDescription({ frontmatter }: Note) {
-	const { description } = frontmatter;
-	return typeof description === 'string' ? description.trim() || undefined : undefined;
+	return text(frontmatter.description);
 }
 
 function lectureDate(value: unknown) {
@@ -75,11 +78,77 @@ function lectureListing(
 	return { kind: 'lectures', entries };
 }
 
+function collectionChildren(folder: string, catalog: Note[]) {
+	const children = new Map<string, Note>();
+	for (const note of catalog) {
+		if (!note.slug.startsWith(folder)) continue;
+		const [name, landing, deeper] = note.slug.slice(folder.length).split('/', 3);
+		if (deeper) continue;
+		if (!landing) {
+			if (name !== 'index' && name !== 'README') children.set(name, note);
+		} else if (landing === 'index' || (landing === 'README' && !children.has(name + '/'))) {
+			children.set(name + '/', note);
+		}
+	}
+	return children.values();
+}
+
+const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+function numberedLabel(label: string, number?: string) {
+	if (!number) return label;
+	const words = label.split(/[\s#():]+/);
+	const hasNumber = words.some(
+		(word) =>
+			word === number ||
+			word === number + '.' ||
+			word.startsWith(number + '–') ||
+			word.startsWith(number + '—')
+	);
+	return hasNumber ? label : `${number} — ${label}`;
+}
+
+function collectionListing(
+	folder: string,
+	catalog: Note[],
+	readable: ReadonlySet<string>
+): CourseListing {
+	const items = Array.from(collectionChildren(folder, catalog), (note) => {
+		const slug = simplifySlug(note.slug);
+		const fields: Record<string, unknown> = readable.has(note.slug) ? note.frontmatter : {};
+		const order =
+			typeof fields.order === 'number' && Number.isFinite(fields.order) ? fields.order : Infinity;
+		const number =
+			typeof fields.number === 'number' && Number.isFinite(fields.number)
+				? String(fields.number)
+				: text(fields.number);
+		const entry: CollectionEntry = {
+			slug,
+			title: numberedLabel(text(fields.navTitle) ?? note.title, number),
+			group: text(fields.group),
+			description: text(fields.description)
+		};
+		return { order, number, entry };
+	});
+	items.sort(
+		(a, b) =>
+			a.order - b.order ||
+			Number(!a.number) - Number(!b.number) ||
+			natural.compare(a.number ?? '', b.number ?? '') ||
+			natural.compare(a.entry.title, b.entry.title) ||
+			a.entry.slug.localeCompare(b.entry.slug)
+	);
+	const groups = Map.groupBy(items, ({ entry }) => entry.group);
+	return { kind: 'collection', entries: [...groups.values()].flat().map(({ entry }) => entry) };
+}
+
 export function courseListing(
 	page: Note,
 	catalog: Note[],
 	readable: ReadonlySet<string>
 ): CourseListing | undefined {
+	if (page.frontmatter.layout === 'collection' && /(^|\/)index$/.test(page.slug))
+		return collectionListing(folderOf(page), catalog, readable);
 	if (page.frontmatter.layout === 'lectures' && /(^|\/)index$/.test(page.slug))
 		return lectureListing(folderOf(page), catalog, readable);
 	if (!isCourseHome(page)) return;
@@ -109,16 +178,21 @@ export function courseListing(
 export function noteDetails(
 	page: Note,
 	properties: NoteProperty[],
-	folders: string[]
-): Pick<PageDoc, 'recap' | 'sources' | 'properties'> {
-	if (!folders.some((folder) => page.slug.startsWith(folder))) {
-		return properties.length ? { properties } : {};
-	}
-
-	const recap = authoredDescription(page);
-	const sources = properties.find(({ name }) => name === 'sources');
-	const other = properties.filter(({ name }) => !['sources', 'layout', 'section'].includes(name));
+	folders: string[],
+	inCollection = false
+): Pick<PageDoc, 'recap' | 'sources' | 'properties' | 'catalog'> {
+	const inCourse = folders.some((folder) => page.slug.startsWith(folder));
+	const catalog = page.frontmatter.layout === 'catalog';
+	const recap = inCourse && authoredDescription(page);
+	const sources = inCourse && properties.find(({ name }) => name === 'sources');
+	const other = properties.filter(({ name }) => {
+		if (name === 'layout' && (inCourse || catalog || page.frontmatter.layout === 'collection'))
+			return false;
+		if (inCourse && (name === 'sources' || name === 'section')) return false;
+		return !inCollection || !['order', 'number', 'group'].includes(name);
+	});
 	return {
+		...(catalog && { catalog }),
 		...(recap && { recap }),
 		...(sources && { sources }),
 		...(other.length && { properties: other })

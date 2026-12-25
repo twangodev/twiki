@@ -45,6 +45,14 @@ export const navigationSchema = z.strictObject({
 		.enum(['courses', 'sections'])
 		.default('courses')
 		.describe('Course navigation or general documentation sections.'),
+	pager: z
+		.enum(['site', 'course'])
+		.default('site')
+		.describe('Limit Previous and Next to one course or traverse the whole site.'),
+	order: z
+		.enum(['natural', 'index'])
+		.default('natural')
+		.describe('Sort the sidebar and pager naturally or follow generated indexes.'),
 	grouping: groupingSchema
 		.default(groupingSchema.parse({}))
 		.describe('Course grouping independent of folder organization.'),
@@ -67,7 +75,13 @@ export const repositoryUrlSchema = z
 		'Must be an HTTPS GitHub repository URL'
 	);
 export const siteSchema = z.strictObject({
-	favicon: z.string().min(1).optional().describe('Path to a custom ICO favicon, relative to the project root. Omit to use the Twiki favicon.'),
+	favicon: z
+		.string()
+		.min(1)
+		.optional()
+		.describe(
+			'Path to a custom ICO favicon, relative to the project root. Omit to use the Twiki favicon.'
+		),
 	name: z.string().default('twiki').describe('Site name shown in navigation.'),
 	title: z.string().default('twiki').describe('Default page title.'),
 	url: z
