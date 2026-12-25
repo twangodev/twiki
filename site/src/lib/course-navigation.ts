@@ -102,12 +102,12 @@ export function collectionGroups(entries: CollectionEntry[]) {
 	return new Map([...groups].map(([group, items]) => [group ?? fallback, items] as const));
 }
 
-/** Respect IDs already used by the authored body, including a single heading omitted from the TOC. */
-export function groupHeadingIds(html: string, labels: Iterable<string | undefined>) {
+export function headingGroups<T>(html: string, groups: Iterable<[string | undefined, T[]]>) {
 	const slugger = new Slugger();
-	for (const [, id] of html.matchAll(/\sid="([^"]+)"/g)) slugger.slug(id, true);
-	const ids = new Map<string, string>();
-	for (const label of labels)
-		if (label && !ids.has(label)) ids.set(label, slugger.slug(label) || slugger.slug('group'));
-	return ids;
+	for (const [, id] of html.matchAll(/\sid="([^"]+)"/g)) slugger.occurrences[id] = 0;
+	return Array.from(groups, ([label, entries]) => ({
+		label,
+		entries,
+		id: label ? slugger.slug(label) || slugger.slug('group') : undefined
+	}));
 }

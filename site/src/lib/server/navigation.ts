@@ -17,6 +17,13 @@ function normalizeRoute(route: string) {
 	return path.replace(/\/$/, '') || '/';
 }
 
+function courseOverview(node: NavNode, includeIndex: boolean) {
+	const overview = node.children.find(({ segment }) => segment === 'README' || segment === 'index');
+	if (overview) return overview;
+	if (!node.children.length || (includeIndex && node.hasIndexPage))
+		return { ...node, segment: 'index', children: [] };
+}
+
 export function navigationForRoute(
 	nav: NavNode[],
 	pathname: string,
@@ -48,10 +55,8 @@ export function navigationForRoute(
 			continue;
 		}
 
-		const overviewFirst = coursePager || settings.order === 'index' || node.ordered;
-		const overview =
-			node.children.find((child) => ['README', 'index'].includes(child.segment)) ??
-			(overviewFirst && node.isIndex ? { ...node, segment: 'index', children: [] } : undefined);
+		const overviewFirst = coursePager || settings.order === 'index' || !!node.hasReadingOrder;
+		const overview = courseOverview(node, overviewFirst);
 		courses.push({
 			title: node.title,
 			segment: node.segment,

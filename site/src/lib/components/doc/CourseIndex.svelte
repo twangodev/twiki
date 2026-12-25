@@ -1,9 +1,9 @@
 <script lang="ts">
 	import LinkLock from './LinkLock.svelte';
-	import { collectionGroups, groupHeadingIds } from '$lib/course-navigation';
+	import { collectionGroups, headingGroups } from '$lib/course-navigation';
 	import type { CourseListing, IndexEntry } from '$lib/types';
 
-	const { listing, html = '' }: { listing: CourseListing; html?: string } = $props();
+	const { listing, html }: { listing: CourseListing; html: string } = $props();
 	const lectureDate = new Intl.DateTimeFormat('en-US', {
 		month: 'short',
 		day: 'numeric',
@@ -15,10 +15,10 @@
 	}
 </script>
 
-{#snippet entryDetails(entry: IndexEntry & { navTitle?: string }, date?: string)}
+{#snippet entryDetails(entry: IndexEntry, date?: string)}
 	<div class="flex items-baseline justify-between gap-3">
 		<a class="internal text-base/6 font-semibold hover:underline" href={href(entry.slug)}>
-			{entry.navTitle ?? entry.title}{#if entry.locked}<LinkLock />{/if}
+			{entry.title}{#if entry.locked}<LinkLock />{/if}
 		</a>
 		{#if date}
 			<time class="shrink-0 text-sm text-text/75 tabular-nums" datetime={date}>
@@ -81,13 +81,11 @@
 		</table>
 	{/if}
 {:else if listing.kind === 'collection'}
-	{@const groups = collectionGroups(listing.entries)}
-	{@const ids = groupHeadingIds(html, groups.keys())}
-	{#each groups as [group, entries] (group)}
-		{#if group}
-			<h2 id={ids.get(group)}>{group}</h2>
+	{#each headingGroups(html, collectionGroups(listing.entries)) as { label, id, entries } (label)}
+		{#if label}
+			<h2 {id}>{label}</h2>
 		{/if}
-		{@render entryList(entries, group ?? 'Collection')}
+		{@render entryList(entries, label ?? 'Collection')}
 	{/each}
 {:else}
 	{#if listing.term}

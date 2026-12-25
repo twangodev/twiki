@@ -28,7 +28,8 @@ export const load: PageServerLoad = async ({ params, platform, depends }) => {
 		} = await withLinkLocks(await content.page(slug), model, lockIcon);
 		const toc: TocEntry[] = page.toc.map((t) => ({ id: t.slug, text: t.text, level: t.depth + 1 }));
 		const clipboardMarkdown = attributedMarkdown(noteMarkdown, page.license);
-		return { kind: 'page' as const, route, page, toc, clipboardMarkdown };
+		const isIndex = Boolean(page.listing || page.catalog);
+		return { kind: 'page' as const, route, page, isIndex, toc, clipboardMarkdown };
 	}
 	const listing = model.folderListing(route);
 	if (listing) return { kind: 'folder' as const, route, listing, toc: [] as TocEntry[] };

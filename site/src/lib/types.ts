@@ -5,17 +5,14 @@
 
 /** A node in the sidebar navigation tree (Explorer). */
 export interface NavNode {
-	/** A real index page occupies the folder route. */
-	isIndex?: boolean;
-	/** This branch has a reading order that takes precedence over natural sorting. */
-	ordered?: boolean;
+	hasIndexPage?: boolean;
+	hasReadingOrder?: boolean;
 	/** Executable worksheet or its file-browser folder, shown in Notes. */
 	notebook?: boolean;
 	locked?: boolean;
 	title: string;
 	/** Route if this node is itself a page (folder landing pages, or leaf docs). No trailing slash. */
 	route?: string;
-	/** Child nodes (sections and pages), in reading order. */
 	children: NavNode[];
 	/** Segment key used for sorting/keying within its parent. */
 	segment: string;
@@ -91,9 +88,7 @@ export interface IndexEntry {
 }
 
 export interface CollectionEntry extends IndexEntry {
-	number?: string;
 	group?: string;
-	navTitle?: string;
 }
 
 interface LectureEntry extends IndexEntry {
@@ -137,7 +132,6 @@ export interface PageDoc extends Omit<ManifestPage, 'backlinks'> {
 
 /** A folder-tree node from `content-manifest.json` `tree`. */
 export interface TreeNode {
-	/** Ordered direct child segments from this edition's readable indexes. */
 	readingOrder?: string[];
 	/** Last path segment (`midterm-1`); root is the site name. */
 	name: string;

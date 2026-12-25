@@ -21,7 +21,7 @@ describe('course navigation grouping', () => {
 			{ segment: 'README', title: 'Java', route: '/java/README', children: [], locked: true }
 		];
 		const second = course('physics');
-		second.isIndex = true;
+		second.hasIndexPage = true;
 		second.children = [{ segment: 'lab', title: 'Lab', route: '/physics/lab', children: [] }];
 		const nav = [
 			first,

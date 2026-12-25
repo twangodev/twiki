@@ -1,24 +1,18 @@
 <script lang="ts">
 	import { site } from '$lib/config';
-	import { courseLabel, groupCourses, groupHeadingIds } from '$lib/course-navigation';
+	import { courseLabel, groupCourses, headingGroups } from '$lib/course-navigation';
 	import type { NavigationView } from '$lib/server/navigation';
 	import LinkLock from './LinkLock.svelte';
 
 	const { courses, html }: { courses: NavigationView['courses']; html: string } = $props();
-	const groups = $derived(groupCourses(courses, site.navigation));
-	const ids = $derived(
-		groupHeadingIds(
-			html,
-			groups.map(([name]) => name)
-		)
-	);
+	const groups = $derived(headingGroups(html, groupCourses(courses, site.navigation)));
 </script>
 
 {#if groups.length}
 	<nav aria-label={site.navigation.all}>
-		{#each groups as [name, entries] (name)}
-			{#if name}
-				<h2 id={ids.get(name)}>{name}</h2>
+		{#each groups as { label, id, entries } (label)}
+			{#if label}
+				<h2 {id}>{label}</h2>
 			{/if}
 			<ul>
 				{#each entries as course (course.segment)}

@@ -45,7 +45,7 @@ export function addNotebookNavigation(nav: NavNode[], course: string, files: Cou
 	}
 	function sort(parent: NavNode) {
 		const nodes = parent.children;
-		if (!parent.ordered)
+		if (!parent.hasReadingOrder)
 			nodes.sort(
 				(a, b) =>
 					Number(!!b.children.length) - Number(!!a.children.length) ||

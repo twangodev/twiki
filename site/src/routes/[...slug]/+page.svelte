@@ -25,7 +25,6 @@
 
 	const { data }: Props = $props();
 
-	const isIndex = $derived(data.kind === 'page' && Boolean(data.page.listing || data.page.catalog));
 	const articleKey = $derived(data.kind === 'page' ? JSON.stringify(data.page) : '');
 
 	const canonical = $derived(data.route === '' ? '/' : `/${data.route}`);
@@ -103,7 +102,7 @@
 			{:else if data.kind === 'page'}
 				<h1>{data.page.title}</h1>
 			{/if}
-			{#if !isIndex}
+			{#if !data.isIndex}
 				<div class="doc-meta" data-pagefind-ignore>
 					{#if !data.page.locked && data.page.recap}
 						<p class="pb-2 text-sm text-text/75">{data.page.recap}</p>
@@ -166,7 +165,7 @@
 		<div class="mt-6"><LicenseNotice license={data.page.license} /></div>
 	{/if}
 
-	{#if !isIndex}
+	{#if !data.isIndex}
 		<Backlinks backlinks={data.page.backlinks} />
 	{/if}
 {:else}
