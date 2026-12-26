@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/twangodev/twiki/compare/v0.20.0...v0.21.0) (2026-12-26)
+
+
+### Features
+
+* render TikZ diagrams as self-contained SVGs at build time ([5db7b65](https://github.com/twangodev/twiki/commit/5db7b65c694cde6dd24f4c98107e4a63c614e4ea))
+
 ## [0.20.0](https://github.com/twangodev/twiki/compare/v0.19.0...v0.20.0) (2026-12-26)
 
 
