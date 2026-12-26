@@ -60,11 +60,12 @@ test('license metadata records attribution without granting public access', () =
 		changes: 'Reformatted as Markdown.'
 	};
 	const policy = parsePublishPolicy(JSON.stringify({ include: [], license }));
-	expect(policy.license).toEqual({ notice: license });
+	expect(policy.licenses).toEqual([{ notice: license }]);
 	expect(publicationDecision('notes.md', policy).public).toBe(false);
 	for (const invalid of [
 		null,
 		'CC BY',
+		[license, { ...license, include: ['../other-course/**'] }],
 		{},
 		{ ...license, typo: true },
 		{ ...license, attribution: '' },
@@ -85,7 +86,7 @@ test('license globs apply to course-relative paths independently of publication'
 	const project = resolveProject(fixture.repo, fixture.repo, {});
 	const file = 'content/sp99-cs101/publish.yaml';
 	const source = fs.readFileSync(path.join(fixture.repo, file), 'utf8');
-	const license = parsePublishPolicy(source).license?.notice;
+	const license = parsePublishPolicy(source).licenses[0].notice;
 	try {
 		fixture.write(
 			file,
@@ -103,6 +104,30 @@ test('license globs apply to course-relative paths independently of publication'
 		expect(resolvePublication('sp99-cs101/notes/public.md').public).toBe(true);
 		expect(resolvePublication('sp99-cs101/notes/slides.md').public).toBe(false);
 		expect(resolvePublication('sp99-cs101/p01/Main.java').public).toBe(true);
+	} finally {
+		fs.rmSync(fixture.repo, { recursive: true, force: true });
+	}
+});
+
+test('the first matching license applies without changing access', () => {
+	const fixture = publicationFixture();
+	try {
+		const project = resolveProject(fixture.repo, fixture.repo, {});
+		const file = 'content/sp99-cs101/publish.yaml';
+		const source = fs.readFileSync(path.join(fixture.repo, file), 'utf8');
+		const { notice } = parsePublishPolicy(source).licenses[0];
+		const license = [
+			{ ...notice, name: 'Book', include: ['notes/book/**'] },
+			{ ...notice, name: 'Lectures', include: ['notes/**'] }
+		];
+		fixture.write(file, JSON.stringify({ include: ['notes/public.md'], license }));
+		const resolve = courseLicenseResolver(fixture.repo, project);
+		expect(resolve('sp99-cs101/notes/book/chapter.md')?.name).toBe('Book');
+		expect(resolve('sp99-cs101/notes/public.md')?.name).toBe('Lectures');
+		expect(resolve('sp99-cs101/README.md')).toBeUndefined();
+		expect(
+			publicationResolver(fixture.repo, project)('sp99-cs101/notes/book/chapter.md').public
+		).toBe(false);
 	} finally {
 		fs.rmSync(fixture.repo, { recursive: true, force: true });
 	}

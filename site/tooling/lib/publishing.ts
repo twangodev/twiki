@@ -20,7 +20,7 @@ interface LicensePolicy {
 export interface PublishPolicy {
 	include: string[];
 	exclude: string[];
-	license?: LicensePolicy;
+	licenses: LicensePolicy[];
 }
 
 function parsePatterns(patterns: unknown, key: string): string[] {
@@ -79,6 +79,11 @@ function parseLicense(value: unknown): LicensePolicy {
 		: { notice };
 }
 
+function parseLicenses(value: unknown): LicensePolicy[] {
+	if (value === undefined) return [];
+	return (Array.isArray(value) ? value : [value]).map(parseLicense);
+}
+
 export function parsePublishPolicy(source: string): PublishPolicy {
 	const document = parseDocument(source, { uniqueKeys: true, merge: false });
 	if (document.errors.length || document.warnings.length)
@@ -93,7 +98,7 @@ export function parsePublishPolicy(source: string): PublishPolicy {
 	return {
 		include: parsePatterns(value.include, 'include'),
 		exclude: Object.hasOwn(value, 'exclude') ? parsePatterns(value.exclude, 'exclude') : [],
-		...(Object.hasOwn(value, 'license') ? { license: parseLicense(value.license) } : {})
+		licenses: parseLicenses(value.license)
 	};
 }
 
@@ -209,11 +214,11 @@ export function courseLicenseResolver(repo: string, project = resolveProject(pro
 	const policies = coursePolicies(repo, project);
 	return (relative: string) => {
 		const { directory, file } = policyPath(relative);
-		const license = policies.get(directory)?.license;
-		if (
-			license &&
-			(!license.include || license.include.some((pattern) => path.posix.matchesGlob(file, pattern)))
-		)
-			return license.notice;
+		return policies
+			.get(directory)
+			?.licenses.find(
+				({ include }) =>
+					!include || include.some((pattern) => path.posix.matchesGlob(file, pattern))
+			)?.notice;
 	};
 }

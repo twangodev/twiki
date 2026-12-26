@@ -17,10 +17,26 @@ root files, and one in each top-level folder for that folder's contents. Each
 policy matches paths relative to its location. Git discovery requires tracked
 policies. Review the rules and test the resulting public edition before deployment.
 
-Use `license.include` to show the attribution for a collection within a course,
-such as `["textbook/*.md"]`. It accepts the same relative path patterns as the
-publication rules. An omitted `license.include` gives the entire course the
-license notice. The license settings do not grant public access.
+Use `license` for one attribution notice or a list of notices. Twiki uses the
+first notice whose `include` patterns match the file. A notice without `include`
+matches every file, so put a course-wide default last. License rules never grant
+public access.
+
+```yaml
+include: [README.md]
+license:
+  - include: ["textbook/**"]
+    name: CC BY 4.0
+    url: https://creativecommons.org/licenses/by/4.0/
+    attribution: Example textbook by A. Author
+    source: https://example.org/book
+    changes: Converted to Markdown.
+  - include: ["lectures/**"]
+    name: CC BY-SA 4.0
+    url: https://creativecommons.org/licenses/by-sa/4.0/
+    attribution: Lecture slides by B. Author
+    source: https://example.org/slides
+```
 
 Set `showLockedOutlines` to `false` to omit private note titles, outlines, and
 filenames from public navigation, the file browser, and search. Review links and
