@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 declare module 'hast' {
@@ -84,7 +83,7 @@ if (import.meta.main) {
 		});
 		const outlined = themedSvg(drawing.toString());
 		if (Buffer.byteLength(outlined) > maxOutputBytes) throw new Error('TikZ output exceeds 2 MiB');
-		writeFileSync(1, outlined);
+		await Bun.write(Bun.stdout, outlined);
 	} catch (error) {
 		console.error(diagnostic || (error instanceof Error ? error.message : String(error)));
 		process.exitCode = 1;
