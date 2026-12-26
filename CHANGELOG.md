@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/twangodev/twiki/compare/v0.22.0...v0.22.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* flush large TikZ diagrams before the renderer exits ([c186ff0](https://github.com/twangodev/twiki/commit/c186ff0852a97d8af806fcd2b5a8fe6923f366d9))
+
 ## [0.22.0](https://github.com/twangodev/twiki/compare/v0.21.0...v0.22.0) (2026-12-26)
 
 
