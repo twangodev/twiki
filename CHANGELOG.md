@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/twangodev/twiki/compare/v0.21.0...v0.22.0) (2026-12-26)
+
+
+### Features
+
+* match TikZ diagrams to the site theme and print on white ([b48a292](https://github.com/twangodev/twiki/commit/b48a2928ad048f26e16cb0ed08c4ed8882d669ea))
+
 ## [0.21.0](https://github.com/twangodev/twiki/compare/v0.20.0...v0.21.0) (2026-12-26)
 
 
