@@ -13,7 +13,7 @@
 	import ContentMeta from '$lib/components/doc/ContentMeta.svelte';
 	import LicenseNotice from '$lib/components/doc/LicenseNotice.svelte';
 	import LockedContent from '$lib/components/doc/LockedContent.svelte';
-	import { enhanceArticle } from '$lib/components/doc/enhancements';
+	import { enhanceArticle, tikzTheme } from '$lib/components/doc/enhancements';
 	import { linkPopovers } from '$lib/components/popover';
 	import type { PageData } from './$types';
 	import { canonicalUrl, curator, noteSchema, pageAuthor } from '$lib/metadata';
@@ -85,6 +85,7 @@
 			data-pagefind-body={data.page.locked ? undefined : true}
 			data-pagefind-ignore={data.page.locked ? true : undefined}
 			{@attach enhanceArticle(articleKey)}
+			{@attach tikzTheme}
 			{@attach linkPopovers(articleKey)}
 		>
 			{#if data.route !== ''}

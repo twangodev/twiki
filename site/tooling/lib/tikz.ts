@@ -11,6 +11,31 @@ declare module 'hast' {
 const maxSourceBytes = 64 * 1024;
 const maxOutputBytes = 2 * 1024 * 1024;
 
+const darkPalette = {
+	'#000000': '#e8e5df',
+	'#ffffff': '#1a1916',
+	'#17324d': '#e5eff8',
+	'#52687c': '#a3b8ca',
+	'#e0f2fe': '#203850',
+	'#087e83': '#5be2df',
+	'#e7f3f3': '#153739',
+	'#c23b32': '#ff9289',
+	'#086ba8': '#79c6ff',
+	'#fff2ba': '#534522',
+	'#0000ff': '#86aaff'
+};
+
+function themedSvg(svg: string) {
+	const rules = ['svg{background:white}', 'svg:target{background:#1a1916}'];
+	for (const [light, dark] of Object.entries(darkPalette)) {
+		for (const paint of ['fill', 'stroke']) {
+			const selector = `${paint}="${light}"`;
+			if (svg.includes(selector)) rules.push(`svg:target [${selector}]{${paint}:${dark}}`);
+		}
+	}
+	return svg.replace('<svg ', '<svg id="dark" ').replace('>', `><style>${rules.join('')}</style>`);
+}
+
 export function renderTikz(source: string): string {
 	if (Buffer.byteLength(source) > maxSourceBytes) throw new Error('TikZ source exceeds 64 KiB');
 	const result = spawnSync(
@@ -54,11 +79,10 @@ if (import.meta.main) {
 		const svg = await dvi2svg(dvi);
 		if (Buffer.byteLength(svg) > maxOutputBytes) throw new Error('TikZ output exceeds 2 MiB');
 		if (/<image\b/i.test(svg)) throw new Error('TikZ images cannot load external files');
-		const outlined = new Resvg(svg, {
+		const drawing = new Resvg(svg, {
 			font: { loadSystemFonts: false, fontDirs: [fonts] }
-		})
-			.toString()
-			.replace('<svg ', '<svg style="background:white" ');
+		});
+		const outlined = themedSvg(drawing.toString());
 		if (Buffer.byteLength(outlined) > maxOutputBytes) throw new Error('TikZ output exceeds 2 MiB');
 		writeFileSync(1, outlined);
 	} catch (error) {

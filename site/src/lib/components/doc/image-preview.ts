@@ -14,7 +14,11 @@ export function imagePreviews(_dep: unknown): Attachment<HTMLElement> {
 			if (image.closest('a, button, [role="button"]')) continue;
 			const content = image.closest('picture') ?? image;
 			const link = document.createElement('a');
-			link.href = image.currentSrc || image.src;
+			const syncHref = () => {
+				link.href = image.currentSrc || image.src;
+			};
+			syncHref();
+			image.addEventListener('load', syncHref);
 			link.className = 'image-preview';
 			link.style.cursor = 'zoom-in';
 			link.setAttribute('aria-label', `Enlarge image${image.alt ? `: ${image.alt}` : ''}`);
@@ -126,6 +130,7 @@ export function imagePreviews(_dep: unknown): Attachment<HTMLElement> {
 			};
 			link.addEventListener('click', open);
 			cleanups.push(() => {
+				image.removeEventListener('load', syncHref);
 				link.removeEventListener('click', open);
 				link.replaceWith(content);
 			});

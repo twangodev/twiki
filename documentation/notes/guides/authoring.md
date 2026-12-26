@@ -30,6 +30,8 @@ Math uses `$x^2$` inline or double-dollar fences for blocks. Mermaid diagrams us
 
 Twiki renders fenced `tikz` blocks as diagrams by default. Add a description after `tikz` on the opening line for image alt text. Wrap your diagram in `\begin{document}` and `\end{document}` inside the fence. The bundled renderer supports TikZ, PGFPlots, Circuitikz and tikz-cd without any configuration or system TeX installation. Use only packages bundled with TikZJax.
 
+Diagrams follow the site theme and print on white. Use black for default ink or define navy `17324D`, pale blue `E0F2FE` and teal `087E83` with `\definecolor` for outlines, fills and accents. Twiki pairs these colors with lighter ink, dark fills and brighter accents in dark mode. Other custom colors keep their original values unless they have a matching palette entry.
+
 Keep the block in your Markdown so you can copy the source or edit it in Obsidian. The TikZJax community plugin can preview the same fence in Obsidian. See [[examples/connected-notes|Connected notes]] for a complete example.
 
 A home note and folder `index.md` pages make a useful map of content. Add lateral links between related pages so readers can navigate beyond the sidebar. Search and the knowledge graph use these connections.

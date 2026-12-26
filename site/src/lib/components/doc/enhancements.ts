@@ -1,6 +1,8 @@
 import type { Attachment } from 'svelte/attachments';
+import { MediaQuery } from 'svelte/reactivity';
 import { mermaidDiagrams } from '$lib/components/embeds/mermaid';
 import { imagePreviews } from './image-preview';
+import { mode } from 'mode-watcher';
 
 /**
  * Client-side enhancements applied to rendered markdown content. Each is an
@@ -15,6 +17,23 @@ import { imagePreviews } from './image-preview';
  */
 
 export { mermaidDiagrams };
+
+const printing = new MediaQuery('print');
+
+export function tikzTheme(article: HTMLElement) {
+	if (mode.current !== 'dark' || printing.current) return;
+	const sources = Array.from(
+		article.querySelectorAll<HTMLImageElement>('picture > img.tikz'),
+		(image) => {
+			const source = document.createElement('source');
+			source.media = 'screen';
+			source.srcset = image.src + '#dark';
+			image.before(source);
+			return source;
+		}
+	);
+	return () => sources.forEach((source) => source.remove());
+}
 
 /** Single entry point: applies every content enhancement to the article. */
 export function enhanceArticle(dep: unknown): Attachment<HTMLElement> {

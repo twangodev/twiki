@@ -981,14 +981,19 @@ export async function compileContent(
 			const { source } = diagram;
 			try {
 				const svg = cachedTikz(CACHE_DIR, PIPELINE_VERSION, source, () => renderTikz(source));
-				node.tagName = 'img';
-				node.properties = {
-					...node.properties,
-					alt: diagram.alt || 'TikZ diagram',
-					className: ['tikz'],
-					src: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
-				};
-				node.children = [];
+				node.tagName = 'picture';
+				node.children = [
+					{
+						type: 'element',
+						tagName: 'img',
+						properties: {
+							alt: diagram.alt || 'TikZ diagram',
+							className: ['tikz'],
+							src: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+						},
+						children: []
+					}
+				];
 			} catch (error) {
 				throw new Error(`${diagram.location}: tikz: ${(error as Error).message}`);
 			}

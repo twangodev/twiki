@@ -915,6 +915,9 @@ test('TikZ survives transclusion and copying while private diagrams stay out of 
 		const svg = Buffer.from(image[1], 'base64').toString();
 		expect(svg).toContain('<path');
 		expect(svg).not.toContain('<text');
+		expect(svg).toContain('svg:target [fill="#000000"]{fill:#e8e5df}');
+		expect(source.html).toContain('<picture');
+		expect(source.html.match(/data:image\/svg\+xml/g)).toHaveLength(1);
 		expect(readdirSync(path.join(f.site, 'build/generated/cache/tikz'))).toHaveLength(1);
 		f.write('source.md', '# Source\n');
 		f.write('target.md', '---\ntitle: Target\n---\n\n```tikz\n\\invalid\n```');

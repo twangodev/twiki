@@ -491,6 +491,12 @@
 	border-radius: 0.5rem;
 }
 
+@media screen {
+	:root.dark .prose source + img.tikz {
+		background: var(--color-bg);
+	}
+}
+
 /* Mermaid fences: styled raw-source fallback until the Islands phase hydrates
    them into rendered diagrams. */
 .prose pre:has(> code.mermaid) {
