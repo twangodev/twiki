@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { writeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 declare module 'hast' {
@@ -57,6 +58,19 @@ export function renderTikz(source: string): string {
 	return result.stdout;
 }
 
+async function writeSvg(svg: string) {
+	const bytes = Buffer.from(svg);
+	let offset = 0;
+	while (offset < bytes.length) {
+		try {
+			offset += writeSync(1, bytes, offset);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error;
+			await Bun.sleep(1);
+		}
+	}
+}
+
 if (import.meta.main) {
 	const { load, tex, dvi2svg } = await import('node-tikzjax');
 	const { Resvg } = await import('@resvg/resvg-js');
@@ -83,7 +97,7 @@ if (import.meta.main) {
 		});
 		const outlined = themedSvg(drawing.toString());
 		if (Buffer.byteLength(outlined) > maxOutputBytes) throw new Error('TikZ output exceeds 2 MiB');
-		await Bun.write(Bun.stdout, outlined);
+		await writeSvg(outlined);
 	} catch (error) {
 		console.error(diagnostic || (error instanceof Error ? error.message : String(error)));
 		process.exitCode = 1;
