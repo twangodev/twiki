@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2](https://github.com/twangodev/twiki/compare/v0.22.1...v0.22.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* resume partial TikZ writes at the correct byte ([254207f](https://github.com/twangodev/twiki/commit/254207f6b140e76de0930bc1dff7d4ee67578588))
+
 ## [0.22.1](https://github.com/twangodev/twiki/compare/v0.22.0...v0.22.1) (2026-12-26)
 
 
