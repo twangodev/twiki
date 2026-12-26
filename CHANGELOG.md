@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/twangodev/twiki/compare/v0.19.0...v0.20.0) (2026-12-26)
+
+
+### Features
+
+* resolve ordered license notices by path in publish.yaml ([f472043](https://github.com/twangodev/twiki/commit/f47204374f837924d75c683d44bf1dc215b3eeca))
+
 ## [0.19.0](https://github.com/twangodev/twiki/compare/v0.18.3...v0.19.0) (2026-12-25)
 
 
