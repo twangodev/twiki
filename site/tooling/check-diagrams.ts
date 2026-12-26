@@ -2,22 +2,18 @@ import { resolveProject } from './lib/project-config';
 import { markdownFiles } from './lib/markdown-files';
 export { markdownFiles } from './lib/markdown-files';
 import { preserveCurrency } from './lib/currency';
-import { stripObsidianComments } from './lib/comments';
-/** Validate Markdown math and render Mermaid with the site's installed engines. */
+import { diagramSource } from './lib/comments';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
 import { visit } from 'unist-util-visit';
 import katex, { type KatexOptions } from 'katex';
 import { type Browser, type Page } from '@playwright/test';
 import { launchBrowser } from './lib/browser';
+import { renderTikz } from './lib/tikz';
 
 export interface Expression {
-	kind: 'math' | 'mermaid';
+	kind: 'math' | 'mermaid' | 'tikz';
 	value: string;
 	line: number;
 	column: number;
@@ -27,24 +23,23 @@ export interface Expression {
 export function expressions(markdown: string): Expression[] {
 	// Keep original line/column positions while excluding metadata and OFM comments.
 	const blank = (s: string) => s.replace(/[^\r\n]/g, ' ');
-	const source = stripObsidianComments(
-		markdown.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)(?:\r?\n|$)/, blank),
-		true
+	const { source, tree, originalPosition } = diagramSource(
+		markdown.replace(/^---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)(?:\r?\n|$)/, blank)
 	);
-	const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMath).parse(source);
 	preserveCurrency(source)(tree);
 	const result: Expression[] = [];
 	visit(tree, (node) => {
 		if (
 			node.type === 'math' ||
 			node.type === 'inlineMath' ||
-			(node.type === 'code' && node.lang === 'mermaid')
+			(node.type === 'code' && (node.lang === 'mermaid' || node.lang === 'tikz'))
 		) {
+			const { line, column } = originalPosition(node.position!.start);
 			result.push({
-				kind: node.type === 'code' ? 'mermaid' : 'math',
+				kind: node.type === 'code' ? node.lang : 'math',
 				value: node.value,
-				line: node.position?.start.line ?? 1,
-				column: node.position?.start.column ?? 1,
+				line,
+				column,
 				display: node.type === 'math'
 			});
 		}
@@ -116,6 +111,7 @@ async function main() {
 	if (!files.length) throw new Error('No Markdown files found');
 	let math = 0,
 		mermaid = 0,
+		tikz = 0,
 		failures = 0;
 	let browser: Browser | undefined;
 	let page: Page | undefined;
@@ -132,6 +128,9 @@ async function main() {
 					if (expression.kind === 'math') {
 						math++;
 						checkMath(expression, macros);
+					} else if (expression.kind === 'tikz') {
+						tikz++;
+						renderTikz(expression.value);
 					} else {
 						mermaid++;
 						// Bound pathological diagrams; replace the page after any failure.
@@ -167,7 +166,7 @@ async function main() {
 		await browser?.close();
 	}
 	console.log(
-		`Checked ${files.length} Markdown files: ${math} math expressions, ${mermaid} Mermaid diagrams; ${failures} errors.`
+		`Checked ${files.length} Markdown files: ${math} math expressions, ${mermaid} Mermaid diagrams, ${tikz} TikZ diagrams; ${failures} errors.`
 	);
 	if (failures) process.exitCode = 1;
 }

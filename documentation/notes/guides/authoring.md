@@ -26,7 +26,11 @@ Wikilinks connect notes; aliases change the visible link text. Transclusions emb
 
 Custom YAML frontmatter appears in a **Properties** panel on readable notes. Properties support text, numbers, booleans, lists and nested mappings. Standalone HTTP(S) URLs and quoted wikilinks become links. Twiki's standard page fields, such as title and tags, keep their usual presentation. Properties on published notes are visible to anyone who can read the note.
 
-Math uses `$x^2$` inline or double-dollar fences for blocks. Mermaid diagrams use fenced `mermaid` blocks. Try [[examples/connected-notes|Connected notes]] to see these features rendered together.
+Math uses `$x^2$` inline or double-dollar fences for blocks. Mermaid diagrams use fenced `mermaid` blocks.
+
+Twiki renders fenced `tikz` blocks as diagrams by default. Add a description after `tikz` on the opening line for image alt text. Wrap your diagram in `\begin{document}` and `\end{document}` inside the fence. The bundled renderer supports TikZ, PGFPlots, Circuitikz and tikz-cd without any configuration or system TeX installation. Use only packages bundled with TikZJax.
+
+Keep the block in your Markdown so you can copy the source or edit it in Obsidian. The TikZJax community plugin can preview the same fence in Obsidian. See [[examples/connected-notes|Connected notes]] for a complete example.
 
 A home note and folder `index.md` pages make a useful map of content. Add lateral links between related pages so readers can navigate beyond the sidebar. Search and the knowledge graph use these connections.
 

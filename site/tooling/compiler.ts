@@ -37,7 +37,7 @@ import {
 	type BundledLanguage,
 	type Highlighter
 } from 'shiki';
-import type { Root as MdRoot } from 'mdast';
+import type { Code, Root as MdRoot } from 'mdast';
 import type { Element, ElementContent, Root as HtmlRoot, RootContent } from 'hast';
 
 import {
@@ -83,8 +83,10 @@ import {
 	projectIdentity
 } from './lib/project-config';
 import { contentSourceReader } from './lib/content-source';
+import { renderTikz } from './lib/tikz';
 import { renderClipboardMarkdown } from './lib/clipboard-markdown';
 import {
+	cachedTikz,
 	contentHash,
 	readContentBodies,
 	readContentIndex,
@@ -362,7 +364,7 @@ export async function compileContent(
 	}
 
 	/** Load only grammars needed by this page before highlighting its code blocks. */
-	function rehypeShiki() {
+	function rehypeShiki(tikz: Map<number, Code>, file: string, lineOffset: number) {
 		return async (tree: HtmlRoot) => {
 			const blocks: {
 				pre: Element;
@@ -380,7 +382,22 @@ export async function compileContent(
 				}
 				const code = node.children[0] as Element;
 				const classNames = (code.properties?.className ?? []) as string[];
-				if (classNames.includes('mermaid')) return; // client-side island
+				if (classNames.includes('mermaid')) return;
+				if (classNames.includes('language-tikz')) {
+					const fence = tikz.get(node.position?.start.offset ?? -1);
+					if (!fence) return;
+					const { line, column } = fence.position!.start;
+					node.data = {
+						position: {},
+						tikz: {
+							location: `${file}:${line + lineOffset}:${column}`,
+							source: fence.value,
+							alt: fence.meta
+						}
+					};
+					node.children = [];
+					return;
+				}
 				// $$ math blocks: remark-math emits <pre><code class="language-math math-display">,
 				// consumed by the math renderer downstream — leave untouched
 				if (classNames.includes('math-display') || classNames.includes('math-inline')) return;
@@ -528,7 +545,11 @@ export async function compileContent(
 		const data: Record<string, any> = { ...fmRaw };
 
 		// OFM text phase
-		const text = ofmTextTransform(content);
+		const tikz = new Map<number, Code>();
+		const text = ofmTextTransform(content, tikz);
+		const lineOffset = tikz.size
+			? raw.slice(0, raw.length - content.length).split('\n').length - 1
+			: 0;
 
 		// tags first so the inline-#tag plugin can append (fork order: FrontMatter -> AutoTag -> ... -> OFM)
 		const fmTags = coerceToArray(coalesceAliases(data, ['tags', 'tag']));
@@ -598,7 +619,7 @@ export async function compileContent(
 			.use(() => ofmYouTubeEmbed())
 			.use(rehypeSlug)
 			.use(collectToc)
-			.use(rehypeShiki)
+			.use(() => rehypeShiki(tikz, file.rel, lineOffset))
 			.use(captureDescription)
 			.use(rehypeMath, {
 				output: 'htmlAndMathml',
@@ -953,10 +974,29 @@ export async function compileContent(
 			'/' + noteRoute.split('/').map(encodeURIComponent).join('/'),
 			project.site.url
 		).href;
+		const clipboardMarkdown = renderClipboardMarkdown(tree, page.title, sourceUrl);
+		visitElements(tree, (node) => {
+			const diagram = node.data?.tikz;
+			if (!diagram) return;
+			const { source } = diagram;
+			try {
+				const svg = cachedTikz(CACHE_DIR, PIPELINE_VERSION, source, () => renderTikz(source));
+				node.tagName = 'img';
+				node.properties = {
+					...node.properties,
+					alt: diagram.alt || 'TikZ diagram',
+					className: ['tikz'],
+					src: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
+				};
+				node.children = [];
+			} catch (error) {
+				throw new Error(`${diagram.location}: tikz: ${(error as Error).message}`);
+			}
+		});
 		return {
 			html: toHtml(tree, { allowDangerousHtml: true }),
 			markdown: page.markdown,
-			clipboardMarkdown: renderClipboardMarkdown(tree, page.title, sourceUrl)
+			clipboardMarkdown
 		};
 	}
 

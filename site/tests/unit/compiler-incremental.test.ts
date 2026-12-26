@@ -885,3 +885,43 @@ test('guide and collection order follows edits without exposing private labels o
 		f.cleanup();
 	}
 }, 20_000);
+
+test('TikZ survives transclusion and copying while private diagrams stay out of public builds', async () => {
+	const f = fixture();
+	try {
+		const fence = [
+			'```tikz XOR gate',
+			'\\begin{document}',
+			'\\begin{tikzpicture}',
+			'% [[https://example.org|reference]]',
+			'\\node {$x_1 \\oplus x_2$};',
+			'\\end{tikzpicture}',
+			'\\end{document}',
+			'```'
+		].join('\n');
+		f.write('source.md', '# Source\n\n![[target]]\n');
+		f.write(
+			'target.md',
+			'# Target\n\n> [!tip] Example\n> See below.\n\n%% note %%' + fence + '\n\n^xor'
+		);
+		f.write('publish.yaml', 'include:\n  - "**"\nexclude:\n  - target.md\n');
+		await f.run();
+		const source = JSON.parse(f.pages()['course/source.json']);
+		expect(source.clipboardMarkdown.replace(/^> ?/gm, '')).toContain(fence);
+		expect(source.html).toContain('alt="XOR gate"');
+		expect(JSON.parse(f.pages()['course/target.json']).description).not.toContain('tikzpicture');
+		expect(source.html).toContain('id="xor"');
+		const image = source.html.match(/src="data:image\/svg\+xml;base64,([^"]+)"/);
+		const svg = Buffer.from(image[1], 'base64').toString();
+		expect(svg).toContain('<path');
+		expect(svg).not.toContain('<text');
+		expect(readdirSync(path.join(f.site, 'build/generated/cache/tikz'))).toHaveLength(1);
+		f.write('source.md', '# Source\n');
+		f.write('target.md', '---\ntitle: Target\n---\n\n```tikz\n\\invalid\n```');
+		await f.run(true, true);
+		expect(JSON.parse(f.pages()['course/target.json']).locked).toBe(true);
+		await expect(f.run()).rejects.toThrow('course/target.md:5:1: tikz');
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);

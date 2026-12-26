@@ -393,6 +393,16 @@ function writeCheckedPayload(cache: string, relative: string, value: object) {
 	writeOwned(cache, relative, `${payload.slice(0, -1)},"checksum":"${contentHash(payload)}"}`);
 }
 
+export function cachedTikz(cache: string, renderer: string, source: string, render: () => string) {
+	const key = contentHash(renderer + source);
+	const file = `tikz/${key}.json`;
+	const saved = readCheckedPayload(cache, file);
+	if (saved?.key === key && typeof saved.svg === 'string') return saved.svg;
+	const svg = render();
+	writeCheckedPayload(cache, file, { key, svg });
+	return svg;
+}
+
 function parsePath(key: string) {
 	if (!digest.test(key)) throw new Error('Invalid parsed content cache key');
 	return `stage1/${key.slice(0, 2)}/${key}.json`;

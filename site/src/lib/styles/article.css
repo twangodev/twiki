@@ -481,6 +481,16 @@
 	margin-left: -1.4em;
 }
 
+.prose img.tikz {
+	display: block;
+	margin: 1.25rem auto;
+	max-width: 100%;
+	height: auto;
+	padding: 0.75rem;
+	background: white;
+	border-radius: 0.5rem;
+}
+
 /* Mermaid fences: styled raw-source fallback until the Islands phase hydrates
    them into rendered diagrams. */
 .prose pre:has(> code.mermaid) {

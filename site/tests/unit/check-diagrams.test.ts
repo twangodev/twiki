@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 describe('Markdown diagram validation', () => {
-	test('extracts nested math and Mermaid with source positions, excluding metadata and code', () => {
+	test('extracts nested math, Mermaid, and TikZ with source positions, excluding metadata and code', () => {
 		const source = [
 			'---',
 			'title: "$notMath$"',
@@ -28,12 +28,25 @@ describe('Markdown diagram validation', () => {
 			'',
 			'$$',
 			'\\frac{1}{2}',
-			'$$'
+			'$$',
+			'',
+			'> ```tikz',
+			'> \\begin{tikzpicture}',
+			'> \\draw (0,0) -- (1,1);',
+			'> \\end{tikzpicture}',
+			'> ```'
 		].join('\n');
 		expect(expressions(source)).toEqual([
 			{ kind: 'math', value: 'x^2', line: 11, column: 3, display: false },
 			{ kind: 'mermaid', value: 'graph TD\nA --> B', line: 13, column: 3, display: false },
-			{ kind: 'math', value: '\\frac{1}{2}', line: 18, column: 1, display: true }
+			{ kind: 'math', value: '\\frac{1}{2}', line: 18, column: 1, display: true },
+			{
+				kind: 'tikz',
+				value: '\\begin{tikzpicture}\n\\draw (0,0) -- (1,1);\n\\end{tikzpicture}',
+				line: 22,
+				column: 3,
+				display: false
+			}
 		]);
 	});
 

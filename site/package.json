@@ -97,6 +97,7 @@
     "mime": "4.1.2",
     "miniflare": "5.20261207.1",
     "mode-watcher": "1.1.0",
+    "node-tikzjax": "1.0.5",
     "pagefind": "1.6.0",
     "photoswipe": "5.4.4",
     "pixi.js": "8.23.0",

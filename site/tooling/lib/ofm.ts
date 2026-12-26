@@ -1,4 +1,4 @@
-import { stripObsidianComments } from './comments';
+import { diagramSource, stripObsidianComments } from './comments';
 /**
  * Vendored from the wisconsin Quartz fork's `quartz/plugins/transformers/ofm.ts`,
  * reshaped as plain unified plugins for the standalone prebuild.
@@ -174,10 +174,24 @@ export function ofmCheckboxes() {
 // ---------------------------------------------------------------------------
 // text phase (fork's textTransform, applied to raw markdown after frontmatter)
 // ---------------------------------------------------------------------------
-export function ofmTextTransform(src: string): string {
-	// do comments at text level
-	src = stripObsidianComments(src);
+export function ofmTextTransform(src: string, tikz?: Map<number, Code>): string {
+	if (!tikz || !/(?:`{3,}|~{3,})[ \t]*tikz\b/.test(src))
+		return transformProse(stripObsidianComments(src));
+	const { source, tree, originalPosition } = diagramSource(src);
+	let text = '';
+	let cursor = 0;
+	visit(tree, 'code', (node) => {
+		if (node.lang !== 'tikz') return;
+		const { start, end } = node.position!;
+		text += transformProse(source.slice(cursor, start.offset));
+		tikz.set(text.length, { ...node, position: { start: originalPosition(start), end } });
+		text += source.slice(start.offset, end.offset);
+		cursor = end.offset!;
+	});
+	return text + transformProse(source.slice(cursor));
+}
 
+function transformProse(src: string) {
 	// pre-transform blockquotes
 	src = src.replace(calloutLineRegex, (value) => {
 		// force newline after title of callout

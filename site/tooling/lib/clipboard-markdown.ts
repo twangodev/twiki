@@ -24,6 +24,14 @@ export function renderClipboardMarkdown(tree: HtmlRoot, title: string, sourceUrl
 			},
 			pre: (state, element) => {
 				const code = element.children[0];
+				if (element.data?.tikz) {
+					return {
+						type: 'code',
+						lang: 'tikz',
+						meta: element.data.tikz.alt,
+						value: element.data.tikz.source
+					};
+				}
 				if (code?.type === 'element' && code.properties.className?.includes('mermaid')) {
 					return { type: 'code', lang: 'mermaid', value: hastToString(code).replace(/\n$/, '') };
 				}
