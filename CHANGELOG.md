@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.3](https://github.com/twangodev/twiki/compare/v0.22.2...v0.22.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* keep trailing numbers in image descriptions ([a26fecd](https://github.com/twangodev/twiki/commit/a26fecd322f53ccb86ec452b57f92ce57a25d5bd))
+
 ## [0.22.2](https://github.com/twangodev/twiki/compare/v0.22.1...v0.22.2) (2026-12-26)
 
 
