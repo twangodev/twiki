@@ -140,9 +140,7 @@ const blockReferenceRegex = new RegExp(/\^([-_A-Za-z0-9]+)$/g);
 const ytLinkRegex = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
 const ytPlaylistLinkRegex = /[?&]list=([^#?&]*)/;
 const videoExtensionRegex = new RegExp(/\.(mp4|webm|ogg|avi|mov|flv|wmv|mkv|mpg|mpeg|3gp|m4v)$/);
-const wikilinkImageEmbedRegex = new RegExp(
-	/^(?<alt>(?!^\d*x?\d*$).*?)?(\|?\s*?(?<width>\d+)(x(?<height>\d+))?)?$/
-);
+const imageSizeRegex = /(?:^|\|)\s*(?<width>\d+)(?:x(?<height>\d+))?$/;
 
 const mdastToHtml = (ast: PhrasingContent | Paragraph) => {
 	const hast = toHast(ast, { allowDangerousHtml: true })!;
@@ -256,10 +254,10 @@ export function ofmReplacements(data: OfmFileData) {
 					const ext: string = path.extname(fp).toLowerCase();
 					const url = slugifyFilePath(fp as FilePath);
 					if (['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg', '.webp'].includes(ext)) {
-						const match = wikilinkImageEmbedRegex.exec(alias ?? '');
-						const alt = match?.groups?.alt ?? '';
-						const width = match?.groups?.width ?? 'auto';
-						const height = match?.groups?.height ?? 'auto';
+						const size = imageSizeRegex.exec(alias ?? '');
+						const alt = alias?.slice(0, size?.index).trimEnd() ?? '';
+						const width = size?.groups?.width ?? 'auto';
+						const height = size?.groups?.height ?? 'auto';
 						return {
 							type: 'image',
 							url,
