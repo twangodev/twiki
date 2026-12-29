@@ -44,16 +44,6 @@ describe('compiled search HTML', () => {
 		expect(home.content).not.toContain('data-pagefind-meta');
 		expect(home.content).not.toContain('data-pagefind-filter');
 	});
-	test('omits every embedded TikZ source while preserving descriptions and other images', () => {
-		const drawing = '<img alt="x > y" class="tikz" src="data:image/svg+xml;base64,PHN2Zy8+">';
-		const photo = '<img alt="Photo" src="/course/photo.jpg">';
-		const html = `<picture>${drawing}</picture>${photo}<picture>${drawing}</picture>`;
-		const doc = page({ html });
-		const input = noteSearchInput(doc)!;
-		const label = '<picture><img alt="x > y" class="tikz"></picture>';
-		expect(input.content).toContain(`<h1>Course &lt;title&gt;</h1>${label}${photo}${label}`);
-		expect(doc.html).toBe(html);
-	});
 	test('locked note bodies never enter the index', () => {
 		expect(noteSearchInput(page({ locked: true, html: '<p>Private secret</p>' }))).toBeUndefined();
 	});

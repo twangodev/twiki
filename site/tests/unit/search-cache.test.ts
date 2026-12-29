@@ -39,15 +39,22 @@ function fixture() {
 describe('complete search index cache', () => {
 	test('keys exact HTML, file records, submission order, edition and Pagefind version', () => {
 		const input = {
-			html: [{ url: '/note', content: '<h1>Title</h1>' }],
+			html: [
+				{ url: '/note', content: '<h1>Title</h1>' },
+				{ url: '/other', content: '<p>Other</p>' }
+			],
 			records: [{ url: '/file', content: 'file', language: 'en' }],
 			pagefindVersion: '1.5.2',
 			edition: 'public'
 		};
 		const key = searchInputKey(input);
 		expect(searchInputKey(structuredClone(input))).toBe(key);
+		expect(
+			searchInputKey({ ...input, html: input.html.values(), records: input.records.values() })
+		).toBe(key);
 		for (const changed of [
-			{ ...input, html: [{ url: '/note', content: '<h1>New title</h1>' }] },
+			{ ...input, html: [{ url: '/note', content: '<h1>New title</h1>' }, input.html[1]] },
+			{ ...input, html: input.html.toReversed() },
 			{ ...input, html: [] },
 			{ ...input, records: [] },
 			{ ...input, records: [{ ...input.records[0], filters: { course: ['new'] } }] },

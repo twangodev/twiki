@@ -3,7 +3,7 @@ import path from 'node:path';
 import { readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fileSearchRecord } from './lib/file-search.js';
-import { searchHtmlInputs } from './lib/search-inputs.js';
+import { noteSearchInput, searchHtmlInputs } from './lib/search-inputs.js';
 import {
 	restoreSearchCache,
 	saveSearchCache,
@@ -11,12 +11,20 @@ import {
 	selectSearchCache
 } from './lib/search-cache.js';
 
+/**
+ * @param {string} file
+ * @returns {import('../src/lib/types').PageDoc}
+ */
+function readPage(file) {
+	return JSON.parse(readFileSync(file, 'utf8'));
+}
+
 /** @param {string} directory */
 export async function indexSearch(directory) {
 	const start = performance.now();
 	const manifest = JSON.parse(readFileSync('build/generated/content-manifest.json', 'utf8'));
 	const html = searchHtmlInputs(manifest, (slug) =>
-		JSON.parse(readFileSync(path.join('build/generated/pages', `${slug}.json`), 'utf8'))
+		readPage(path.join('build/generated/pages', `${slug}.json`))
 	);
 	const entries = JSON.parse(readFileSync('src/lib/generated/file-entries.json', 'utf8'));
 	const records = entries.map(fileSearchRecord);
@@ -62,33 +70,35 @@ export async function indexSearch(directory) {
 	}
 }
 
+/**
+ * @template T
+ * @param {Iterable<T>} inputs
+ * @param {(input: T) => Promise<import('pagefind').NewFileResponse>} submit
+ */
+async function addInBatches(inputs, submit) {
+	/** @type {T[]} */
+	const batch = [];
+	async function flush() {
+		const results = await Promise.all(batch.map(submit));
+		for (const { errors } of results) if (errors.length) throw new Error(errors.join('\n'));
+		batch.length = 0;
+	}
+	for (const input of inputs) {
+		batch.push(input);
+		if (batch.length === 64) await flush();
+	}
+	if (batch.length) await flush();
+}
+
 /** @param {string} output
- * @param {import('pagefind').HTMLFile[]} html
- * @param {import('pagefind').CustomRecord[]} records
+ * @param {Iterable<import('pagefind').HTMLFile>} html
+ * @param {Iterable<import('pagefind').CustomRecord>} records
  */
 async function writeIndex(output, html, records) {
 	const { index, errors } = await pagefind.createIndex();
 	if (!index) throw new Error(errors.join('\n'));
-	for (let offset = 0; offset < html.length; offset += 64) {
-		const results = await Promise.all(
-			html.slice(offset, offset + 64).map((input) => index.addHTMLFile(input))
-		);
-		for (const result of results)
-			if (result.errors.length) throw new Error(result.errors.join('\n'));
-	}
-	// Bound submissions rather than queueing the whole catalog at once.
-	for (let offset = 0; offset < records.length; offset += 64) {
-		const results = await Promise.all(
-			records
-				.slice(offset, offset + 64)
-				.map(
-					/** @param {import('pagefind').CustomRecord} record */ (record) =>
-						index.addCustomRecord(record)
-				)
-		);
-		for (const result of results)
-			if (result.errors.length) throw new Error(result.errors.join('\n'));
-	}
+	await addInBatches(html, (input) => index.addHTMLFile(input));
+	await addInBatches(records, (record) => index.addCustomRecord(record));
 	// The index owns this directory; remove old generations on a cache miss.
 	rmSync(output, { recursive: true, force: true });
 	const written = await index.writeFiles({ outputPath: output });
@@ -96,10 +106,23 @@ async function writeIndex(output, html, records) {
 	await index.deleteIndex();
 }
 
+/** @param {string[]} pageFiles */
+function* courseSearchInputs(pageFiles) {
+	for (const file of pageFiles) {
+		const input = noteSearchInput(readPage(file));
+		if (input) yield input;
+	}
+}
+
+/** @param {string} plan */
 async function indexCourses(plan) {
+	/** @type {import('./lib/course-packaging').CourseSearchPlan[]} */
+	const courses = JSON.parse(readFileSync(plan, 'utf8'));
 	try {
-		for (const { output, html, records } of JSON.parse(readFileSync(plan, 'utf8')))
-			await writeIndex(output, html, records);
+		for (const { course, output, pageFiles, catalogPaths } of courses) {
+			const records = catalogPaths.map((file) => fileSearchRecord({ course, file }));
+			await writeIndex(output, courseSearchInputs(pageFiles), records);
+		}
 	} finally {
 		await pagefind.close();
 	}

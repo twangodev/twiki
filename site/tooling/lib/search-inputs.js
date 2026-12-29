@@ -35,13 +35,7 @@ function courseFilter(course) {
 export function noteSearchInput(page) {
 	if (page.locked) return;
 	const route = displayRoute(page.slug);
-	// Site and course indexes serialize many notes together. Keep the compiler's
-	// TikZ alt text without letting embedded SVGs exhaust Node's string limit.
-	const html = page.html.replace(
-		/(<img alt="[^"]*" class="tikz") src="data:image\/svg\+xml;base64,[^"]+"/g,
-		'$1'
-	);
-	const heading = html.match(/^\s*<h1\b[^>]*>[\s\S]*?<\/h1>/i)?.[0];
+	const heading = page.html.match(/^\s*<h1\b[^>]*>[\s\S]*?<\/h1>/i)?.[0];
 	const metadata = route
 		? `<div data-pagefind-ignore>${courseFilter(route.split('/')[0])}${page.tags.map((tag) => `<span data-pagefind-filter="tag">${escapeSearchHtml(tag)}</span>`).join('')}</div><span data-pagefind-meta="title">${escapeSearchHtml(page.title)}</span>`
 		: '';
@@ -49,7 +43,7 @@ export function noteSearchInput(page) {
 		url: `/${route}`,
 		content: document(
 			page.title,
-			`${metadata}${heading ? html : `<h1>${escapeSearchHtml(page.title)}</h1>${html}`}`
+			`${metadata}${heading ? page.html : `<h1>${escapeSearchHtml(page.title)}</h1>${page.html}`}`
 		)
 	};
 }
