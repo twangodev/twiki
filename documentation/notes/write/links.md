@@ -1,5 +1,6 @@
 ---
 title: Link to a note or heading
+logo: link
 ---
 
 # Link to a note or heading

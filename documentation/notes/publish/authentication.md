@@ -1,5 +1,6 @@
 ---
 title: Set up GitHub sign-in
+logo: key-round
 ---
 
 # Set up GitHub sign-in

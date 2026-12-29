@@ -1,5 +1,6 @@
 ---
 title: Generate a collection
+logo: library
 description: List new notes automatically when you build the site.
 group: Guide readers
 order: 2

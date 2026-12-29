@@ -1,5 +1,6 @@
 ---
 title: Write
+logo: pen-line
 navTitle: Write
 navOrder: links
 ---

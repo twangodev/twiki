@@ -1,5 +1,6 @@
 ---
 title: Publish
+logo: cloud-upload
 navTitle: Publish
 navOrder: links
 ---

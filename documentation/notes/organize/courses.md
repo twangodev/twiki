@@ -1,5 +1,6 @@
 ---
 title: Group courses and lectures
+logo: graduation-cap
 description: Build a course homepage, a lecture table, and a catalog.
 group: Manage folders
 order: 5

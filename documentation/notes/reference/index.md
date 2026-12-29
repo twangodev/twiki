@@ -1,5 +1,6 @@
 ---
 title: Reference
+logo: book-open
 navTitle: Reference
 navOrder: links
 ---

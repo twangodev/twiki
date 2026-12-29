@@ -1,5 +1,6 @@
 ---
 title: Attach a file or image
+logo: paperclip
 ---
 
 # Attach a file or image

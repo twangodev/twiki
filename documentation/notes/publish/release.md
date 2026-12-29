@@ -1,5 +1,6 @@
 ---
 title: Check a release
+logo: clipboard-check
 tags: [relay, release]
 ---
 

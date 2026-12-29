@@ -1,5 +1,6 @@
 ---
 title: Use an existing folder
+logo: folder-open
 ---
 
 # Use an existing folder

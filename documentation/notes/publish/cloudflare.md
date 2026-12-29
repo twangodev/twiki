@@ -1,5 +1,6 @@
 ---
 title: Deploy to Cloudflare
+logo: cloud
 ---
 
 # Deploy to Cloudflare

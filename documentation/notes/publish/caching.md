@@ -1,5 +1,6 @@
 ---
 title: Reuse the build cache
+logo: database-zap
 ---
 
 # Reuse the build cache

@@ -1,5 +1,6 @@
 ---
 title: Copy, print, or save a note
+logo: share-2
 ---
 
 # Copy, print, or save a note

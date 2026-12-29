@@ -1,5 +1,6 @@
 ---
 title: Reuse a section
+logo: copy
 tags: [relay]
 ---
 

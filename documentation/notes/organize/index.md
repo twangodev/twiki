@@ -1,5 +1,6 @@
 ---
 title: Organize
+logo: folder-tree
 navTitle: Organize
 layout: collection
 ---

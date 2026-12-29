@@ -1,5 +1,6 @@
 ---
 title: Add license notices
+logo: scale
 ---
 
 # Add license notices

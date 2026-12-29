@@ -1,5 +1,6 @@
 ---
 title: Automate deployment
+logo: git-pull-request
 ---
 
 # Automate deployment

@@ -1,5 +1,6 @@
 ---
 title: Configuration reference
+logo: settings
 ---
 
 # Configuration reference

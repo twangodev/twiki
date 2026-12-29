@@ -1,5 +1,6 @@
 ---
 title: Check your links
+logo: file-check
 ---
 
 # Check your links

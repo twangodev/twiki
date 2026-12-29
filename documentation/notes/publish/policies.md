@@ -1,5 +1,6 @@
 ---
 title: Publish selected files
+logo: list-filter
 ---
 
 # Publish selected files

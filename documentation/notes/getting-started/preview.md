@@ -1,5 +1,6 @@
 ---
 title: Preview your first note
+logo: eye
 ---
 
 # Preview your first note

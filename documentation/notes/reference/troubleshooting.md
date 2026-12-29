@@ -1,5 +1,6 @@
 ---
 title: Troubleshooting
+logo: wrench
 ---
 
 # Troubleshooting
