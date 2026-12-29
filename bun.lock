@@ -17,6 +17,7 @@
         "@codemirror/view": "6.44.3",
         "@floating-ui/dom": "1.8.0",
         "@flowershow/remark-wiki-link": "3.4.0",
+        "@lucide/icons": "1.91.0",
         "@lucide/svelte": "1.91.0",
         "@modelcontextprotocol/server": "2.5.0",
         "@playwright/test": "1.66.0",
@@ -434,6 +435,8 @@
     "@lezer/xml": ["@lezer/xml@1.0.7", "", { "dependencies": { "@lezer/common": "^1.2.0", "@lezer/highlight": "^1.0.0", "@lezer/lr": "^1.0.0" } }, "sha512-hsbTCF0KaRBCdr51nZckW0LWyuv5tD9gvW1wHYHfesCsp7OCR7Y48Vs+tAKW8E2fKU+LcCBoI9eziZkLwOH72w=="],
 
     "@lezer/yaml": ["@lezer/yaml@1.0.4", "", { "dependencies": { "@lezer/common": "^1.2.0", "@lezer/highlight": "^1.0.0", "@lezer/lr": "^1.4.0" } }, "sha512-2lrrHqxalACEbxIbsjhqGpSW8kWpUKuY6RHgnSAFZa6qK62wvnPxA8hGOwOoDbwHcOFs5M4o27mjGu+P7TvBmw=="],
+
+    "@lucide/icons": ["@lucide/icons@1.91.0", "", {}, "sha512-g744s1RMCuA3c2Q9M6yk/SGbZ7fuOlz6CaI1igOYb7ZKAbH1SDhUoHeYgUse5UFR0YRDN0dSnYKgpKe4GXGrgQ=="],
 
     "@lucide/svelte": ["@lucide/svelte@1.91.0", "", { "peerDependencies": { "svelte": "^5" } }, "sha512-o/xI0YhNkMQrsvfRsYpIvIqYa62Z/1R5nXnsHISLUBJGKG47esEPv5wssKdEuqB06Lb0l47ivXxoY/qYamUAHQ=="],
 

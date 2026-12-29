@@ -35,6 +35,7 @@ describe('course navigation grouping', () => {
 		expect(overview.nextPage?.route).toBe('/java/arrays');
 		expect(overview.courses.map((c) => c.route)).toEqual(['/java/README', '/physics']);
 		expect(overview.courses[0].locked).toBe(true);
+		expect(overview.course).toMatchObject(overview.courses[0]);
 		expect(view('/java/arrays').nextPage).toBeUndefined();
 		expect(view('/physics').course?.children[0].route).toBe('/physics');
 		expect(view('/physics').previousPage).toBeUndefined();

@@ -19,6 +19,7 @@ import path from 'node:path';
 import { createContentModel } from '../../src/lib/server/content-model';
 import type { ContentManifest } from '../../src/lib/types';
 import { compileContent } from '../../tooling/compiler';
+import { createLogoWarningReporter } from '../../tooling/lib/logo-warnings';
 
 function fixture() {
 	const root = mkdtempSync(path.join(tmpdir(), 'wisconsin-incremental-'));
@@ -814,6 +815,50 @@ test('site indexes follow child metadata, visibility and graph changes on increm
 	}
 }, 20_000);
 
+test('invalid page logos warn without hiding the title or leaving a stale icon', async () => {
+	const f = fixture();
+	const logoWarnings = createLogoWarningReporter(f.site);
+	const warn = spyOn(console, 'warn').mockImplementation(() => {});
+	try {
+		const writeLogo = (value: string) =>
+			f.write('source.md', `---\nlogo: ${value}\n---\n# Source\n`);
+		writeLogo('book-open');
+		await f.run();
+		expect(f.manifest().pages['course/source'].logo?.name).toBe('book-open');
+
+		writeLogo('book-opne');
+		f.write('target.md', '---\nlogo: { node: [] }\n---\n# Target\n');
+		await f.run();
+		logoWarnings.reportChanges();
+		expect(warn).toHaveBeenCalledTimes(2);
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('course/source.md: Unknown Lucide icon "book-opne"')
+		);
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining('course/target.md: Expected a non-empty Lucide icon name')
+		);
+		const source = JSON.parse(f.pages()['course/source.json']);
+		expect(source.title).toBe('Source');
+		expect(source).not.toHaveProperty('logo');
+		expect(source).not.toHaveProperty('properties');
+		expect(f.manifest().pages['course/target'].logo).toBeUndefined();
+		fs.appendFileSync(path.join(f.site, 'build/generated/warnings.txt'), 'unrelated warning\n');
+		logoWarnings.reportChanges();
+		expect(warn).toHaveBeenCalledTimes(2);
+
+		writeLogo('book-open');
+		f.write('target.md', '# Target\n');
+		await f.run();
+		warn.mockClear();
+		logoWarnings.reportChanges();
+		expect(warn).not.toHaveBeenCalled();
+		expect(f.manifest().pages['course/source'].logo?.name).toBe('book-open');
+	} finally {
+		warn.mockRestore();
+		f.cleanup();
+	}
+}, 20_000);
+
 test('guide and collection order follows edits without exposing private labels or link order', async () => {
 	const f = fixture();
 	try {
@@ -822,7 +867,10 @@ test('guide and collection order follows edits without exposing private labels o
 			'---\nnavOrder: links\n---\n[[unrelated]]\n\n- [[target#Details]]\n- [[works/index]] · [[source]]\n- [[target]]\n- [[works/index]]\n'
 		);
 		f.write('works/index.md', '---\nlayout: collection\n---\nKeep this introduction.\n');
-		f.write('works/a.md', '---\nnumber: "2.10"\nnavTitle: Short\ngroup: Rules\n---\n# Alpha\n');
+		f.write(
+			'works/a.md',
+			'---\nnumber: "2.10"\nnavTitle: Short\ngroup: Rules\nlogo: book-open\n---\n# Alpha\n'
+		);
 		f.write('works/z.md', '---\nnumber: "2.9"\ngroup: Rules\n---\n# Zero\n');
 		f.write('works/unit/README.md', '---\ntitle: Chapters 1–6\nnumber: "1–6"\norder: 1\n---\n');
 		f.write('works/unit/extra.md', '# Inside\n');
@@ -853,6 +901,12 @@ test('guide and collection order follows edits without exposing private labels o
 			'/course/works/a'
 		]);
 		expect(works.children[0].children.map((node) => node.segment)).toEqual(['extra']);
+		const alpha = JSON.parse(f.pages()['course/works/a.json']);
+		expect(alpha.logo.name).toBe('book-open');
+		expect(alpha.logo.node.length).toBeGreaterThan(0);
+		expect(alpha.properties).toBeUndefined();
+		expect(works.children[2].logo).toEqual(alpha.logo);
+		expect(page.listing.entries[2].logo).toEqual(alpha.logo);
 		expect(page.links).toEqual(['course/works/unit/README', 'course/works/z', 'course/works/a']);
 		expect(page.html).toContain('Keep this introduction.');
 		expect(works.children.map((node) => node.title)).toEqual([
@@ -862,10 +916,12 @@ test('guide and collection order follows edits without exposing private labels o
 		]);
 		f.write(
 			'works/a.md',
-			'---\norder: 0\nnavTitle: Private label\ngroup: Private group\n---\n# Alpha\n'
+			'---\norder: 0\nnavTitle: Private label\ngroup: Private group\nlogo: flask-conical\n---\n# Alpha\n'
 		);
 		const edited = await compileNavigation();
 		expect(edited.works.children[0].title).toBe('Private label');
+		expect(edited.works.children[0].logo?.name).toBe('flask-conical');
+		expect(edited.page.listing.entries[0].logo.name).toBe('flask-conical');
 		expect(edited.course.children.map((node) => node.segment)).toEqual(
 			course.children.map((node) => node.segment)
 		);
@@ -880,6 +936,8 @@ test('guide and collection order follows edits without exposing private labels o
 		expect(restricted.works.children[0].segment).toBe('z');
 		expect(restricted.page.listing.entries[1]).toEqual({ slug: 'course/works/a', title: 'Alpha' });
 		expect(restricted.works.children[1].title).toBe('Alpha');
+		expect(restricted.works.children[1].logo).toBeUndefined();
+		expect(JSON.parse(f.pages()['course/works/a.json'])).not.toHaveProperty('logo');
 		await f.reference(true);
 	} finally {
 		f.cleanup();

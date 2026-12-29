@@ -1,12 +1,13 @@
 import type { NavigationSettings } from '../../../tooling/lib/project-schema';
 import { isCourse } from '../course-navigation';
-import type { NavNode } from '../types';
+import type { NavNode, PageLabel } from '../types';
 
-type PageLink = { title: string; route: string };
+type PageLink = PageLabel & { route: string };
+type SectionLink = PageLink & { segment: string };
 
 export interface NavigationView {
-	courses: (PageLink & { segment: string; locked?: boolean })[];
-	workspaceLinks: (PageLink & { segment: string })[];
+	courses: SectionLink[];
+	workspaceLinks: SectionLink[];
 	course?: NavNode;
 	previousPage?: PageLink;
 	nextPage?: PageLink;
@@ -15,6 +16,15 @@ export interface NavigationView {
 function normalizeRoute(route: string) {
 	const path = route.startsWith('/') ? route : `/${route}`;
 	return path.replace(/\/$/, '') || '/';
+}
+
+function navigationLink(node: NavNode, route: string): PageLink {
+	return {
+		title: node.title,
+		route,
+		locked: node.locked,
+		logo: node.locked ? undefined : node.logo
+	};
 }
 
 function courseOverview(node: NavNode, includeIndex: boolean) {
@@ -42,7 +52,7 @@ export function navigationForRoute(
 	function visit(node: NavNode) {
 		if (node.route) {
 			const path = normalizeRoute(node.route);
-			if (!pages.has(path)) pages.set(path, { title: node.title, route: path });
+			if (!pages.has(path)) pages.set(path, navigationLink(node, path));
 		}
 		for (const child of node.children) visit(child);
 	}
@@ -50,25 +60,25 @@ export function navigationForRoute(
 	for (const node of nav) {
 		if (!isCourse(node, settings)) {
 			if (node.route)
-				workspaceLinks.push({ title: node.title, segment: node.segment, route: node.route });
+				workspaceLinks.push({ ...navigationLink(node, node.route), segment: node.segment });
 			if (!coursePager || !active) visit(node);
 			continue;
 		}
 
 		const overviewFirst = coursePager || settings.order === 'index' || !!node.hasReadingOrder;
 		const overview = courseOverview(node, overviewFirst);
-		courses.push({
+		const section = {
+			...navigationLink(overview ?? node, overview?.route ?? node.route ?? '/'),
 			title: node.title,
-			segment: node.segment,
-			route: overview?.route ?? node.route ?? '/',
-			locked: (overview ?? node).locked
-		});
+			segment: node.segment
+		};
+		courses.push(section);
 		if (coursePager && node !== active) continue;
 
 		const children = overview
 			? [overview, ...node.children.filter((child) => child !== overview)]
 			: node.children;
-		if (node === active) course = { ...node, children };
+		if (node === active) course = { ...node, ...section, children };
 		if (overviewFirst && overview) {
 			for (const child of children) visit(child);
 		} else visit(node);

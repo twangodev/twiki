@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { NavNode } from '$lib/types';
 	import Self from './NavTree.svelte';
+	import PageLogo from './PageLogo.svelte';
 	import { page } from '$app/state';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -50,8 +51,10 @@
 						href={node.route}
 						title={node.title}
 						aria-current={active(node) ? 'page' : undefined}
-						class:section={node.children.length > 0}>{node.title}</a
+						class:section={node.children.length > 0}
 					>
+						<PageLogo logo={node.logo} />{node.title}
+					</a>
 				{:else}<span class="label">{node.title}</span>{/if}
 				{#if node.locked}<LockKeyhole
 						class="mt-2 mr-1 ml-auto size-3 shrink-0 text-muted"

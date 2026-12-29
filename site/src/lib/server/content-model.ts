@@ -21,6 +21,7 @@ export function isLockedPageOutline(page: PageDoc): boolean {
 		page.sources === undefined &&
 		page.listing === undefined &&
 		page.navTitle === undefined &&
+		page.logo === undefined &&
 		page.catalog === undefined
 	);
 }
@@ -92,16 +93,23 @@ export function createContentModel(manifest: ContentManifest) {
 		return entries.sort((a, b) => rank(a) - rank(b));
 	}
 
+	function manifestPageLink(slug: string, title: string) {
+		const page = manifest.pages[slug];
+		return {
+			title: page?.navTitle ?? title,
+			route: '/' + displayRoute(slug),
+			locked: page?.locked,
+			logo: page?.locked ? undefined : page?.logo
+		};
+	}
+
 	function folderLink(parent: TreeNode, folder: TreeNode) {
 		const listed = parent.slug && parent.readingOrder?.includes(folder.name);
 		const slug = pageSlugForRoute(folder.slug) ?? (listed ? `${folder.slug}/README` : undefined);
 		const page = slug ? manifest.pages[slug] : undefined;
-		const title = listed && page?.title !== 'README' ? page?.title : undefined;
-		return {
-			title: page?.navTitle ?? title ?? folder.name,
-			route: '/' + (page ? displayRoute(page.slug) : folder.slug),
-			locked: page?.locked
-		};
+		if (!page) return { title: folder.name, route: '/' + folder.slug };
+		const title = listed && page.title !== 'README' ? page.title : folder.name;
+		return manifestPageLink(page.slug, title);
 	}
 
 	function childPages(node: TreeNode) {
@@ -124,9 +132,7 @@ export function createContentModel(manifest: ContentManifest) {
 			.sort((a, b) => collator.compare(a.title, b.title));
 		const pages = childPages(node)
 			.map((p): NavNode => ({
-				locked: manifest.pages[p.slug]?.locked,
-				title: manifest.pages[p.slug]?.navTitle ?? p.title,
-				route: '/' + displayRoute(p.slug),
+				...manifestPageLink(p.slug, p.title),
 				children: [],
 				segment: p.slug.split('/').pop() ?? p.slug
 			}))
@@ -154,10 +160,8 @@ export function createContentModel(manifest: ContentManifest) {
 			.sort((a, b) => collator.compare(a.title, b.title));
 		const pages: FolderEntry[] = childPages(node)
 			.map((p) => ({
-				title: manifest.pages[p.slug]?.navTitle ?? p.title,
-				route: `/${displayRoute(p.slug)}`,
+				...manifestPageLink(p.slug, p.title),
 				isFolder: false,
-				locked: manifest.pages[p.slug]?.locked,
 				modified: manifest.pages[p.slug]?.dates.modified
 			}))
 			// Quartz folder pages list by date (newest first), then alphabetical.

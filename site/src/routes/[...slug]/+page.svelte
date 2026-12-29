@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LinkLock from '$lib/components/doc/LinkLock.svelte';
+	import PageLogo from '$lib/components/doc/PageLogo.svelte';
 	import Folder from '@lucide/svelte/icons/folder';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import CourseCatalog from '$lib/components/doc/CourseCatalog.svelte';
@@ -62,6 +63,14 @@
 	{/if}
 </svelte:head>
 
+{#snippet pageHeading(title: string)}
+	{#if heading}
+		{@html heading}
+	{:else}
+		<h1>{title}</h1>
+	{/if}
+{/snippet}
+
 {#if data.kind === 'page'}
 	<SEO
 		title={data.route === '' ? undefined : data.page.title}
@@ -98,10 +107,17 @@
 				<!-- Frontmatter title beats Pagefind's h1-scraping (some pages lack an h1). -->
 				<span class="sr-only" data-pagefind-meta="title">{data.page.title}</span>
 			{/if}
-			{#if heading}
-				{@html heading}
-			{:else if data.kind === 'page'}
-				<h1>{data.page.title}</h1>
+			{#if data.page.logo && !data.page.locked}
+				<div class="flex items-start gap-3">
+					<PageLogo
+						logo={data.page.logo}
+						size={40}
+						class="page-logo size-8 text-accent sm:size-10"
+					/>
+					{@render pageHeading(data.page.title)}
+				</div>
+			{:else}
+				{@render pageHeading(data.page.title)}
 			{/if}
 			{#if !data.isIndex}
 				<div class="doc-meta" data-pagefind-ignore>
@@ -198,7 +214,9 @@
 					class="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-text no-underline hover:bg-surface"
 					href={entry.route}
 				>
-					{#if entry.isFolder}
+					{#if entry.logo}
+						<PageLogo logo={entry.logo} class="text-muted" />
+					{:else if entry.isFolder}
 						<Folder class="size-4 shrink-0 text-muted" aria-hidden="true" />
 					{:else}
 						<FileText class="size-4 shrink-0 text-muted" aria-hidden="true" />

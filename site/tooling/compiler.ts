@@ -2,6 +2,7 @@ import { contentAssetPaths, resolveContentTarget, rewriteContentUrls } from './l
 import { courseFolders, courseListing, displayTitle, noteDetails } from './lib/course-notes';
 import { applyReadingOrder, guideLinkTargets } from './lib/reading-order';
 import { noteProperties } from './lib/note-properties';
+import { resolvePageLogos } from './lib/page-logo';
 import { fileRoute } from '../src/lib/files';
 import { graphNodeForPage } from '../src/lib/server/graph-node';
 import type { ContentManifest, CourseListing, ManifestPage, TreeNode } from '../src/lib/types';
@@ -257,19 +258,8 @@ export async function compileContent(
 		slug: string;
 	}
 
-	interface PageParse {
+	interface PageParse extends ContentSummary, Pick<ManifestPage, 'logo'> {
 		markdown: string;
-		slug: FullSlug;
-		rel: string;
-		frontmatter: Record<string, unknown> & { title: string };
-		heading?: string;
-		title: string;
-		description: string;
-		tags: string[];
-		toc: TocEntry[];
-		draft: boolean;
-		hasMermaid: boolean;
-		wordCount: number;
 		blocks: Record<string, Element>;
 		tree: HtmlRoot;
 	}
@@ -1174,6 +1164,7 @@ export async function compileContent(
 		const drafts = parses.filter((p) => p.draft);
 		const notes = parses.filter((p) => !p.draft);
 		const pages = publicEdition ? notes.filter((page) => publicationFor(page.rel).public) : notes;
+		await resolvePageLogos(pages, warn);
 		const omitPrivateOutlines = publicEdition && !project.showLockedOutlines;
 		const catalog = omitPrivateOutlines ? pages : notes;
 		const courses = courseFolders(catalog);
@@ -1492,6 +1483,7 @@ export async function compileContent(
 			if (!readBody || !record.body) throw new Error(`Missing resolved content body: ${page.rel}`);
 			const navTitle = page.frontmatter.navTitle;
 			const meta = {
+				logo: page.logo,
 				navTitle:
 					collectionTitles.get(simple) ??
 					(typeof navTitle === 'string' ? navTitle.trim() || undefined : undefined),

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import LinkLock from '$lib/components/doc/LinkLock.svelte';
+	import PageLabel from '$lib/components/doc/PageLabel.svelte';
 	import SEO from '$lib/components/SEO.svelte';
 	import Breadcrumbs from '$lib/components/doc/Breadcrumbs.svelte';
 	import type { PageData } from './$types';
@@ -28,7 +28,7 @@
 
 <Breadcrumbs route={`tags/${data.tag}`} current={`Tag: ${data.tag}`} />
 
-<article class="prose dark:prose-invert max-w-none">
+<article class="prose max-w-none dark:prose-invert">
 	<h1>Tag: {data.tag}</h1>
 	<p class="text-muted">
 		{data.pages.length}
@@ -41,9 +41,9 @@
 		<li>
 			<a class="block rounded-md px-3 py-2 no-underline hover:bg-surface" href={page.route}>
 				<span class="flex items-baseline justify-between gap-3">
-					<span class="min-w-0 truncate text-sm font-medium text-text"
-						>{page.title}{#if page.locked}<LinkLock />{/if}</span
-					>
+					<span class="min-w-0 truncate text-sm font-medium text-text">
+						<PageLabel {page} />
+					</span>
 					<span class="shrink-0 text-xs text-muted">{shortDate(page.modified)}</span>
 				</span>
 				{#if page.description}

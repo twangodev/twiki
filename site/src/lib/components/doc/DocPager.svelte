@@ -3,6 +3,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { NavigationView } from '$lib/server/navigation';
 	import { cn } from '$lib/utils';
+	import PageLogo from './PageLogo.svelte';
 
 	const { previousPage, nextPage }: Pick<NavigationView, 'previousPage' | 'nextPage'> = $props();
 
@@ -22,7 +23,7 @@
 				<ChevronLeft class="size-5 shrink-0 text-muted transition-colors group-hover:text-accent" />
 				<span class="min-w-0">
 					<span class={labelClass}>Previous</span>
-					<span class={titleClass}>{previousPage.title}</span>
+					<span class={titleClass}><PageLogo logo={previousPage.logo} />{previousPage.title}</span>
 				</span>
 			</a>
 		{:else}
@@ -33,7 +34,7 @@
 			<a class={cn(linkClass, 'justify-end text-right')} href={nextPage.route}>
 				<span class="min-w-0">
 					<span class={labelClass}>Next</span>
-					<span class={titleClass}>{nextPage.title}</span>
+					<span class={titleClass}><PageLogo logo={nextPage.logo} />{nextPage.title}</span>
 				</span>
 				<ChevronRight
 					class="size-5 shrink-0 text-muted transition-colors group-hover:text-accent"

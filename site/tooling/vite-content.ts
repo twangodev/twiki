@@ -2,6 +2,7 @@ import { existsSync, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { prepareContent } from './pipeline';
+import { createLogoWarningReporter } from './lib/logo-warnings';
 import { developmentContent } from './lib/dev-content';
 import { watchContentGitDirectory } from './lib/dev-git-state';
 import { rebuildQueue, retryEarlyFailure } from './lib/rebuild-queue';
@@ -33,9 +34,11 @@ export function content(): Plugin {
 		},
 		async configureServer(server) {
 			const preparation = developmentContent(server.config.root);
+			const logoWarnings = createLogoWarningReporter(server.config.root);
 			server.httpServer?.once('close', () => preparation.close());
 			try {
 				await preparation.prepare(true);
+				logoWarnings.reportCurrent();
 			} catch (error) {
 				preparation.close();
 				throw error;
@@ -79,6 +82,7 @@ export function content(): Plugin {
 					}, 50);
 					const recovered = Boolean(failure) || earlyFailure;
 					failure = undefined;
+					logoWarnings.reportChanges();
 					if (!changed?.size && !recovered) return;
 					const generated = path.resolve(server.config.root, 'src/lib/generated') + path.sep;
 					for (const environment of Object.values(server.environments)) {

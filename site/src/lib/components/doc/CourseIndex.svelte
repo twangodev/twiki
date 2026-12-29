@@ -1,5 +1,5 @@
 <script lang="ts">
-	import LinkLock from './LinkLock.svelte';
+	import PageLabel from './PageLabel.svelte';
 	import { collectionGroups, headingGroups } from '$lib/course-navigation';
 	import type { CourseListing, IndexEntry } from '$lib/types';
 
@@ -18,7 +18,7 @@
 {#snippet entryDetails(entry: IndexEntry, date?: string)}
 	<div class="flex items-baseline justify-between gap-3">
 		<a class="internal text-base/6 font-semibold hover:underline" href={href(entry.slug)}>
-			{entry.title}{#if entry.locked}<LinkLock />{/if}
+			<PageLabel page={entry} />
 		</a>
 		{#if date}
 			<time class="shrink-0 text-sm text-text/75 tabular-nums" datetime={date}>

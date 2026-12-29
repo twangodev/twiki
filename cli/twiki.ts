@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { prepareProject, publishOutput, type PreparedProject } from "./runtime";
 import { resolveProject } from "../site/tooling/lib/project-config";
+import { createLogoWarningReporter } from "../site/tooling/lib/logo-warnings";
 
 import { argumentsFor, createCLI } from "./commands";
 export { argumentsFor } from "./commands";
@@ -218,7 +219,19 @@ export async function main(argv = process.argv.slice(2)) {
   const [binary, ...args] = invocation(options.command, project, options.extra);
   if (options.command === "build" && options.target === "static")
     args.push("--static");
-  await run(binary, args, project);
+  const compilesContent =
+    options.command === "build" ||
+    (options.command === "check" && !options.extra.includes("--links"));
+  const logoWarnings = compilesContent
+    ? createLogoWarningReporter(project.workDir)
+    : undefined;
+  try {
+    await run(binary, args, project);
+  } catch (error) {
+    logoWarnings?.reportChanges();
+    throw error;
+  }
+  logoWarnings?.reportCurrent();
   if (options.command === "build") {
     publishOutput(project, options.target);
     console.log(

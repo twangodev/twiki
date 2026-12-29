@@ -211,6 +211,7 @@ function contentOutputRoots() {
 		'build/generated/content-manifest.json',
 		'build/generated/expected-404.json',
 		'build/generated/expected-missing-id.json',
+		'build/generated/warnings.txt',
 		'build/generated/pages',
 		...(publicEdition
 			? [

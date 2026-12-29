@@ -1,16 +1,22 @@
+import type { LucideIconData } from '@lucide/svelte';
+
 /**
  * Shared types for the doc shell and the prebuild content manifest
  * (`site/build/generated`, emitted by `tooling/compiler.ts`).
  */
 
+export interface PageLabel {
+	title: string;
+	logo?: LucideIconData;
+	locked?: boolean;
+}
+
 /** A node in the sidebar navigation tree (Explorer). */
-export interface NavNode {
+export interface NavNode extends PageLabel {
 	hasIndexPage?: boolean;
 	hasReadingOrder?: boolean;
 	/** Executable worksheet or its file-browser folder, shown in Notes. */
 	notebook?: boolean;
-	locked?: boolean;
-	title: string;
 	/** Route if this node is itself a page (folder landing pages, or leaf docs). No trailing slash. */
 	route?: string;
 	children: NavNode[];
@@ -57,16 +63,14 @@ export interface PagePublication {
 }
 
 /** Per-page metadata as stored in `content-manifest.json` `pages`. */
-export interface ManifestPage {
+export interface ManifestPage extends PageLabel {
 	navTitle?: string;
 	heading?: string;
 	author?: import('./metadata').ContentAuthor;
-	locked?: boolean;
 	license?: import('./content-license').ContentLicense;
 	publication: PagePublication;
 	/** Canonical slug, e.g. `sp26-cs537/README` or `…/midterm-1/index` (no leading slash). */
 	slug: string;
-	title: string;
 	description: string;
 	tags: string[];
 	dates: PageDates;
@@ -80,10 +84,8 @@ export interface ManifestPage {
 	relativePath: string;
 }
 
-export interface IndexEntry {
-	locked?: boolean;
+export interface IndexEntry extends PageLabel {
 	slug: string;
-	title: string;
 	description?: string;
 }
 
@@ -179,9 +181,7 @@ export interface ContentManifest {
 }
 
 /** One entry in a generated folder-listing page. */
-export interface FolderEntry {
-	locked?: boolean;
-	title: string;
+export interface FolderEntry extends PageLabel {
 	route: string;
 	isFolder: boolean;
 	/** ISO modified date (pages only). */

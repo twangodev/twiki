@@ -2,7 +2,7 @@ import { simplifySlug, slugTag } from './slug';
 import type { CollectionEntry, CourseListing, NoteProperty, PageDoc } from '../../src/lib/types';
 import type { ContentSummary } from './content-cache';
 
-type Note = Pick<ContentSummary, 'slug' | 'frontmatter' | 'title'>;
+type Note = Pick<ContentSummary, 'slug' | 'frontmatter' | 'title'> & Pick<PageDoc, 'logo'>;
 
 function isCourseHome(note: Note) {
 	return note.frontmatter.layout === 'course' && /(^|\/)(README|index)$/.test(note.slug);
@@ -39,6 +39,10 @@ function authoredDescription({ frontmatter }: Note) {
 	return text(frontmatter.description);
 }
 
+function listingDetails(note: Note) {
+	return { logo: note.logo, description: authoredDescription(note) };
+}
+
 function lectureDate(value: unknown) {
 	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
 	const date = new Date(value);
@@ -68,7 +72,7 @@ function lectureListing(
 		return [
 			{
 				...entry,
-				description: authoredDescription(note),
+				...listingDetails(note),
 				date: lectureDate(date),
 				tags: lectureTopics(note.frontmatter)
 			}
@@ -115,7 +119,8 @@ function collectionListing(
 ): CourseListing {
 	const items = Array.from(collectionChildren(folder, catalog), (note) => {
 		const slug = simplifySlug(note.slug);
-		const fields: Record<string, unknown> = readable.has(note.slug) ? note.frontmatter : {};
+		const visible = readable.has(note.slug);
+		const fields: Record<string, unknown> = visible ? note.frontmatter : {};
 		const order =
 			typeof fields.order === 'number' && Number.isFinite(fields.order) ? fields.order : Infinity;
 		const number =
@@ -126,7 +131,7 @@ function collectionListing(
 			slug,
 			title: numberedLabel(text(fields.navTitle) ?? note.title, number),
 			group: text(fields.group),
-			description: text(fields.description)
+			...(visible && listingDetails(note))
 		};
 		return { order, number, entry };
 	});
@@ -164,14 +169,18 @@ export function courseListing(
 			!Number.isFinite(order)
 		)
 			return [];
-		const description = readable.has(slug) ? authoredDescription(note) : undefined;
-		return [{ slug: simplifySlug(slug), title, order, description }];
+		const entry = {
+			slug: simplifySlug(slug),
+			title,
+			...(readable.has(slug) && listingDetails(note))
+		};
+		return [{ order, entry }];
 	});
-	sections.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+	sections.sort((a, b) => a.order - b.order || a.entry.slug.localeCompare(b.entry.slug));
 	return {
 		kind: 'sections',
 		term: typeof term === 'string' ? term.trim() : undefined,
-		entries: sections.map(({ slug, title, description }) => ({ slug, title, description }))
+		entries: sections.map(({ entry }) => entry)
 	};
 }
 

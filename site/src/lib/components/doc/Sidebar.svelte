@@ -19,6 +19,7 @@
 	import { ThemeToggle } from '$lib/components/ui';
 	import IconButton from '$lib/components/ui/IconButton.svelte';
 	import NavTree from './NavTree.svelte';
+	import PageLogo from './PageLogo.svelte';
 	import ReaderModeToggle from './ReaderModeToggle.svelte';
 	import AccessLink from './AccessLink.svelte';
 	import ConnectToAI from './ConnectToAI.svelte';
@@ -124,7 +125,7 @@
 	>
 		<span>
 			<small>{course ? caption(course) : site.navigation.workspace}</small><strong>
-				{course ? label(course) : site.navigation.browse}
+				<PageLogo logo={course?.logo} />{course ? label(course) : site.navigation.browse}
 			</strong>
 		</span>
 		<ChevronsUpDown size={15} />
@@ -184,7 +185,7 @@
 							onclick={() => (choosing = false)}
 							aria-current={item.segment === course?.segment ? 'true' : undefined}
 						>
-							{label(item)}
+							<PageLogo logo={item.logo} />{label(item)}
 						</a>
 					{/each}
 				{/each}
@@ -195,7 +196,7 @@
 							class="course-option"
 							href={node.route}
 						>
-							{node.title}
+							<PageLogo logo={node.logo} />{node.title}
 						</a>{/each}
 				</div>
 			</div>

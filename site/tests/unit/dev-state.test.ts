@@ -229,6 +229,11 @@ test('startup snapshots detect offline edits, tracking changes, tooling changes 
 		expect(contentOutputFingerprint(site)).toBe(outputs);
 		writeFileSync(path.join(site, 'build/generated/dev-state.json'), '{}');
 		expect(contentOutputFingerprint(site)).toBe(outputs);
+		const warnings = path.join(site, 'build/generated/warnings.txt');
+		writeFileSync(warnings, 'invalid logo');
+		expect(contentOutputFingerprint(site)).not.toBe(outputs);
+		rmSync(warnings);
+		expect(contentOutputFingerprint(site)).toBe(outputs);
 		rmSync(page);
 		expect(contentOutputFingerprint(site)).not.toBe(outputs);
 	} finally {
