@@ -63,10 +63,13 @@ export const navigationSchema = z.strictObject({
 	all: z.string().default('All courses').describe('Unfiltered search label.')
 });
 const authorSchema = z.strictObject({
-	name: z.string().default(''),
-	url: z.string().default(''),
-	github: z.string().default(''),
-	email: z.string().default('')
+	name: z.string().default('').describe('Name to show when a note has no author.'),
+	url: z.string().default('').describe('Link for the site author.'),
+	github: z
+		.string()
+		.default('')
+		.describe('GitHub username. Use site.repository for the sidebar link.'),
+	email: z.string().default('').describe('Public contact address for the site author.')
 });
 export const repositoryUrlSchema = z
 	.string()
@@ -123,9 +126,7 @@ export const projectSchema = z
 		discovery: z
 			.enum(['filesystem', 'git'])
 			.optional()
-			.describe(
-				'File discovery. Explicit CLI projects default to filesystem; legacy workspaces default to git.'
-			),
+			.describe('The CLI reads the filesystem by default. Legacy workspaces use Git by default.'),
 		publication: z
 			.enum(['private', 'public', 'policies'])
 			.optional()
@@ -139,8 +140,8 @@ export const projectSchema = z
 		site: siteSchema
 			.partial()
 			.extend({
-				author: authorSchema.partial().optional(),
-				navigation: navigationSchema.partial().optional()
+				author: authorSchema.partial().optional().describe('Author details for the site.'),
+				navigation: navigationSchema.partial().optional().describe('Labels, order, and grouping.')
 			})
 			.optional()
 			.describe('Branding, canonical URL, author and navigation settings.'),
@@ -152,9 +153,12 @@ export const projectSchema = z
 			),
 		analytics: z
 			.strictObject({
-				siteId: z.string(),
-				scriptUrl: z.string().optional(),
-				endpoint: z.string().optional()
+				siteId: z.string().describe('Numeric site ID as a string.'),
+				scriptUrl: z
+					.string()
+					.optional()
+					.describe('The bundled analytics client ignores this field.'),
+				endpoint: z.string().optional().describe('HTTPS API address for the analytics service.')
 			})
 			.optional()
 			.describe('Optional analytics site and endpoint. Disabled when omitted.')

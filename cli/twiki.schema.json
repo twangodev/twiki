@@ -17,7 +17,7 @@
       "minLength": 1
     },
     "discovery": {
-      "description": "File discovery. Explicit CLI projects default to filesystem; legacy workspaces default to git.",
+      "description": "The CLI reads the filesystem by default. Legacy workspaces use Git by default.",
       "type": "string",
       "enum": [
         "filesystem",
@@ -81,22 +81,27 @@
           "type": "string"
         },
         "author": {
+          "description": "Author details for the site.",
           "type": "object",
           "properties": {
             "name": {
               "default": "",
+              "description": "Name to show when a note has no author.",
               "type": "string"
             },
             "url": {
               "default": "",
+              "description": "Link for the site author.",
               "type": "string"
             },
             "github": {
               "default": "",
+              "description": "GitHub username. Use site.repository for the sidebar link.",
               "type": "string"
             },
             "email": {
               "default": "",
+              "description": "Public contact address for the site author.",
               "type": "string"
             }
           },
@@ -113,6 +118,7 @@
           "type": "string"
         },
         "navigation": {
+          "description": "Labels, order, and grouping.",
           "type": "object",
           "properties": {
             "mode": {
@@ -246,12 +252,15 @@
       "type": "object",
       "properties": {
         "siteId": {
-          "type": "string"
+          "type": "string",
+          "description": "Numeric site ID as a string."
         },
         "scriptUrl": {
+          "description": "The bundled analytics client ignores this field.",
           "type": "string"
         },
         "endpoint": {
+          "description": "HTTPS API address for the analytics service.",
           "type": "string"
         }
       },
