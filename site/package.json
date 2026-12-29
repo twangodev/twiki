@@ -87,6 +87,7 @@
     "ignore": "7.0.17",
     "js-yaml": "5.6.0",
     "katex": "0.19.1",
+    "lru-cache": "10.4.3",
     "material-icon-theme": "5.41.0",
     "mdast-util-find-and-replace": "3.0.5",
     "mdast-util-gfm": "3.1.0",

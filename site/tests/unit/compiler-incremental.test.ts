@@ -127,7 +127,7 @@ test('a corrupted parsed tree is reparsed when an unchanged note needs resolutio
 		const key = first.index.pages['course/source.md'].parseKey;
 		const file = path.join(f.site, 'build/generated/cache/stage1', key.slice(0, 2), key + '.json');
 		const stored = JSON.parse(readFileSync(file, 'utf8'));
-		const page = stored.page ?? stored;
+		const page = stored.page.content;
 		page.tree = { type: 'root', children: [{ type: 'text', value: 'CORRUPTED_PARSE_BODY' }] };
 		writeFileSync(file, JSON.stringify(stored));
 		f.write('target.md', '---\ntags: [context-change]\n---\n# Target\n\nTarget content.\n');
@@ -243,9 +243,10 @@ import * as shiki from ${JSON.stringify(import.meta.resolve('shiki'))};
 import { compileContent } from ${JSON.stringify(path.resolve(import.meta.dirname, '../../tooling/compiler.ts'))};
 const create = shiki.createHighlighter;
 let calls = 0;
-const instances = [];
-spyOn(shiki, 'createHighlighter').mockImplementation((...args) => { calls++; const result = create(...args); void result.then(hl => instances.push(hl)); return result; });
+spyOn(shiki, 'createHighlighter').mockImplementation((...args) => { calls++; return create(...args); });
 const options = { siteDir: ${JSON.stringify(f.site)}, repoRoot: ${JSON.stringify(f.root)}, development: true };
+const page = () => JSON.parse(fs.readFileSync(path.join(options.siteDir, 'build/generated/pages/course/source.json'), 'utf8'));
+const warnings = () => fs.readFileSync(path.join(options.siteDir, 'build/generated/warnings.txt'), 'utf8');
 await compileContent(options);
 assert.equal(calls, 0);
 const fence = String.fromCharCode(96).repeat(3);
@@ -257,26 +258,56 @@ for (let i = 1; i <= 2; i++) {
   fs.writeFileSync(${JSON.stringify(path.join(f.course, 'source.md'))}, '# Source\\n\\n\`\`\`js\\nconsole.log(' + i + ');\\n\`\`\`\\n');
   await compileContent(options);
   assert.equal(calls, 1);
-  const page = JSON.parse(fs.readFileSync(path.join(options.siteDir, 'build/generated/pages/course/source.json'), 'utf8'));
-  assert(page.html.includes('shiki'));
-  assert(page.html.includes(String(i)));
-  assert(!instances[0].getLoadedLanguages().includes('r'));
+  assert(page().html.includes('shiki'));
+  assert(page().html.includes('language-js'));
+  assert(page().html.includes(String(i)));
 }
+const afterJs = calls;
 fs.writeFileSync(source, '# Source\\n\\n' + fence + 'r\\nmean(c(1, 2))\\n' + fence + '\\n');
 await compileContent(options);
-assert.equal(calls, 1);
-assert(instances[0].getLoadedLanguages().includes('r'));
-assert(!instances[0].getLoadedLanguages().includes('java'));
+assert.equal(calls, afterJs + 1);
+assert(page().html.includes('language-r'));
+assert(page().html.includes('mean'));
+fs.writeFileSync(source, '# Source\\n\\n' + fence + 'cuda\\n#define BLOCK_SIZE 256\\n__global__ void add() {}\\n' + fence + '\\n');
+await compileContent(options);
+const cudaPage = page();
+assert(cudaPage.html.includes('language-cuda'));
+assert(/<span[^>]*> 256<\\/span>/.test(cudaPage.html));
+assert(/<span[^>]*>__global__<\\/span>/.test(cudaPage.html));
+fs.writeFileSync(source, '# Source\\n\\n' + fence + 'fortran\\nprogram hello\\nprint *, 1\\nend program hello\\n' + fence + '\\n');
+await compileContent(options);
+assert(page().html.includes('language-fortran'));
+assert(page().html.includes('shiki'));
+assert(!warnings().includes('shiki: unknown languages'));
+fs.writeFileSync(source, '# Source\\n\\n' + fence + 'fortran-fixed-form\\n      PROGRAM HELLO\\n      PRINT *, 1\\n      END\\n' + fence + '\\n');
+await compileContent(options);
+assert(page().html.includes('language-fortran-fixed-form'));
+assert(!warnings().includes('shiki: unknown languages'));
 fs.writeFileSync(source, '# Source\\n\\n' + fence + 'cpp-macro\\n#define ANSWER 42\\n' + fence + '\\n');
 await compileContent(options);
-assert(!fs.readFileSync(path.join(options.siteDir, 'build/generated/warnings.txt'), 'utf8').includes('shiki: unknown languages'));
+assert(page().html.includes('ANSWER'));
+assert(/<span[^>]*> 42<\\/span>/.test(page().html));
+assert(!warnings().includes('shiki: unknown languages'));
+fs.writeFileSync(source, '# Source\\n\\n' + fence + 'js\\nconsole.log(3);\\n' + fence + '\\n');
+const beforeJsReuse = calls;
+await compileContent(options);
+assert.equal(calls, beforeJsReuse);
+assert(page().html.includes('console'));
+assert(page().html.includes('3'));
 fs.writeFileSync(source, '# Source\\n\\n' + fence + 'twiki-unrecognized\\nplain code\\n' + fence + '\\n');
 await compileContent(options);
-assert(fs.readFileSync(path.join(options.siteDir, 'build/generated/warnings.txt'), 'utf8').includes('twiki-unrecognized (1)'));
+assert(warnings().includes('twiki-unrecognized (1)'));
+assert(!/<span[^>]*>plain<\\/span>/.test(page().html));
 const production = path.join(${JSON.stringify(f.root)}, 'production');
+const productionAgain = path.join(${JSON.stringify(f.root)}, 'production-again');
 fs.mkdirSync(production);
+fs.mkdirSync(productionAgain);
+const beforeProduction = calls;
 await compileContent({ ...options, siteDir: production, development: false });
-assert.equal(calls, 2);
+assert(calls > beforeProduction);
+const afterProduction = calls;
+await compileContent({ ...options, siteDir: productionAgain, development: false });
+assert(calls > afterProduction);
 console.log('highlighter lifecycle passed');
 `
 			],
@@ -287,6 +318,50 @@ console.log('highlighter lifecycle passed');
 		f.cleanup();
 	}
 }, 25_000);
+
+test('highlighting stays independent of languages loaded for other notes', async () => {
+	const f = fixture();
+	const fence = '```';
+	const markdown = `# Markdown\n\n\`\`\`\`markdown\n${fence}python\nprint(1)\n${fence}\n\`\`\`\`\n`;
+	const javascript = '# JS\n\n```js\nconst x = html`<div>${1}</div>`;\n```\n';
+	const blocks = (slug: string, directory = f.site) =>
+		JSON.parse(
+			readFileSync(path.join(directory, `build/generated/pages/course/${slug}.json`), 'utf8')
+		).html.match(/<pre\b[\s\S]*?<\/pre>/g);
+	try {
+		f.write('markdown.md', markdown);
+		f.write('javascript.md', javascript);
+		f.git(f.course, 'add', '.');
+		await f.run(true, false, f.site, true);
+		const cleanMarkdown = blocks('markdown');
+		const cleanJavascript = blocks('javascript');
+		expect(cleanMarkdown?.join('\n')).toContain('print(1)');
+		expect(cleanJavascript?.join('\n')).toContain('html');
+
+		f.write('aaa-python.md', '# Python\n\n```python\nprint(1)\n```\n');
+		f.write('aaa-tags.md', '# Tags\n\n```ts-tags\nconst x = html`<div>${1}</div>`;\n```\n');
+		f.git(f.course, 'add', '.');
+		await f.run(true, false, f.site, true);
+		f.write('markdown.md', markdown + '\nWarm edit.\n');
+		f.write('javascript.md', javascript + '\nWarm edit.\n');
+		await f.run(true, false, f.site, true);
+		expect(blocks('markdown')).toEqual(cleanMarkdown);
+		expect(blocks('javascript')).toEqual(cleanJavascript);
+
+		const production = path.join(f.root, 'production');
+		mkdirSync(production);
+		await f.run(false, false, production, false);
+		expect(blocks('markdown', production)).toEqual(cleanMarkdown);
+		expect(blocks('javascript', production)).toEqual(cleanJavascript);
+
+		await f.run(true, false, f.site, true);
+		expect(blocks('markdown')).toEqual(cleanMarkdown);
+		expect(blocks('javascript')).toEqual(cleanJavascript);
+		await f.reference();
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);
 
 test('development size checks reject assets that outgrow a previously validated copy', async () => {
 	const f = fixture();
@@ -536,14 +611,14 @@ test('portable compact cache restores into a fresh site and reconstructs corrupt
 		);
 		await f.run();
 		const cache = path.join(f.site, 'build/generated/cache');
-		const originalWarnings = readFileSync(
-			path.join(f.site, 'build/generated/warnings.txt'),
-			'utf8'
-		);
+		const warnings = () => readFileSync(path.join(f.site, 'build/generated/warnings.txt'), 'utf8');
+		const originalWarnings = warnings();
+		expect(originalWarnings).toContain('unrecognized-fixture-language (1)');
+		expect(originalWarnings).toContain('unused-alias');
+		expect(await f.run(true, true)).toContain('0 parsed)');
+		expect(warnings()).toBe(originalWarnings);
 		expect(await f.run()).toContain('incremental resolution, 0 dirty bodies, 0 ASTs loaded');
-		expect(readFileSync(path.join(f.site, 'build/generated/warnings.txt'), 'utf8')).toBe(
-			originalWarnings
-		);
+		expect(warnings()).toBe(originalWarnings);
 		const compactBytes = readFileSync(path.join(cache, 'content-current-full.json'), 'utf8');
 		expect(compactBytes).not.toContain(f.root);
 		const restored = path.join(f.root, 'restored');
@@ -559,6 +634,7 @@ test('portable compact cache restores into a fresh site and reconstructs corrupt
 		expect(f.pages()).toEqual(f.pages(restored));
 		writeFileSync(path.join(cache, 'content-current-full.json'), '{}');
 		expect(await f.run()).toContain('full resolution fallback');
+		expect(warnings()).toBe(originalWarnings);
 		expect(f.pages()).toEqual(f.pages(restored));
 	} finally {
 		f.cleanup();

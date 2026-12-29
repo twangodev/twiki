@@ -148,6 +148,11 @@ test('production parser depends on file policy without depending on R rendering'
 		cpSync(path.join(site, 'package.json'), path.join(root, 'package.json'));
 		symlinkSync(path.resolve(site, '../node_modules'), path.join(root, 'node_modules'), 'dir');
 		const parser = await fingerprint('parser');
+		const grammar = 'tooling/grammars/cuda-cpp.tmLanguage.json';
+		const originalGrammar = readFileSync(path.join(root, grammar), 'utf8');
+		write(grammar, '{}');
+		expect(await fingerprint('parser')).not.toBe(parser);
+		write(grammar, originalGrammar);
 		const files = await fingerprint('files');
 		const source = (file: string) => readFileSync(path.join(root, file), 'utf8');
 		write(
