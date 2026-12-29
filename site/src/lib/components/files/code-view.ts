@@ -56,6 +56,20 @@ const theme = EditorView.theme({
 	'.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--color-accent) 25%, transparent)' }
 });
 
+function markdownFenceLanguage(info: string) {
+	return LanguageDescription.matchLanguageName(languages, /^\{([\w+-]+)/.exec(info)?.[1] ?? info);
+}
+
+const rMarkdown = LanguageDescription.of({
+	name: 'R Markdown',
+	filename: /\.rmd$/i,
+	async load() {
+		const { markdown } = await import('@codemirror/lang-markdown');
+		return markdown({ codeLanguages: markdownFenceLanguage });
+	}
+});
+const sourceLanguages = [...languages, rMarkdown];
+
 export function createCodeView(parent: HTMLElement, text: string, filename: string) {
 	const language = new Compartment();
 	const blame = new Compartment();
@@ -80,7 +94,7 @@ export function createCodeView(parent: HTMLElement, text: string, filename: stri
 	});
 	view.scrollDOM.classList.add('file-content');
 	let disposed = false;
-	void LanguageDescription.matchFilename(languages, filename)
+	void LanguageDescription.matchFilename(sourceLanguages, filename)
 		?.load()
 		.then((extension) => {
 			if (!disposed) view.dispatch({ effects: language.reconfigure(extension) });
