@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.0](https://github.com/twangodev/twiki/compare/v0.22.3...v0.23.0) (2026-12-29)
+
+
+### Features
+
+* add optional Lucide page logos and use them throughout Twiki docs ([#64](https://github.com/twangodev/twiki/issues/64)) ([151f80b](https://github.com/twangodev/twiki/commit/151f80b12a135e391a3af4ee7423f55f8287d4cd))
+* **analytics:** send events directly to Rybbit from the browser ([#63](https://github.com/twangodev/twiki/issues/63)) ([0083ff3](https://github.com/twangodev/twiki/commit/0083ff3422d8e4e91ac4880dc0e97e2c25d4ee9d))
+
 ## [0.22.3](https://github.com/twangodev/twiki/compare/v0.22.2...v0.22.3) (2026-12-27)
 
 
