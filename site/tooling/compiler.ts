@@ -17,11 +17,9 @@ import { isDeepStrictEqual } from 'node:util';
 
 import matter from 'gray-matter';
 import * as yaml from 'js-yaml';
-import { unified, type Plugin } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
+import type { Plugin } from 'unified';
+import { markdownParser } from '../src/lib/markdown.ts';
 import remarkSmartypants from 'remark-smartypants';
-import remarkMath from 'remark-math';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
 import rehypeSlug from 'rehype-slug';
@@ -70,6 +68,7 @@ import {
 	ofmVideoEmbed,
 	ofmYouTubeEmbed
 } from './lib/ofm';
+import { remarkWikiLinks } from '../src/lib/wikilink.ts';
 import { applyAutoTags } from './lib/autotag';
 import { buildGitDateMap, resolveDates } from './lib/lastmod';
 import { contentAuthor } from '../src/lib/metadata';
@@ -591,11 +590,8 @@ export async function compileContent(
 			description = computeDescription(tree, data.description as string | undefined);
 		};
 
-		const processor = unified()
-			.use(remarkParse)
-			// syntax-extension-only plugins (position in chain irrelevant, parse-time)
-			.use(remarkGfm)
-			.use(remarkMath)
+		const processor = markdownParser()
+			.use(remarkWikiLinks)
 			.use(() => preserveCurrency(text))
 			// OFM mdast phase (fork order)
 			.use(() => ofmReplacements(ofmData))
@@ -1200,20 +1196,25 @@ export async function compileContent(
 			'tags/index'
 		]);
 
-		// Non-note files have catalog routes even when their contents are private.
+		const catalogSlugs = new Set([...emittedSlugs, ...catalog.map((page) => page.slug)]);
 		const fileRoutes = new Map<string, string>();
 		for (const file of omitPrivateOutlines ? files : discovered) {
 			const [course, ...parts] = file.rel.split('/');
 			const relative = parts.join('/');
-			if (file.kind === 'other' && submoduleNames.includes(course) && browsablePath(relative))
+			const lockedAsset =
+				file.kind === 'asset' &&
+				publicEdition &&
+				!catalogSlugs.has(file.slug) &&
+				!publicationFor(file.rel).public;
+			if (
+				(file.kind === 'other' || lockedAsset) &&
+				submoduleNames.includes(course) &&
+				browsablePath(relative)
+			)
 				fileRoutes.set(file.slug, fileRoute(course, relative));
 		}
 		const droppedSlugs = new Set<string>(otherSrc.map((f) => f.slug as string));
-		const catalogSlugs = new Set([
-			...emittedSlugs,
-			...catalog.map((page) => page.slug as string),
-			...[...fileRoutes.values()].map((route) => decodeURIComponent(route.slice(1)))
-		]);
+		for (const route of fileRoutes.values()) catalogSlugs.add(decodeURIComponent(route.slice(1)));
 		const publicLinkSlugs = omitPrivateOutlines
 			? new Set([...catalogSlugs].map((slug) => simplifySlug(slug as FullSlug)))
 			: undefined;

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
-import wikiLink from '@flowershow/remark-wiki-link';
+import { prepareWikiLinks, remarkWikiLinks } from '../src/lib/wikilink.ts';
 import remarkGfm from 'remark-gfm';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
@@ -17,9 +17,7 @@ import { markdownFiles } from './lib/markdown-files';
 const parser = unified()
 	.use(remarkParse)
 	.use(remarkGfm)
-	.use(wikiLink, {
-		urlResolver: ({ filePath, heading }) => filePath + (heading ? `#${heading}` : '')
-	})
+	.use(remarkWikiLinks)
 	.use(remarkRehype, { allowDangerousHtml: true })
 	.use(rehypeRaw);
 
@@ -31,7 +29,7 @@ export function directSiteLinks(markdown: string, origin = site.url) {
 		),
 		true
 	);
-	const tree = parser.runSync(parser.parse(source));
+	const tree = parser.runSync(parser.parse(prepareWikiLinks(source)));
 	// An HTML comment can exempt the next source line, e.g. a README's site link.
 	const ignoredLines = new Set<number>();
 	visit(tree, 'comment', (node) => {

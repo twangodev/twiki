@@ -51,13 +51,17 @@ test('missing targets survive for Lychee to reject, while code, metadata, and co
 			'```',
 			'%% [[not-a-link]] %%',
 			'<!-- [[not-a-link]] -->',
-			'[[missing-file]]',
+			'| File |',
+			'| --- |',
+			'| [[missing-file|]] |',
+			'| ![[missing.png|]] |',
 			'[External](https://example.com)'
 		].join('\n')
 	);
 	expect(html).not.toContain('not-a-link');
 	expect(html).not.toContain('example.com');
-	expect(html.split('\n')[9]).toContain(fileUrl('missing-file'));
+	expect(html.split('\n')[11]).toContain(fileUrl('missing-file'));
+	expect(html.split('\n')[12]).toContain(fileUrl('missing.png'));
 });
 
 test('root index transclusions resolve to their Markdown source', () => {

@@ -1,11 +1,6 @@
-import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
 import type { Point } from 'unist';
-
-const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
+import { markdownParser } from '../../src/lib/markdown.ts';
 
 /** Obsidian comments apply to prose, never fenced or inline code (notably Mermaid %%). */
 export function stripObsidianComments(
@@ -15,7 +10,7 @@ export function stripObsidianComments(
 ): string {
 	if (!source.includes('%%')) return source;
 	const protectedRanges: { start: number; end: number }[] = [];
-	visit(markdown.parse(source), (node) => {
+	visit(markdownParser.parse(source), (node) => {
 		if (node.type === 'code' || node.type === 'inlineCode') {
 			const start = node.position?.start.offset;
 			const end = node.position?.end.offset;
@@ -53,5 +48,5 @@ export function diagramSource(input: string) {
 		const lines = input.slice(0, offset).split(/\r?\n/);
 		return { line: lines.length, column: lines.at(-1)!.length + 1, offset };
 	}
-	return { source, tree: markdown.parse(source), originalPosition };
+	return { source, tree: markdownParser.parse(source), originalPosition };
 }

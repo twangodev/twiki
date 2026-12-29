@@ -95,6 +95,7 @@ test('Rmd wikilinks resolve notes and worksheet files without changing code or m
 	const source = [
 		'[[course/lectures/lecture-01#Sampling Methods|Lecture 1]]',
 		'[[hw2.Rmd|Homework 2]]',
+		'| File |\n| --- |\n| [[hw2.Rmd|]] |',
 		'[[course/homework/flush.csv|Data]]',
 		'`[[hw2.Rmd]]`',
 		'```{r}\nx <- "[[hw2.Rmd]]"\n```',
@@ -111,6 +112,7 @@ test('Rmd wikilinks resolve notes and worksheet files without changing code or m
 		.join('');
 	expect(html).toContain('href="/course/lectures/lecture-01#sampling-methods">Lecture 1</a>');
 	expect(html).toContain('href="/course/files/homework/hw2.Rmd">Homework 2</a>');
+	expect(html).toContain('href="/course/files/homework/hw2.Rmd">hw2.Rmd</a>');
 	expect(html).toContain('href="/course/files/homework/flush.csv">Data</a>');
 	expect(html).toContain('<code>[[hw2.Rmd]]</code>');
 	expect(html).not.toContain('href="javascript:');

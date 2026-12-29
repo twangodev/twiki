@@ -4,13 +4,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
+import { markdownParser } from '../src/lib/markdown.ts';
 import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
-import wikiLink from '@flowershow/remark-wiki-link';
+import { prepareWikiLinks, remarkWikiLinks } from '../src/lib/wikilink.ts';
 import { toHtml } from 'hast-util-to-html';
 import { visit } from 'unist-util-visit';
 import { resolveProject } from './lib/project-config';
@@ -31,15 +28,9 @@ export function targetRenderer(content: string, files: string[]) {
 	const allSlugs = [...destinations.keys()];
 	return (sourceFile: string, markdown: string) => {
 		const sourceSlug = slugifyFilePath(path.relative(content, sourceFile) as FilePath);
-		const parser = unified()
-			.use(remarkParse)
-			.use(remarkGfm)
-			.use(remarkMath)
-			.use(wikiLink, {
+		const parser = markdownParser()
+			.use(remarkWikiLinks, {
 				urlResolver: ({ filePath, heading }) => {
-					// Flowershow 3.x includes the escaped table-alias separator's backslash.
-					filePath = filePath.replace(/\\$/, '').trim();
-					heading = heading.replace(/\\$/, '').trim();
 					if (!filePath) return pathToFileURL(sourceFile).href;
 					if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(filePath)) return filePath;
 					const resolved = transformLink(sourceSlug, filePath, { strategy: 'shortest', allSlugs });
@@ -63,7 +54,7 @@ export function targetRenderer(content: string, files: string[]) {
 			),
 			true
 		);
-		const tree = parser.runSync(parser.parse(source));
+		const tree = parser.runSync(parser.parse(prepareWikiLinks(source)));
 		const lines = source.split('\n').map(() => '');
 		visit(tree, 'element', (node) => {
 			for (const attribute of ['href', 'src', 'poster', 'data']) {

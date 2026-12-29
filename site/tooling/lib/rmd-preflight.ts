@@ -6,7 +6,7 @@ import * as yaml from 'js-yaml';
 import type { CourseFile } from '../../src/lib/files';
 import { stageFingerprint } from '../fingerprint';
 import { resolveProject, declaredContentCourses, discoverSourceFiles } from './project-config';
-import { browsablePath } from './file-policy';
+import { browsablePath, courseFileBlobSuffix, inlineImageExtensions } from './file-policy';
 import { publicationFilter } from './publishing';
 import { lockedRRuntime, readRRenderProfile } from './r-runtime';
 import { readRmdPreviewResult, rmdCourseInputs } from './rmd-preview-cache';
@@ -81,19 +81,11 @@ export async function preflightRmdPreviews(
 				const bytes = size <= 25 * 1024 * 1024 ? readFileSync(source) : undefined;
 				const hash = bytes && createHash('sha256').update(bytes).digest('hex');
 				const extension = path.extname(source).slice(1).toLowerCase();
-				const suffix =
-					extension === 'pdf'
-						? 'pdf'
-						: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif'].includes(extension)
-							? extension
-							: 'bin';
+				const suffix = courseFileBlobSuffix(extension);
 				const file: CourseFile = {
 					path: relative,
 					size,
-					kind:
-						bytes && ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif'].includes(extension)
-							? 'image'
-							: 'binary',
+					kind: bytes && inlineImageExtensions.has(suffix) ? 'image' : 'binary',
 					download: hash ? `/_files/blobs/${hash}.${suffix}` : undefined
 				};
 				const slug = slugifyFilePath(`${course}/${relative}` as FilePath);
@@ -102,6 +94,7 @@ export async function preflightRmdPreviews(
 				full.push(file);
 				const locked =
 					!published(`${course}/${relative}`) || (extension === 'md' && !noteSlugs.has(slug));
+				if (locked && !project.showLockedOutlines) continue;
 				publicFiles.push(
 					locked ? { ...file, kind: 'binary', locked: true, download: undefined } : { ...file }
 				);
