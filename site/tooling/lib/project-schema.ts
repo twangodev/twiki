@@ -109,6 +109,26 @@ export const siteSchema = z.strictObject({
 		.describe('Navigation terminology and grouping.')
 });
 export const siteDefaults = siteSchema.parse({});
+
+const httpsOriginAndPath = /^https:\/\/[^@/?#]+(?:\/[^?#]*)?$/i;
+const analyticsSchema = z.strictObject({
+	siteId: z.string().regex(/^\d+$/).describe('Numeric Rybbit site ID as a string.'),
+	endpoint: z
+		.url()
+		.regex(httpsOriginAndPath, 'Use an HTTPS URL without credentials, a query, or a fragment')
+		.meta({ format: 'uri' })
+		.describe('Public HTTPS URL of the Rybbit API on a separate origin, including the /api path.'),
+	scriptUrl: z.string().optional().describe('The bundled analytics client ignores this field.')
+});
+export type AnalyticsConfig = z.infer<typeof analyticsSchema>;
+
+function legacyAnalyticsOverride(vars: unknown) {
+	if (!vars || typeof vars !== 'object') return;
+	return ['DISABLE_ANALYTICS', 'ANALYTICS_SITE_ID', 'ANALYTICS_ENDPOINT'].find((name) =>
+		Object.hasOwn(vars, name)
+	);
+}
+
 export const projectSchema = z
 	.object({
 		$schema: z
@@ -151,19 +171,31 @@ export const projectSchema = z
 			.describe(
 				'Wrangler resource settings. Twiki supplies generated main and assets paths. Never put credentials here.'
 			),
-		analytics: z
-			.strictObject({
-				siteId: z.string().describe('Numeric site ID as a string.'),
-				scriptUrl: z
-					.string()
-					.optional()
-					.describe('The bundled analytics client ignores this field.'),
-				endpoint: z.string().optional().describe('HTTPS API address for the analytics service.')
-			})
+		analytics: analyticsSchema
 			.optional()
-			.describe('Optional analytics site and endpoint. Disabled when omitted.')
+			.describe(
+				'Send analytics directly to Rybbit on the configured site origin. Disabled when omitted.'
+			)
 	})
-	.passthrough();
+	.passthrough()
+	.superRefine(({ analytics, site, cloudflare }, context) => {
+		if (!analytics) return;
+		const siteOrigin = URL.parse(site?.url ?? siteDefaults.url)?.origin;
+		if (URL.parse(analytics.endpoint)?.origin === siteOrigin)
+			context.addIssue({
+				code: 'custom',
+				path: ['analytics', 'endpoint'],
+				message: 'Use a separate origin for Rybbit so the browser omits site credentials.'
+			});
+		const override = legacyAnalyticsOverride(cloudflare?.vars);
+		if (override)
+			context.addIssue({
+				code: 'custom',
+				path: ['cloudflare', 'vars', override],
+				message:
+					'Remove this Worker variable. Configure Rybbit in analytics or omit analytics to disable tracking.'
+			});
+	});
 export type ProjectConfig = z.infer<typeof projectSchema>;
 export type SiteMetadata = z.infer<typeof siteSchema>;
 export type NavigationSettings = z.infer<typeof navigationSchema>;

@@ -4,7 +4,6 @@ import { copyCookies, handleAuthEndpoint, redirect, signIn, signOut } from './au
 import { loginPage, returnPath } from './login';
 import { publicResponse } from './publication';
 import { frameOptions } from './framing';
-import { proxyAnalytics } from './analytics';
 import { isInternalContentPath } from './content-runtime';
 import { handleMcpAuth, isMcpRequest } from './mcp-auth';
 
@@ -43,18 +42,6 @@ async function routeRequest(
 	if (url.origin !== env.ORIGIN) return new Response('Misdirected request', { status: 421 });
 	if (isInternalContentPath(url.pathname)) return new Response('Not found', { status: 404 });
 	if (isMcpRequest(env, url.pathname)) return handleMcpAuth(request, env, cookies);
-	// Analytics also serves anonymous public readers, before session/database access.
-	if (url.pathname.startsWith('/api/analytics/')) {
-		if (env.DISABLE_ANALYTICS === 'true')
-			return Response.json({}, { headers: { 'Cache-Control': 'no-store' } });
-		return proxyAnalytics(
-			request,
-			fetch,
-			env.ANALYTICS_SITE_ID && env.ANALYTICS_ENDPOINT
-				? { siteId: env.ANALYTICS_SITE_ID, endpoint: env.ANALYTICS_ENDPOINT }
-				: undefined
-		);
-	}
 	const reading = request.method === 'GET' || request.method === 'HEAD';
 	if (reading && url.pathname === '/fonts/OverusedGrotesk-VF.woff2') return null;
 	if (env.AUTH_MODE === 'none') {

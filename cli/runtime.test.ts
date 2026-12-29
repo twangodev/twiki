@@ -205,7 +205,6 @@ test("consumer Cloudflare resources and bindings are preserved while generated p
     ...resources.vars,
     ORIGIN: "https://notes.example.com",
     AUTH_MODE: "github",
-    DISABLE_ANALYTICS: "true",
   });
   expect(config.main).toBe("build/.svelte-kit/worker.js");
   expect(config.assets.directory).toBe("build/.svelte-kit/cloudflare");

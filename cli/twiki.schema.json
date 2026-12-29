@@ -248,24 +248,28 @@
       "additionalProperties": {}
     },
     "analytics": {
-      "description": "Optional analytics site and endpoint. Disabled when omitted.",
+      "description": "Send analytics directly to Rybbit on the configured site origin. Disabled when omitted.",
       "type": "object",
       "properties": {
         "siteId": {
           "type": "string",
-          "description": "Numeric site ID as a string."
+          "pattern": "^\\d+$",
+          "description": "Numeric Rybbit site ID as a string."
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^https:\\/\\/[^@/?#]+(?:\\/[^?#]*)?$",
+          "format": "uri",
+          "description": "Public HTTPS URL of the Rybbit API on a separate origin, including the /api path."
         },
         "scriptUrl": {
           "description": "The bundled analytics client ignores this field.",
           "type": "string"
-        },
-        "endpoint": {
-          "description": "HTTPS API address for the analytics service.",
-          "type": "string"
         }
       },
       "required": [
-        "siteId"
+        "siteId",
+        "endpoint"
       ],
       "additionalProperties": false
     }

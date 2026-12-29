@@ -44,5 +44,4 @@ Twiki derives `ORIGIN`, `SITE_NAME`, and `SITE_DESCRIPTION` from the site settin
 A D1 binding named `DB` sets `AUTH_MODE` to `github`. Otherwise, the default is `none`.
 See [[publish/authentication|Set up GitHub sign-in]].
 
-The `analytics` settings control `DISABLE_ANALYTICS`, `ANALYTICS_SITE_ID`, and `ANALYTICS_ENDPOINT`.
 Values in `cloudflare.vars` override generated values.
