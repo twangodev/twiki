@@ -53,5 +53,5 @@ builds both public and authenticated editions.
 - CI deploys `main`; Worker configuration is in `wrangler.jsonc`.
 - Generated output and caches live in `build/`, including the local database.
   Use a separate checkout when building alongside a dev server.
-- Analytics use the Worker relay to Rybbit; enable **First-Party Proxy** in Rybbit.
-  Browser tests set `DISABLE_ANALYTICS=true` and keep events local.
+- The browser sends [optional analytics](../documentation/notes/publish/site.md#enable-rybbit-analytics)
+  directly to Rybbit only on the configured site origin. Browser tests use local servers.

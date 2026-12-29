@@ -7,6 +7,7 @@
 	import { mode, ModeWatcher } from 'mode-watcher';
 	import { Toaster } from 'svelte-sonner';
 	import { site } from '$lib/config';
+	import { initializeAnalytics } from '$lib/analytics';
 	import { copyMath } from '$lib/components/doc/copy-math';
 	import { defaultFileIcons, type FileIconContext, type FileIconTheme } from '$lib/file-icons';
 	import { invalidateGraph } from '$lib/components/graph/graph-data';
@@ -48,9 +49,9 @@
 
 	onMount(() => {
 		if (dev) return;
-		void import('$lib/analytics')
-			.then(({ initializeAnalytics }) => initializeAnalytics())
-			.catch((error) => console.warn('Failed to initialize analytics', error));
+		void initializeAnalytics().catch((error) =>
+			console.warn('Failed to initialize analytics', error)
+		);
 	});
 
 	if (import.meta.hot) {

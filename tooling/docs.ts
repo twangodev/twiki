@@ -101,7 +101,7 @@ const fieldGuides: Record<string, string> = {
   "site.navigation.grouping.groups[]":
     "Each group needs a label and at least one of `courses` or `match`.",
   analytics:
-    "Omit this object to keep [[publish/site#Enable analytics on Cloudflare|analytics]] off.",
+    "Omit this object to keep [[publish/site#Enable Rybbit analytics|analytics]] off.",
 };
 function fields(object: Field, prefix = "") {
   config += `## ${prefix || "Project"}\n\n`;

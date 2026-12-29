@@ -207,10 +207,18 @@ describe('consumer project configuration and discovery', () => {
 			expect(() => resolveProject(staged, root, { TWIKI_CONFIG_FILE: 'relative.json' })).toThrow(
 				'must be absolute'
 			);
+			const analytics = { siteId: '4', endpoint: 'https://stats.example/api' };
 			for (const input of [
 				{ version: 2 },
 				{ version: 1, publication: ['public'] },
 				{ version: 1, discovery: 'shell' },
+				{ version: 1, analytics: { siteId: '4' } },
+				{ version: 1, analytics: { siteId: '4', endpoint: 'http://stats.example/api' } },
+				{ version: 1, analytics: { siteId: '4', endpoint: 'https://key@stats.example/api' } },
+				{ version: 1, analytics: { siteId: '4', endpoint: 'https://stats.example/api?key=1' } },
+				{ version: 1, analytics: { siteId: 'a/b', endpoint: 'https://stats.example/api' } },
+				{ version: 1, analytics, site: { url: 'https://stats.example:443' } },
+				{ version: 1, analytics, cloudflare: { vars: { DISABLE_ANALYTICS: 'true' } } },
 				{ version: 1, site: { url: 'javascript:alert(1)' } },
 				{ version: 1, site: { repository: 'https://github.com@elsewhere.example/org/repo' } },
 				{ version: 1, site: { author: { name: 4 } } }

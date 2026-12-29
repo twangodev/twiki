@@ -200,13 +200,6 @@ export function wranglerConfiguration(project: ResolvedProject) {
     )
       ? "github"
       : "none",
-    DISABLE_ANALYTICS: project.analytics ? "false" : "true",
-    ...(project.analytics
-      ? {
-          ANALYTICS_SITE_ID: project.analytics.siteId,
-          ANALYTICS_ENDPOINT: project.analytics.endpoint ?? "",
-        }
-      : {}),
     ...(rawVars as Record<string, string> | undefined),
   };
   return {

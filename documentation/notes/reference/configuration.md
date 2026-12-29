@@ -24,7 +24,7 @@ A field marked **required** must be present if you use its parent object.
 | `showLockedOutlines` | boolean | `true` | Include private note outlines and filenames in the public edition. |
 | `site` | object | — | Branding, canonical URL, author and navigation settings. |
 | `cloudflare` | object | — | Wrangler resource settings. Twiki supplies generated main and assets paths. Never put credentials here. |
-| `analytics` | object | — | Optional analytics site and endpoint. Disabled when omitted. |
+| `analytics` | object | — | Send analytics directly to Rybbit on the configured site origin. Disabled when omitted. |
 
 ## site
 
@@ -90,13 +90,13 @@ Each group needs a label and at least one of `courses` or `match`.
 
 ## analytics
 
-Omit this object to keep [[publish/site#Enable analytics on Cloudflare|analytics]] off.
+Omit this object to keep [[publish/site#Enable Rybbit analytics|analytics]] off.
 
 | Field | Type or values | Default | Description |
 | --- | --- | --- | --- |
-| `siteId` **required** | string | — | Numeric site ID as a string. |
+| `siteId` **required** | string | — | Numeric Rybbit site ID as a string. |
+| `endpoint` **required** | string | — | Public HTTPS URL of the Rybbit API on a separate origin, including the /api path. |
 | `scriptUrl` | string | — | The bundled analytics client ignores this field. |
-| `endpoint` | string | — | HTTPS API address for the analytics service. |
 
 ## Cloudflare resources
 

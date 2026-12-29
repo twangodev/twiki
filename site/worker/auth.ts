@@ -10,13 +10,10 @@ export { isOwner } from './access';
 export interface AuthEnv {
 	DB: D1Database;
 	ORIGIN: string;
-	DISABLE_ANALYTICS?: string;
 	AUTH_MODE?: 'none' | 'github';
 	MCP_ENABLED?: string;
 	SITE_NAME?: string;
 	SITE_DESCRIPTION?: string;
-	ANALYTICS_SITE_ID?: string;
-	ANALYTICS_ENDPOINT?: string;
 	GITHUB_CLIENT_ID: string;
 	GITHUB_CLIENT_SECRET: string;
 	BETTER_AUTH_SECRET: string;

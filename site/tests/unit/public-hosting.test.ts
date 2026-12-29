@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import { authenticateRequest } from '../../worker/gate';
 import { loginPage } from '../../worker/login';
-import { proxyAnalytics } from '../../worker/analytics';
 import type { AuthEnv } from '../../worker/auth';
 const origin = 'https://vault.example.test';
 const env = {
@@ -80,25 +79,9 @@ test('public-only hosting denies internal assets, login, APIs, writes and foreig
 	expect(foreign.status).toBe(421);
 	expect(publicationReads).toBe(2);
 });
-test('custom login branding is escaped and analytics is disabled without configuration', async () => {
+test('custom login branding is escaped', async () => {
 	const html = await loginPage('/', false, '<vault>', 'Notes & ideas').text();
 	expect(html).toContain('&lt;vault&gt;');
 	expect(html).toContain('Notes &amp; ideas');
 	expect(html).not.toContain('<h1><vault>');
-	const disabled = await proxyAnalytics(
-		new Request(origin + '/api/analytics/track'),
-		((_input): Promise<Response> => {
-			throw Error('analytics must be opt-in');
-		}) as typeof fetch
-	);
-	expect(disabled.status).toBe(404);
-	const result = await proxyAnalytics(
-		new Request(origin + '/api/analytics/site/tracking-config/99'),
-		(async (url) => {
-			expect(url).toBe('https://stats.example.test/api/site/tracking-config/99');
-			return Response.json({ ok: true });
-		}) as typeof fetch,
-		{ siteId: '99', endpoint: 'https://stats.example.test/api' }
-	);
-	expect(result.status).toBe(200);
 });
