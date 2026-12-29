@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.1](https://github.com/twangodev/twiki/compare/v0.23.0...v0.23.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* declare UTF-8 for Markdown and plain text exports ([#66](https://github.com/twangodev/twiki/issues/66)) ([5dfbe38](https://github.com/twangodev/twiki/commit/5dfbe38da1ed858d017954549ac15ae1c3164356))
+* **search:** avoid serializing the entire site into one string ([#68](https://github.com/twangodev/twiki/issues/68)) ([fc80c2e](https://github.com/twangodev/twiki/commit/fc80c2efa7b9ba667b0d5a55d1c37302ee29de57))
+
 ## [0.23.0](https://github.com/twangodev/twiki/compare/v0.22.3...v0.23.0) (2026-12-29)
 
 
