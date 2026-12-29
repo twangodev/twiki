@@ -1,12 +1,15 @@
 ---
 title: Reference
+navTitle: Reference
+navOrder: links
 ---
 
 # Reference
 
-- [[reference/cli|CLI commands and options]] — generated from Commander.
-- [[reference/configuration|Configuration fields]] — generated from the runtime schema.
-- [[reference/releases|Release history]]
+- [[reference/cli|CLI commands and options]]
+- [[reference/configuration|Project configuration]]
+- [[reference/frontmatter|Note properties and layouts]]
+- [[reference/publication|Publication rules]]
+- [[reference/environment|Environment variables]]
 - [[reference/troubleshooting|Troubleshooting]]
-
-For guided tasks, use [[guides/index|Guides]].
+- [[reference/releases|Release history]]

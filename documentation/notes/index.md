@@ -1,20 +1,35 @@
 ---
-title: twiki
+title: Twiki
+navOrder: links
 ---
 
-# twiki
+# Twiki
 
-Publish Obsidian notes to Cloudflare or a static site. Keep your Markdown, wikilinks and attachments in a vault you own.
+Publish an Obsidian vault or a folder of Markdown files as a searchable website.
 
-Start with [[getting-started/index|Getting started]]. Find command details in [[reference/cli|CLI reference]] and settings in [[reference/configuration|Configuration reference]].
+```tikz Twiki builds a static site or a Cloudflare Worker from Markdown notes.
+\begin{document}
+\definecolor{accent}{HTML}{087E83}
+\begin{tikzpicture}[font=\large\sffamily, >=stealth]
+  \node[anchor=east] (notes) at (-2,0) {Markdown notes};
+  \node[accent, draw, rounded corners, inner sep=7pt] (twiki) at (0,0) {\textbf{Twiki}};
+  \node[anchor=west] (site) at (2.5,0.55) {Static site};
+  \node[anchor=west] (worker) at (2.5,-0.55) {Cloudflare Worker};
+  \draw[->, thick] (notes) -- (twiki);
+  \draw[->, thick] (twiki.east) -- (1.6,0) |- (site.west);
+  \draw[->, thick] (1.6,0) |- (worker.west);
+\end{tikzpicture}
+\end{document}
+```
 
+- **[[getting-started/index|Start]]** — Preview your first note.
 - **[[write/index|Write]]** — Link notes and reuse sections.
 - **[[organize/index|Organize]]** — Set the reading order.
 - **[[publish/index|Publish]]** — Set up hosting and access.
-- [[guides/index|Guides]] — authoring, hosting, authentication and caching.
-- [[examples/index|Examples]] — runnable configurations and connected notes.
-- [[reference/index|Reference]] — commands, settings, releases and troubleshooting.
+- **[[reference/index|Reference]]** — Find commands and settings.
 
-This documentation is itself a Twiki vault. The CLI reference is generated from Commander command definitions; the configuration reference and editor schema come from the same schema used to validate your configuration. CI checks generated files and exercises the examples before deployment.
+> [!example]- How this page works
+> Select **View Markdown** to see the code for the [[write/diagrams#Show dimensions with TikZ|TikZ diagram]].
+> The five links above set the [[organize/reading-order|reading order]].
 
-[Source on GitHub](https://github.com/twangodev/twiki) · [Package on npm](https://www.npmjs.com/package/@twango/twiki)
+[GitHub](https://github.com/twangodev/twiki) · [npm](https://www.npmjs.com/package/@twango/twiki)
