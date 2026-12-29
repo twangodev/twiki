@@ -18,10 +18,15 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 /** The exact HTML/custom records, their submission order and Pagefind version
  * identify the complete index. Neither checkout paths nor filesystem timestamps
  * participate. Edition is explicit even when two tiny fixtures happen to match.
- * @param {{html: import('pagefind').HTMLFile[]; records: import('pagefind').CustomRecord[]; pagefindVersion: string; edition: string}} input
+ * Hash each submission separately so the entire index never has to fit in one string.
+ * @param {{html: Iterable<import('pagefind').HTMLFile>; records: Iterable<import('pagefind').CustomRecord>; pagefindVersion: string; edition: string}} input
  */
-export function searchInputKey(input) {
-	return digest(JSON.stringify(['pagefind-inputs-v1', input]));
+export function searchInputKey({ html, records, pagefindVersion, edition }) {
+	const hash = createHash('sha256');
+	hash.update(JSON.stringify(['pagefind-inputs-v2', edition, pagefindVersion]));
+	for (const page of html) hash.update(JSON.stringify(['html', page]));
+	for (const record of records) hash.update(JSON.stringify(['record', record]));
+	return hash.digest('hex');
 }
 
 /** @param {string} file */

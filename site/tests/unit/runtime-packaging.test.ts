@@ -1,5 +1,6 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,6 +12,8 @@ import {
 } from '../../tooling/lib/runtime-packaging';
 import { createAssetInventory, deploymentAsset } from '../../tooling/lib/deployment-manifest';
 import { sha256 } from '../../tooling/lib/deployment-config';
+import { captureCoursePackages, type CourseSearchPlan } from '../../tooling/lib/course-packaging';
+import { siteDefaults } from '../../tooling/lib/project-schema';
 
 const roots: string[] = [];
 const appVersion = 'a'.repeat(64);
@@ -91,6 +94,36 @@ function edition(site: string, selected: 'public' | 'full', body = 'Published no
 afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+test('course search reads the captured scoped document without copying its body into the plan', () => {
+	const { site } = fixture();
+	const full = edition(site, 'full');
+	const scope = path.join(site, 'scope');
+	const plan = path.join(site, 'course-search.json');
+	write(full.metadata, 'nav.json', [{ segment: 'course', title: 'Course', children: [{}] }]);
+	write(scope, 'variants.json', ['course/private']);
+	write(scope, 'course/private.json', { html: '<p>Course-only version</p>' });
+	captureCoursePackages(full, scope, plan, siteDefaults.navigation);
+
+	const serialized = readFileSync(plan, 'utf8');
+	expect(serialized).not.toContain('Course-only version');
+	expect(serialized).not.toContain('Secret body');
+	const [course]: CourseSearchPlan[] = JSON.parse(serialized);
+	expect(course.pageFiles).toEqual([
+		path.join(full.metadata, 'courses/course/pages/course/private.json')
+	]);
+	expect(JSON.parse(readFileSync(course.pageFiles[0], 'utf8')).html).toBe(
+		'<p>Course-only version</p>'
+	);
+
+	execFileSync(
+		'node',
+		[path.resolve(import.meta.dir, '../../tooling/search.js'), '--courses', plan],
+		{ cwd: site, timeout: 15000 }
+	);
+	const entry = JSON.parse(readFileSync(path.join(course.output, 'pagefind-entry.json'), 'utf8'));
+	expect(entry.languages.en.page_count).toBe(3);
+}, 20000);
 
 test('the public asset list includes only deployed CSS and JS matching the compiled client', () => {
 	const { site, output } = fixture();
