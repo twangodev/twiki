@@ -1,0 +1,12 @@
+---
+title: Relay build times
+---
+
+The last three builds took 4, 6, and 8 seconds.
+What was the mean build time?
+
+```{r mean-time}
+mean(c(4, 6, 8))
+```
+
+Change the last time to 11 seconds. Run the calculation again.

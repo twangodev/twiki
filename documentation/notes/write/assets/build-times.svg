@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="136" viewBox="0 0 400 136" role="img" aria-labelledby="title description">
+  <title id="title">Relay build times</title>
+  <desc id="description">Build A took 4 seconds, build B took 6 seconds, and build C took 8 seconds.</desc>
+  <rect width="400" height="136" rx="8" fill="#f0f7fa"/>
+  <g fill="#087e83">
+    <rect x="80" y="18" width="128" height="24" rx="3"/>
+    <rect x="80" y="56" width="192" height="24" rx="3"/>
+    <rect x="80" y="94" width="256" height="24" rx="3"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-size="14" fill="#17324d">
+    <text x="16" y="35">Build A</text><text x="218" y="35">4 s</text>
+    <text x="16" y="73">Build B</text><text x="282" y="73">6 s</text>
+    <text x="16" y="111">Build C</text><text x="346" y="111">8 s</text>
+  </g>
+</svg>

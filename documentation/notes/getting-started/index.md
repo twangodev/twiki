@@ -1,28 +1,22 @@
 ---
-title: Getting started
+title: Start
+navTitle: Start
+navOrder: links
 ---
 
-# Getting started
+# Start
 
-Twiki requires Bun 1.4+ and Node 22.12+. Git is optional for a plain folder of notes.
+A vault is a folder of notes and attachments. Twiki can read it without Git or Obsidian.
 
-In a new directory:
+Install [Bun](https://bun.sh/) 1.4 or later and [Node.js](https://nodejs.org/) 22.12 or later.
 
-```sh
-bun add --dev --exact @twango/twiki
-bunx twiki init
-```
+## Choose a folder
 
-`init` creates `twiki.config.json` and never overwrites an existing configuration. Its initial publication mode is private. Create an `index.md` file with your home note, then start the development server:
+- [[getting-started/new-vault|Create a vault]] for the Relay handbook.
+- [[getting-started/existing-vault|Use an existing folder]] to keep your notes in place.
 
-```sh
-bunx twiki dev
-```
+## Try the site
 
-Twiki keeps generated files in `build/twiki/`. Add `/build/` to `.gitignore`. Upgrading from an older version starts with fresh generated state; once old Twiki processes have stopped, the previous `.twiki/` directory can be removed. Source notes stay in your vault; the installed engine stays read-only.
-
-For a public site, set `publication` to `public` in the configuration. See [[guides/static-hosting|Static hosting]] or [[guides/cloudflare|Cloudflare deployment]] for the next step. [[reference/configuration|Configuration reference]] explains each field.
-
-To use another directory, pass `--project /path/to/vault`. To change the dev port, use `bunx twiki dev -- --port 5174`.
-
-To use your own favicon, put an ICO file in your project and set `site.favicon` in `twiki.config.json` to its path relative to the project root, for example `"favicon": "branding/favicon.ico"` inside `site`. Twiki copies it into generated output without changing the source file. Omit the setting to use the default favicon.
+- [[getting-started/preview|Preview your first note]]
+- [[getting-started/check-links|Check your links]]
+- [[getting-started/share|Copy, print, or save a note]]
