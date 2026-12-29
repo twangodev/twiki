@@ -1,5 +1,6 @@
 ---
 title: Environment variables
+logo: variable
 ---
 
 # Environment variables

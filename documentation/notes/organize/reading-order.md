@@ -1,5 +1,6 @@
 ---
 title: Plan a reading order
+logo: list-ordered
 description: Use one list for Obsidian, the sidebar, and the Previous and Next links.
 group: Guide readers
 order: 1

@@ -2,7 +2,7 @@
 	import { site } from '$lib/config';
 	import { courseLabel, groupCourses, headingGroups } from '$lib/course-navigation';
 	import type { NavigationView } from '$lib/server/navigation';
-	import LinkLock from './LinkLock.svelte';
+	import PageLabel from './PageLabel.svelte';
 
 	const { courses, html }: { courses: NavigationView['courses']; html: string } = $props();
 	const groups = $derived(headingGroups(html, groupCourses(courses, site.navigation)));
@@ -18,7 +18,7 @@
 				{#each entries as course (course.segment)}
 					<li>
 						<a class="internal" href={course.route}>
-							{courseLabel(course, site.navigation)}{#if course.locked}<LinkLock />{/if}
+							<PageLabel page={course} title={courseLabel(course, site.navigation)} />
 						</a>
 					</li>
 				{/each}

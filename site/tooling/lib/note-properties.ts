@@ -3,6 +3,7 @@ import { wikilinkRegex } from './ofm';
 
 const reserved = new Set([
 	'title',
+	'logo',
 	'navTitle',
 	'navOrder',
 	'description',

@@ -44,6 +44,7 @@
     "@codemirror/view": "6.44.3",
     "@floating-ui/dom": "1.8.0",
     "@flowershow/remark-wiki-link": "3.4.0",
+    "@lucide/icons": "1.91.0",
     "@lucide/svelte": "1.91.0",
     "@modelcontextprotocol/server": "2.5.0",
     "@playwright/test": "1.66.0",

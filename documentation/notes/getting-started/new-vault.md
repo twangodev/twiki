@@ -1,5 +1,6 @@
 ---
 title: Create a vault
+logo: folder-plus
 ---
 
 # Create a vault

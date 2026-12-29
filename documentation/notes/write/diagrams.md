@@ -1,5 +1,6 @@
 ---
 title: Draw a diagram
+logo: workflow
 ---
 
 # Draw a diagram

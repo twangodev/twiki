@@ -1,5 +1,6 @@
 ---
 title: CLI reference
+logo: terminal
 ---
 
 # CLI reference

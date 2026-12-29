@@ -1,5 +1,6 @@
 ---
 title: Export a static site
+logo: file-output
 ---
 
 # Export a static site

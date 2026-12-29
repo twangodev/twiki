@@ -1,5 +1,6 @@
 ---
 title: Include an R worksheet
+logo: notebook-pen
 ---
 
 # Include an R worksheet

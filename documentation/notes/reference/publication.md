@@ -1,5 +1,6 @@
 ---
 title: Publication rules
+logo: shield-check
 ---
 
 # Publication rules

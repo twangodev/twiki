@@ -1,5 +1,6 @@
 ---
 title: Write an equation
+logo: sigma
 ---
 
 # Write an equation

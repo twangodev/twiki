@@ -1,5 +1,6 @@
 ---
 title: Manage reader access
+logo: users-round
 ---
 
 # Manage reader access

@@ -1,5 +1,6 @@
 ---
 title: Use Git and submodules
+logo: git-branch
 description: Include tracked notes from the project and its nested repositories.
 group: Manage folders
 order: 4

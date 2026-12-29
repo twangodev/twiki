@@ -2,6 +2,7 @@ import site from './src/lib/site-config.json' with { type: 'json' };
 import { staticDirectory } from './tooling/lib/edition-paths.js';
 import adapter from './tooling/adapter.js';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { applicationVersion } from './tooling/lib/app-version.js';
 import { emptyTagRoute } from './tooling/lib/empty-tag-route.js';
 
@@ -28,6 +29,9 @@ const config = {
 		}
 	},
 	kit: {
+		alias: {
+			'$lucide-icon': fileURLToPath(new URL('./Icon.svelte', import.meta.resolve('@lucide/svelte')))
+		},
 		paths: { relative: process.env.VITE_STATIC_EXPORT === 'true' },
 		outDir: 'build/.svelte-kit',
 		files: { assets: process.env.TWIKI_APP_STATIC_DIR ?? staticDirectory(process.cwd()) },

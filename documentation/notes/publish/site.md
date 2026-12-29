@@ -1,5 +1,6 @@
 ---
 title: Set the site name and icon
+logo: panels-top-left
 ---
 
 # Set the site name and icon

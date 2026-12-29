@@ -1,5 +1,6 @@
 ---
 title: Connect an AI app
+logo: bot
 ---
 
 # Connect an AI app

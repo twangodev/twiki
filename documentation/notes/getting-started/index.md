@@ -1,5 +1,6 @@
 ---
 title: Start
+logo: rocket
 navTitle: Start
 navOrder: links
 ---

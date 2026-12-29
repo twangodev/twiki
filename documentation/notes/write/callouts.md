@@ -1,5 +1,6 @@
 ---
 title: Add a warning or a checklist
+logo: message-square-exclamation-point
 ---
 
 # Add a warning or a checklist

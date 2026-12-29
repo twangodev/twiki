@@ -1,5 +1,6 @@
 ---
 title: Find notes with search and the graph
+logo: search
 description: Find a checklist by tag and see which notes use it.
 group: Guide readers
 order: 3

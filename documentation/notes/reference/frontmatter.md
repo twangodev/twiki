@@ -1,5 +1,6 @@
 ---
 title: Note properties and layouts
+logo: file-sliders
 ---
 
 # Note properties and layouts
@@ -12,6 +13,7 @@ See [[write/properties|Add properties and tags]] for a working example.
 | Field | Example | Effect |
 | --- | --- | --- |
 | `title` | `Check a release` | Names the note. If you omit the first heading, Twiki adds the title. |
+| `logo` | `book-open` | Shows a [Lucide icon](https://lucide.dev/icons/) beside the heading and in navigation and listings. Use the lowercase name with hyphens. |
 | `navTitle` | `Release` | Shortens the navigation label. |
 | `description` | `Check the site before a release.` | Supplies the page description and the summary in a collection. |
 | `tags` | `[relay, release]` | Groups notes by topic for [[organize/find|search]]. |
