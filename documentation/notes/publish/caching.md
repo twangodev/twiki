@@ -22,6 +22,8 @@ For [[write/worksheets|R worksheets]], changes to the renderer or fonts can inva
 
 The cache can contain private notes. Transfer only the encrypted archive.
 Use a runner with `gpg` and `tar`. Store `BUILD_CACHE_KEY` as a secret for trusted jobs.
+Twiki saves with `zstd` when it is installed and `tar` supports `--zstd`. Otherwise it uses gzip.
+Restoring a zstd archive requires the same tools. Twiki also reads older gzip archives.
 
 1. Use `actions/cache/restore` to retrieve `build/twiki/site/build/generated/compiler-cache.gpg`.
 2. Run these commands in the project root. Supply `BUILD_CACHE_KEY` to both cache commands.

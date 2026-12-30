@@ -11,6 +11,12 @@ as an explicit comparison mode.
 
 ## Fresh-runner complete caches
 
+Run `bunx twiki cache restore` before the build and `bunx twiki cache save`
+after a successful build. Both commands use `BUILD_CACHE_KEY`. The encrypted
+archive includes the diagrams referenced by the current editions and complete
+course search indexes. With GNU tar and zstd installed, new archives use zstd.
+Restore also accepts older gzip archives.
+
 Complete products use independently verified application, content, search, and
 course-file groups. Global selection records restore first and identify exact
 course dependencies. Portable course-file records bind tracked source bytes,

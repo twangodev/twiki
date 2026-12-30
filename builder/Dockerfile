@@ -14,6 +14,7 @@ RUN apt-get update \
         gnupg \
         r-cran-car \
         r-cran-knitr \
+        zstd \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bunx /usr/local/bin/
