@@ -278,25 +278,22 @@ async function runPipeline(
 					development,
 					changedInputs,
 					previous,
-					deferOutputValidation: deferred
+					deferOutputValidation: deferred,
+					prepareAssets: async (manifest, deferAssets) => {
+						const assets = performance.now();
+						deferredEmission = deferAssets;
+						await prepareAssets(
+							manifest,
+							changedInputs,
+							development,
+							deferAssets ? outputs : undefined
+						);
+						if (development)
+							console.log(
+								`content stages: compiler ${Math.round(assets - compiled)}ms, assets ${Math.round(performance.now() - assets)}ms`
+							);
+					}
 				});
-				const assets = performance.now();
-				deferredEmission = Boolean(
-					deferred &&
-					previous &&
-					previous.key === compilation.key &&
-					previous.index.context === compilation.index.context
-				);
-				await prepareAssets(
-					changedInputs,
-					development,
-					compilation.manifest,
-					deferredEmission ? outputs : undefined
-				);
-				if (development)
-					console.log(
-						`content stages: compiler ${Math.round(assets - compiled)}ms, assets ${Math.round(performance.now() - assets)}ms`
-					);
 			},
 			outputs,
 			checkpoint

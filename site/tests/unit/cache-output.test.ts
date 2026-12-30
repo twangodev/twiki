@@ -63,13 +63,8 @@ test('restored stage caches reproduce cold public and full output and honor publ
 				encoding: 'utf8',
 				maxBuffer: 4 * 1024 * 1024
 			});
-		const readManifest = () => {
-			// Fresh output directories get a new build timestamp even when content is identical.
-			const { generatedAt, ...manifest } = JSON.parse(
-				readFileSync(path.join(site, 'build/generated/content-manifest.json'), 'utf8')
-			);
-			return manifest;
-		};
+		const readManifest = () =>
+			JSON.parse(readFileSync(path.join(site, 'build/generated/content-manifest.json'), 'utf8'));
 		const cache = path.join(site, 'build/generated/cache');
 		const archive = path.join(fixture.repo, 'saved-cache');
 		for (const publicEdition of [true, false]) {
@@ -103,18 +98,11 @@ test('restored stage caches reproduce cold public and full output and honor publ
 			);
 			rmSync(archive, { recursive: true, force: true });
 			mkdirSync(archive);
-			for (const directory of ['stage1', 'file-history', 'social-titles', 'rmd']) {
-				try {
-					cpSync(path.join(cache, directory), path.join(archive, directory), { recursive: true });
-				} catch (error) {
-					if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-				}
-			}
-			if (!publicEdition)
-				cpSync(
-					path.join(cache, 'history-current.json'),
-					path.join(archive, 'history-current.json')
-				);
+			const selected = compilerCacheFiles(cache);
+			expect(selected).toContain(`text-headings-current-${publicEdition ? 'public' : 'full'}.json`);
+			expect(selected).not.toContain(staleParser);
+			for (const file of [...selected, staleParser])
+				cpSync(path.join(cache, file), path.join(archive, file));
 			rmSync(path.join(site, 'build/generated'), { recursive: true });
 			rmSync(path.join(site, 'static'), { recursive: true, force: true });
 			cpSync(archive, cache, { recursive: true });
