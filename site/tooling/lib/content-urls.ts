@@ -2,6 +2,8 @@ import { visitElements } from './visit-elements';
 import type { Root } from 'hast';
 import { simplifySlug, stripSlashes, type FullSlug } from './slug';
 
+type AssetPaths = Pick<ReadonlyMap<string, string>, 'get'>;
+
 export function contentAssetPaths(assets: { rel: string; slug: FullSlug }[]): Map<string, string> {
 	const paths = new Map<string, string>();
 	for (const { rel, slug } of assets) {
@@ -21,11 +23,7 @@ function isLocalContentUrl(value: string): boolean {
 	);
 }
 
-export function resolveContentTarget(
-	value: string,
-	pageUrl: URL,
-	assetPaths: ReadonlyMap<string, string>
-) {
+export function resolveContentTarget(value: string, pageUrl: URL, assetPaths: AssetPaths) {
 	if (!isLocalContentUrl(value)) return { href: value, isAsset: false };
 
 	const url = new URL(value, pageUrl);
@@ -39,11 +37,7 @@ export function resolveContentTarget(
 	return { href: pathname + url.search + url.hash, isAsset: assetPath !== undefined };
 }
 
-export function rewriteContentUrls(
-	tree: Root,
-	slug: FullSlug,
-	assetPaths: ReadonlyMap<string, string>
-) {
+export function rewriteContentUrls(tree: Root, slug: FullSlug, assetPaths: AssetPaths) {
 	const pagePath = stripSlashes(simplifySlug(slug), true);
 	const pageUrl = new URL(`/${pagePath}`, 'https://content.invalid');
 

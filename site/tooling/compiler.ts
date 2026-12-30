@@ -68,12 +68,14 @@ import {
 	ofmReplacements,
 	ofmTextTransform,
 	ofmVideoEmbed,
-	ofmYouTubeEmbed
+	ofmYouTubeEmbed,
+	rebindBlockReferences
 } from './lib/ofm';
 import { applyAutoTags } from './lib/autotag';
 import { buildGitDateMap, resolveDates } from './lib/lastmod';
 import { contentAuthor } from '../src/lib/metadata';
-import { publicationResolver, courseLicenseResolver } from './lib/publishing';
+import { courseLicenseResolver, coursePolicies, publicationResolver } from './lib/publishing';
+import { pageLinks, unchangedLinks } from './lib/link-lookups';
 import { protectPublicLinks } from './lib/public-links';
 import { stageFingerprint } from './fingerprint';
 import { compiledAssetsDirectory } from './lib/edition-paths.js';
@@ -520,6 +522,7 @@ export async function compileContent(
 					!Array.isArray(saved.tags)
 				)
 					throw new Error('Invalid parse cache');
+				rebindBlockReferences(saved.tree, saved.blocks);
 				parseHits++;
 				return saved;
 			} catch {
@@ -732,13 +735,7 @@ export async function compileContent(
 	/** Vendored CrawlLinks visitor (quartz/plugins/transformers/links.ts) with the
 	 * config used in quartz.config.ts: markdownLinkResolution "shortest",
 	 * prettyLinks true, openLinksInNewTab false, lazyLoad false, externalLinkIcon true. */
-	function crawlLinks(
-		page: PageParse,
-		transformOptions: TransformOptions,
-		emittedSlugs: Set<string>,
-		droppedSlugs: Set<string>,
-		fileRoutes: Map<string, string>
-	): SimpleSlug[] {
+	function crawlLinks(page: PageParse, links: ReturnType<typeof pageLinks>): SimpleSlug[] {
 		const curSlug = simplifySlug(page.slug);
 		const outgoing: Set<SimpleSlug> = new Set();
 
@@ -766,7 +763,7 @@ export async function compileContent(
 				// don't process external links or intra-document anchors
 				const isInternal = !(isAbsoluteUrl(dest) || dest.startsWith('#'));
 				if (isInternal) {
-					dest = node.properties.href = transformLink(page.slug, dest, transformOptions);
+					dest = node.properties.href = links.link(dest);
 
 					const url = new URL(dest, 'https://base.com/' + stripSlashes(curSlug, true));
 					const canonicalDest = url.pathname;
@@ -778,7 +775,7 @@ export async function compileContent(
 					const simple = simplifySlug(full);
 					outgoing.add(simple);
 					node.properties['data-slug'] = full;
-					const fileDestination = fileRoutes.get(full);
+					const fileDestination = links.file(full);
 					if (fileDestination) {
 						node.properties.href = fileDestination + url.hash;
 						delete node.properties['data-slug'];
@@ -787,10 +784,10 @@ export async function compileContent(
 					// broken-link audit (build artifact only; quartz had no equivalent)
 					if (
 						!fileDestination &&
-						!emittedSlugs.has(full) &&
-						!emittedSlugs.has(joinSegments(full, 'index'))
+						!links.emitted(full) &&
+						!links.emitted(joinSegments(full, 'index'))
 					) {
-						if (droppedSlugs.has(full)) {
+						if (links.dropped(full)) {
 							warn(
 								`link-to-dropped-file: ${page.rel} -> "${dest}" (target "${full}" excluded by whitelist — review!)`
 							);
@@ -821,13 +818,13 @@ export async function compileContent(
 			) {
 				if (!isAbsoluteUrl(node.properties.src)) {
 					let dest = node.properties.src as RelativeURL;
-					dest = node.properties.src = transformLink(page.slug, dest, transformOptions);
+					dest = node.properties.src = links.link(dest);
 					node.properties.src = dest;
 
 					const url = new URL(dest, 'https://base.com/' + stripSlashes(curSlug, true));
 					const full = decodeURIComponent(stripSlashes(url.pathname, true));
-					if (!emittedSlugs.has(full)) {
-						if (droppedSlugs.has(full)) {
+					if (!links.emitted(full)) {
+						if (links.dropped(full)) {
 							warn(
 								`asset-ref-to-dropped-file: ${page.rel} -> "${dest}" (target "${full}" excluded by whitelist — review!)`
 							);
@@ -1181,6 +1178,17 @@ export async function compileContent(
 		const transformOptions: TransformOptions = createTransformOptions(allSlugs);
 		// emitted output set for broken-link audit: pages + assets + folder pages + tag pages
 		const pageSlugSet = new Set<string>(pages.map((p) => p.slug as string));
+		const readableNotes = new Set(pages);
+		for (const page of parses) {
+			if (readableNotes.has(page)) continue;
+			const record = currentRecords[page.rel];
+			delete record.body;
+			delete record.bodyKey;
+			if (page.draft || omitPrivateOutlines) {
+				delete record.document;
+				delete record.documentKey;
+			}
+		}
 		const folderSet = new Set<string>();
 		for (const p of pages) {
 			const parts = (p.slug as string).split('/');
@@ -1226,49 +1234,55 @@ export async function compileContent(
 				])
 			: catalogSlugs;
 		const assetPaths = contentAssetPaths(assetsSrc);
+		const bodyContext = contentHash(
+			JSON.stringify([
+				edition,
+				project.discovery,
+				project.publication,
+				project.showLockedOutlines,
+				project.site.url,
+				[...coursePolicies(REPO_ROOT, project)].map(([path, { include, exclude }]) => [
+					path,
+					include,
+					exclude
+				]),
+				discovery.locale
+			])
+		);
 		// Ordering of shortest-link candidates is semantic; do not reduce allSlugs to a set.
 		const context = contentHash(
 			JSON.stringify([
 				'content-resolution-v1',
-				[project.discovery, project.publication, project.showLockedOutlines],
-				project.site.url,
-				edition,
+				bodyContext,
 				allSlugs,
 				[...emittedSlugs],
 				[...catalogSlugs],
+				publicEdition ? [...linkAuditSlugs] : undefined,
 				[...droppedSlugs],
 				[...fileRoutes],
 				[...assetPaths],
-				catalog.map((page) => [page.rel, publicationFor(page.rel)]),
-				discovery.locale
+				catalog.map((page) => [page.rel, publicationFor(page.rel)])
 			])
 		);
-		const sameContext = previousIndex?.context === context;
+		const sameBodyContext = previousIndex?.bodyContext === bodyContext;
+		const sameContext = sameBodyContext && previousIndex.context === context;
 		const deferredEmission = Boolean(options.deferOutputValidation && previous && sameContext);
 		const bodies = new Map<string, () => ContentBody>();
 		const cachedBodies = readContentBodies(
 			CACHE_DIR,
 			edition,
-			sameContext
-				? pages.flatMap((page) => {
-						const body = currentRecords[page.rel].body;
-						return !changedSlugs.has(page.slug) && body ? [body] : [];
-					})
-				: [],
+			sameBodyContext ? pages.flatMap(({ rel }) => currentRecords[rel].body ?? []) : [],
 			options.development
 		);
-		const renderDirty = new Set(changedSlugs);
+		const dirtySlugs = new Set(changedSlugs);
 		for (const page of pages) {
-			const saved = currentRecords[page.rel];
-			const body =
-				sameContext && !changedSlugs.has(page.slug) && saved.body
-					? cachedBodies.get(saved.body)
-					: undefined;
-			if (body) bodies.set(page.rel, body);
-			else renderDirty.add(page.slug);
+			const { body, bodyKey } = currentRecords[page.rel];
+			const readBody = body && bodyKey && cachedBodies.get(body);
+			if (readBody) bodies.set(page.rel, readBody);
+			else dirtySlugs.add(page.slug);
 		}
-		const affected = transclusionClosure(Object.values(previousIndex?.pages ?? {}), renderDirty);
-		for (const slug of affected) renderDirty.add(slug);
+		const previousPages = Object.values(previousIndex?.pages ?? {});
+		const affected = transclusionClosure(previousPages, dirtySlugs);
 		const changedTransclusion = catalog.some(
 			(page) =>
 				changedSlugs.has(page.slug) &&
@@ -1279,14 +1293,29 @@ export async function compileContent(
 			!sameContext ||
 			changedTransclusion ||
 			(affected.size > changedSlugs.size &&
-				Object.values(previousIndex?.pages ?? {}).some(
-					(page) => page.transcludes.length > 0 && renderDirty.has(page.summary.slug)
+				previousPages.some(
+					(page) => page.transcludes.length > 0 && affected.has(page.summary.slug)
 				));
-		if (!sameContext) for (const page of pages) renderDirty.add(page.slug);
-		if (fullResolve) for (const page of catalog) await hydrate(page);
-		else
-			for (const page of catalog)
-				if (changedSlugs.has(page.slug) || renderDirty.has(page.slug)) await hydrate(page);
+		const linkContext = { transformOptions, linkAuditSlugs, droppedSlugs, fileRoutes, assetPaths };
+		const replayLinks = !sameContext && sameBodyContext && !publicEdition && !changedTransclusion;
+		for (const page of catalog) {
+			if (affected.has(page.slug)) await hydrate(page);
+			else if (fullResolve) {
+				const { lookups, transcludes } = currentRecords[page.rel];
+				if (
+					!replayLinks ||
+					transcludes.length ||
+					!lookups ||
+					!unchangedLinks(page.slug, linkContext, lookups)
+				)
+					await hydrate(page);
+			}
+		}
+		function resolveLinks(page: PageParse) {
+			const record = currentRecords[page.rel];
+			record.lookups = publicEdition ? undefined : [];
+			return crawlLinks(page, pageLinks(page.slug, linkContext, record.lookups));
+		}
 		const listings = new Map<FullSlug, CourseListing>();
 		const guides = new Map<string, string[]>();
 		const indexOrders = new Map<string, string[]>();
@@ -1295,17 +1324,11 @@ export async function compileContent(
 		for (const page of catalog) {
 			const record = currentRecords[page.rel];
 			const readable = pageSlugSet.has(page.slug);
-			if (fullResolve || loaded.has(page.rel)) {
+			if (loaded.has(page.rel)) {
 				const start = warnings.length;
-				const outgoing = crawlLinks(
-					page,
-					transformOptions,
-					linkAuditSlugs,
-					droppedSlugs,
-					fileRoutes
-				);
+				const outgoing = resolveLinks(page);
 				if (publicEdition && readable)
-					protectPublicLinks(page.tree, page.slug, emittedSlugs, catalogSlugs);
+					protectPublicLinks(page.tree, page.slug, emittedSlugs, catalogSlugs, project.site.url);
 				record.outgoing = publicLinkSlugs
 					? outgoing.filter((slug) => publicLinkSlugs.has(slug))
 					: outgoing;
@@ -1339,23 +1362,27 @@ export async function compileContent(
 
 		// transclusions (after link resolution, mirrors quartz render order)
 		const pagesBySlug = new Map<string, PageParse>(pages.map((p) => [p.slug as string, p]));
-		if (scopedBodies && !publicEdition) {
-			const prepared = new Set<string>();
-			const variants: string[] = [];
-			async function prepareDependencies(page: PageParse) {
-				if (prepared.has(page.slug)) return;
-				prepared.add(page.slug);
-				if (!loaded.has(page.rel)) {
-					await hydrate(page);
-					const start = warnings.length;
-					crawlLinks(page, transformOptions, catalogSlugs, droppedSlugs, fileRoutes);
-					warnings.length = start;
-				}
-				for (const { target } of currentRecords[page.rel].transcludes) {
-					const dependency = pagesBySlug.get(target);
-					if (dependency) await prepareDependencies(dependency);
-				}
+		const prepared = new Set<PageParse>();
+		async function prepareDependencies(page: PageParse) {
+			if (prepared.has(page)) return;
+			prepared.add(page);
+			if (!loaded.has(page.rel)) {
+				await hydrate(page);
+				const start = warnings.length;
+				resolveLinks(page);
+				warnings.length = start;
 			}
+			for (const { target } of currentRecords[page.rel].transcludes) {
+				const dependency = pagesBySlug.get(target);
+				if (dependency) await prepareDependencies(dependency);
+			}
+		}
+		if (replayLinks)
+			for (const page of pages)
+				if (loaded.has(page.rel) && currentRecords[page.rel].transcludes.length)
+					await prepareDependencies(page);
+		if (scopedBodies && !publicEdition) {
+			const variants: string[] = [];
 			for (const page of pages) {
 				if (
 					!page.rel.includes('/') ||
@@ -1387,7 +1414,7 @@ export async function compileContent(
 		}
 		for (const page of pages) {
 			const record = currentRecords[page.rel];
-			if (fullResolve || loaded.has(page.rel)) {
+			if (loaded.has(page.rel)) {
 				const start = warnings.length;
 				inlineTranscludes(page.tree, page.slug, pagesBySlug, 1, page.rel);
 				record.transclusionWarnings = warnings.slice(start);
@@ -1405,10 +1432,25 @@ export async function compileContent(
 		}
 
 		for (const page of pages) {
-			if (fullResolve || loaded.has(page.rel)) rewriteContentUrls(page.tree, page.slug, assetPaths);
+			if (!loaded.has(page.rel)) continue;
+			const record = currentRecords[page.rel];
+			const links = pageLinks(page.slug, linkContext, record.lookups);
+			rewriteContentUrls(page.tree, page.slug, { get: links.asset });
+			const bodyInputs =
+				record.lookups && !record.transcludes.length
+					? record.lookups.filter(([kind]) => kind !== 'emitted' && kind !== 'dropped')
+					: page.tree;
+			const bodyKey = contentHash(JSON.stringify([record.parseKey, bodyInputs]));
+			if (record.bodyKey !== bodyKey) bodies.delete(page.rel);
+			record.bodyKey = bodyKey;
 		}
+		const resolution = replayLinks
+			? 'replayed link lookups'
+			: fullResolve
+				? 'full resolution fallback'
+				: 'incremental resolution';
 		console.log(
-			`content cache: ${fullResolve ? 'full resolution fallback' : 'incremental resolution'}, ${renderDirty.size} dirty bodies, ${loaded.size} ASTs loaded`
+			`content cache: ${resolution}, ${pages.length - bodies.size} dirty bodies, ${loaded.size} ASTs loaded`
 		);
 		console.log(`resolve: links+transcludes+backlinks in ${Math.round(performance.now() - t2)}ms`);
 
@@ -1474,7 +1516,7 @@ export async function compileContent(
 				});
 
 			const record = currentRecords[page.rel];
-			if (renderDirty.has(page.slug)) {
+			if (!bodies.has(page.rel)) {
 				const body = renderBody(page, page.tree);
 				bodies.set(page.rel, () => body);
 				record.body = writeContentObject(CACHE_DIR, edition, 'bodies', JSON.stringify(body));
@@ -1696,6 +1738,7 @@ export async function compileContent(
 			schema: 1,
 			renderer: PIPELINE_VERSION,
 			context,
+			bodyContext,
 			pages: currentRecords
 		};
 		console.log(`done in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
