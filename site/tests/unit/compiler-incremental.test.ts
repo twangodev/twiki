@@ -483,6 +483,43 @@ test('a section edit reloads only its note and the page embedding that section',
 	}
 }, 20_000);
 
+test('scoped builds reuse a shifted section until its content changes', async () => {
+	const f = fixture();
+	const previousScope = process.env.TWIKI_SCOPE_OUTPUT;
+	const scope = path.join(f.root, 'scoped');
+	const writeTarget = (details: string, example: string) =>
+		f.write('target.md', `# Target\n\n## Details\n\n${details}\n\n## Examples\n\n${example}\n`);
+	const source = () => ({
+		full: f.pages()['course/source.json'],
+		scoped: readFileSync(path.join(scope, 'course/source.json'), 'utf8')
+	});
+	try {
+		process.env.TWIKI_SCOPE_OUTPUT = scope;
+		f.write('publish.yaml', 'include:\n  - "**"\nexclude:\n  - source.md\n');
+		f.write('source.md', '# Source\n\n![[target#Examples]]\n');
+		writeTarget('Details.', 'First example.');
+		await f.run();
+		const original = source();
+		expect(JSON.parse(original.scoped).html).toContain('First example.');
+
+		writeTarget('Details.\n\nAnother paragraph.', 'First example.');
+		expect(await f.run()).toContain('1 dirty bodies,');
+		expect(source()).toEqual(original);
+
+		writeTarget('Details.\n\nAnother paragraph.', 'Revised example.');
+		expect(await f.run()).toContain('2 dirty bodies,');
+		const revised = source();
+		expect(JSON.parse(revised.full).html).toContain('Revised example.');
+		expect(JSON.parse(revised.scoped).html).toContain('Revised example.');
+		await f.reference();
+		expect(source().scoped).toBe(revised.scoped);
+	} finally {
+		if (previousScope === undefined) delete process.env.TWIKI_SCOPE_OUTPUT;
+		else process.env.TWIKI_SCOPE_OUTPUT = previousScope;
+		f.cleanup();
+	}
+}, 20_000);
+
 test('a newly available block refreshes nested public embeds', async () => {
 	const f = fixture();
 	try {

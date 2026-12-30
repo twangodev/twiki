@@ -1,5 +1,6 @@
 import type { Element, ElementContent, Root } from 'hast';
 import { contentHash, type TransclusionDependency } from './content-cache';
+import type { LinkLookup } from './link-lookups';
 import { visitElements } from './visit-elements';
 
 interface TransclusionSource {
@@ -90,9 +91,19 @@ function withoutSourceLocations(key: string, value: unknown) {
 	return value;
 }
 
+function transclusionContentHash(content: TransclusionContent | [string, Root]) {
+	return contentHash(JSON.stringify(content, withoutSourceLocations));
+}
+
+export function resolvedBodyKey(parseKey: string, inputs: Root | LinkLookup[]) {
+	return Array.isArray(inputs)
+		? contentHash(JSON.stringify([parseKey, inputs]))
+		: transclusionContentHash([parseKey, inputs]);
+}
+
 function flatSelectionHash(content: TransclusionContent) {
 	if ('children' in content && hasTranscludes({ type: 'root', children: content.children })) return;
-	return contentHash(JSON.stringify(content, withoutSourceLocations));
+	return transclusionContentHash(content);
 }
 
 export function transclusionFingerprints() {
