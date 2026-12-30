@@ -4,6 +4,9 @@
  * anchors, HTML tokenization and excerpt semantics.
  */
 import { formatPageDate, sortedTagPages, sortedTags } from '../../src/lib/page-listings.js';
+import { pagefindOrder } from '../../src/lib/pagefind-order.js';
+
+const searchArticleStart = '<article data-pagefind-body';
 
 /** @param {string} value */
 export function escapeSearchHtml(value) {
@@ -22,7 +25,19 @@ function displayRoute(slug) {
 
 /** @param {string} title @param {string} body */
 function document(title, body) {
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeSearchHtml(title)}</title></head><body><article data-pagefind-body>${body}</article></body></html>`;
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeSearchHtml(title)}</title></head><body>${searchArticleStart}>${body}</article></body></html>`;
+}
+
+/** @param {import('pagefind').HTMLFile[]} pages */
+export function orderedSearchPages(pages) {
+	const byUrl = new Map(pages.map((page) => [page.url, page]));
+	return Array.from(byUrl.values(), (page, position) => ({
+		...page,
+		content: page.content.replace(
+			searchArticleStart,
+			`${searchArticleStart} data-pagefind-sort="${pagefindOrder}:${position}"`
+		)
+	}));
 }
 
 /** @param {string} course */
