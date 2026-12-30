@@ -1,6 +1,7 @@
 import { prepareContent } from './pipeline';
 import { contentRepositories } from './lib/dev-git-state';
 import type { ContentWorkerTask } from './lib/dev-content';
+import { signalDevWorkerGroup } from './lib/dev-worker';
 
 // Vite serializes builds, but also serialize here so overlapping callers cannot
 // publish a mixture of two snapshots. Retain compiler caches between requests.
@@ -36,4 +37,7 @@ process.on('message', (message: { id: number } & ContentWorkerTask) => {
 		}
 	});
 });
-process.on('disconnect', () => process.exit(0));
+process.once('disconnect', () => {
+	signalDevWorkerGroup(process.pid, 'SIGKILL');
+	process.exit(0);
+});
