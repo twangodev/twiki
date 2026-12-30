@@ -11,10 +11,12 @@ import { resolveProject, projectSourceVisible } from './lib/project-config';
 import { compiledAssetsDirectory, courseFilesDirectory } from './lib/edition-paths.js';
 
 export function content(): Plugin {
+	let stopContent: (() => void) | undefined;
 	let stopRmd: (() => void) | undefined;
 	return {
 		name: 'wisconsin-content',
 		closeBundle() {
+			stopContent?.();
 			stopRmd?.();
 		},
 		enforce: 'pre',
@@ -34,6 +36,7 @@ export function content(): Plugin {
 		},
 		async configureServer(server) {
 			const preparation = developmentContent(server.config.root);
+			stopContent = preparation.close;
 			const logoWarnings = createLogoWarningReporter(server.config.root);
 			server.httpServer?.once('close', () => preparation.close());
 			try {

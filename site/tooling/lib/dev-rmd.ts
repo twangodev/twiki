@@ -1,9 +1,9 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CourseFile, RmdPreview } from '../../src/lib/files';
+import { spawnDevWorker, type DevWorker } from './dev-worker';
 import { courseFilesDirectory } from './edition-paths.js';
 import { browsablePath } from './file-policy';
 import {
@@ -89,7 +89,7 @@ function readBlob(cache: string, record: PreviewRecord, blob: string) {
 }
 
 interface PreviewJob {
-	readonly worker: ChildProcess;
+	readonly worker: DevWorker;
 	result: Promise<string | undefined>;
 	users: number;
 	finished: boolean;
@@ -97,41 +97,28 @@ interface PreviewJob {
 
 /** Render one requested worksheet outside Vite; keep generated previews in the consumer cache. */
 export function developmentRmd(site: string, ready: () => Promise<void>) {
-	const workers = new Set<ChildProcess>();
+	const workers = new Set<DevWorker>();
 	const pending = new Map<string, PreviewJob>();
 	let closed = false;
-	function stop(worker: ChildProcess) {
-		try {
-			if (process.platform !== 'win32' && worker.pid) process.kill(-worker.pid, 'SIGTERM');
-			else worker.kill();
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-		}
-	}
 	async function render(url: URL, signal: AbortSignal) {
 		if (signal.aborted) throw new Error('Preview request cancelled');
 		const request = url.pathname + url.search;
 		let active = pending.get(request);
 		if (!active) {
 			if (closed) throw new Error('Preview service closed');
-			const worker = spawn('bun', [path.join(site, 'tooling/dev-rmd-worker.ts'), request], {
-				cwd: site,
-				env: process.env,
-				detached: process.platform !== 'win32',
-				stdio: ['ignore', 'inherit', 'inherit', 'ipc']
-			});
+			const worker = spawnDevWorker(site, 'dev-rmd-worker.ts', request);
 			workers.add(worker);
 			const result = new Promise<string | undefined>((resolve, reject) => {
 				const timer = setTimeout(() => {
-					stop(worker);
+					worker.stop();
 					reject(new Error('Worksheet preview timed out'));
 				}, 150_000);
-				worker.once('message', (message: { key?: string; error?: string }) => {
+				worker.child.once('message', (message: { key?: string; error?: string }) => {
 					if (message.error) reject(new Error(message.error));
 					else resolve(message.key);
 				});
-				worker.once('error', reject);
-				worker.once('close', () => {
+				worker.child.once('error', reject);
+				worker.child.once('close', () => {
 					clearTimeout(timer);
 					workers.delete(worker);
 					reject(new Error('Preview worker exited before returning a result'));
@@ -158,7 +145,7 @@ export function developmentRmd(site: string, ready: () => Promise<void>) {
 			signal.removeEventListener('abort', cancelled);
 			if (--active.users === 0 && !active.finished) {
 				if (pending.get(request) === active) pending.delete(request);
-				stop(active.worker);
+				active.worker.stop();
 			}
 		}
 	}
@@ -248,7 +235,7 @@ export function developmentRmd(site: string, ready: () => Promise<void>) {
 		},
 		close() {
 			closed = true;
-			for (const worker of workers) stop(worker);
+			for (const worker of workers) worker.stop();
 		}
 	};
 }
