@@ -1,14 +1,18 @@
 import { execFileSync } from 'node:child_process';
 import {
 	appendFileSync,
-	cpSync,
+	closeSync,
 	existsSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
+	renameSync,
 	rmSync,
+	rmdirSync,
 	statSync,
 	writeFileSync
 } from 'node:fs';
@@ -18,9 +22,11 @@ import { compilerCacheFiles, portableCachePath } from './lib/cache-selection';
 
 const mode = process.argv[2];
 if (mode !== 'restore' && mode !== 'save') throw new Error('Expected restore or save');
-const secret = process.env.BUILD_CACHE_KEY;
-const cache = path.resolve('build/generated/cache');
-const encrypted = path.resolve('build/generated/compiler-cache.gpg');
+const { BUILD_CACHE_KEY: secret, ...environment } = process.env;
+delete environment.TAR_OPTIONS;
+const generated = path.resolve('build/generated');
+const cache = path.join(generated, 'cache');
+const encrypted = path.join(generated, 'compiler-cache.gpg');
 if (!secret) {
 	console.log(
 		mode === 'restore'
@@ -35,14 +41,14 @@ if (mode === 'restore' && !existsSync(encrypted)) {
 }
 
 const temporary = mkdtempSync(path.join(tmpdir(), 'twiki-cache-'));
-const archive = path.join(temporary, 'cache.tar.gz');
+const archive = path.join(temporary, 'cache.tar');
 const status = path.join(temporary, 'status');
-const env = { ...process.env, GNUPGHOME: temporary };
-const run = (command: string, args: string[]) =>
+const env = { ...environment, GNUPGHOME: temporary };
+const run = (command: string, args: string[], stdout: 'pipe' | number = 'pipe') =>
 	execFileSync(command, args, {
 		env,
 		input: command === 'gpg' ? secret + '\n' : undefined,
-		stdio: 'pipe',
+		stdio: ['pipe', stdout, 'pipe'],
 		maxBuffer: 32 * 1024 * 1024
 	});
 const gpg = [
@@ -55,31 +61,100 @@ const gpg = [
 	'0'
 ];
 
-function restoreCompilerCache() {
+function archiveMembers(compression: string) {
+	const listing = path.join(temporary, 'members');
+	const output = openSync(listing, 'wx', 0o600);
+	try {
+		run('tar', [compression, '-tf', archive], output);
+	} finally {
+		closeSync(output);
+	}
+	const members = readFileSync(listing, 'utf8').replace(/\n$/, '').split('\n');
+	if (!members.every(portableCachePath) || new Set(members).size !== members.length)
+		throw new Error('Unsafe cache archive');
+	return members;
+}
+
+function activateCompilerCache(staged: string, members: string[]) {
+	if (path.dirname(staged) === generated) return renameSync(staged, cache);
+	const empty = readdirSync(cache).every((entry) => entry === path.basename(staged));
+	const entries = empty ? readdirSync(staged) : members;
+	const directories = new Map<string, boolean>();
+	const targets = entries.map((member) => {
+		let parent = cache;
+		for (const part of member.split('/').slice(0, -1)) {
+			parent = path.join(parent, part);
+			if (directories.has(parent)) continue;
+			const info = lstatSync(parent, { throwIfNoEntry: false });
+			if (info && !info.isDirectory()) throw new Error('Unsafe cache directory');
+			directories.set(parent, !info);
+		}
+		const target = path.join(cache, member);
+		const info = lstatSync(target, { throwIfNoEntry: false });
+		if (info && (!info.isFile() || info.nlink !== 1)) throw new Error('Unsafe local cache entry');
+		return { member, target, replace: !!info };
+	});
+	const previous = mkdtempSync(path.join(cache, '.previous-'));
+	const undo: (() => void)[] = [];
+	function move(source: string, target: string) {
+		renameSync(source, target);
+		undo.push(() => renameSync(target, source));
+	}
+	try {
+		for (const [directory, missing] of directories) {
+			if (!missing) continue;
+			mkdirSync(directory, { mode: 0o700 });
+			undo.push(() => rmdirSync(directory));
+		}
+		for (const { member, target, replace } of targets) {
+			if (replace) move(target, path.join(previous, String(undo.length)));
+			move(path.join(staged, member), target);
+		}
+	} catch (error) {
+		for (const revert of undo.reverse()) revert();
+		rmdirSync(previous);
+		throw error;
+	}
+	rmSync(previous, { recursive: true });
+}
+
+function restoreCompilerCache(staged: string) {
+	if (!lstatSync(encrypted).isFile()) throw new Error('Invalid cache archive');
 	run('gpg', [...gpg, '--status-file', status, '--output', archive, '--decrypt', encrypted]);
 	if (!readFileSync(status, 'utf8').split('\n').includes('[GNUPG:] GOODMDC'))
 		throw new Error('Cache integrity was not verified');
-	const members = run('tar', ['-tzf', archive]).toString().trimEnd().split('\n');
-	if (!members.every(portableCachePath)) throw new Error('Unsafe cache archive');
-	const staged = path.join(temporary, 'unpacked');
-	mkdirSync(staged);
-	run('tar', ['-xzf', archive, '-C', staged, '--no-same-owner', '--no-same-permissions']);
+	const compression = '-z';
+	const members = archiveMembers(compression);
+	run('tar', [
+		compression,
+		'-xf',
+		archive,
+		'-C',
+		staged,
+		'--no-same-owner',
+		'--no-same-permissions'
+	]);
 	for (const member of members) {
 		const file = path.join(staged, member);
-		if (!lstatSync(file).isFile() || realpathSync(file) !== file)
+		const info = lstatSync(file);
+		if (!info.isFile() || info.nlink !== 1 || realpathSync(file) !== file)
 			throw new Error('Cache entries must be regular files');
 	}
-	mkdirSync(cache, { recursive: true });
-	cpSync(staged, cache, { recursive: true });
+	activateCompilerCache(staged, members);
 	console.log('Compiler cache archive restored; each stage validates its own inputs');
 }
 
-function saveCompilerCache() {
+function saveCompilerCache(staged: string) {
 	const files = compilerCacheFiles(cache);
 	if (!files.length) throw new Error('No current compiler cache entries');
 	const list = path.join(temporary, 'files');
 	writeFileSync(list, files.map((file) => file + '\0').join(''));
-	run('tar', ['-czf', archive, '-C', cache, '--null', '--files-from', list]);
+	const options = run('tar', ['--help']);
+	const compression = '-z';
+	const pack = [compression, '-cf', archive, '-C', cache, '--null', '--files-from', list];
+	if (options.includes('--hard-dereference')) pack.unshift('--hard-dereference');
+	run('tar', pack);
+	const output = path.join(staged, path.basename(encrypted));
 	run('gpg', [
 		...gpg,
 		'--symmetric',
@@ -88,9 +163,10 @@ function saveCompilerCache() {
 		'--compress-algo',
 		'none',
 		'--output',
-		encrypted,
+		output,
 		archive
 	]);
+	renameSync(output, encrypted);
 	if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
 	const bytes = files.reduce((sum, file) => sum + statSync(path.join(cache, file)).size, 0);
 	console.log(
@@ -98,9 +174,15 @@ function saveCompilerCache() {
 	);
 }
 
+let staged: string | undefined;
 try {
-	if (mode === 'restore') restoreCompilerCache();
-	else saveCompilerCache();
+	const existing = lstatSync(cache, { throwIfNoEntry: false });
+	if (realpathSync(generated) !== generated || (existing && !existing.isDirectory()))
+		throw new Error('Invalid cache directory');
+	const stagingRoot = mode === 'restore' && existing ? cache : generated;
+	staged = mkdtempSync(path.join(stagingRoot, '.cache-'));
+	if (mode === 'restore') restoreCompilerCache(staged);
+	else saveCompilerCache(staged);
 } catch {
 	console.log(
 		mode === 'restore'
@@ -112,4 +194,5 @@ try {
 		run('gpgconf', ['--kill', 'gpg-agent']);
 	} catch {}
 	rmSync(temporary, { recursive: true, force: true });
+	if (staged) rmSync(staged, { recursive: true, force: true });
 }
