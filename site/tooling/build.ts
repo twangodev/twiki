@@ -1,4 +1,5 @@
 import { resolveProject, writeProjectSiteConfig } from './lib/project-config';
+import { selectContentFiles } from './lib/content-cache';
 import { mcpEnabled } from '../worker/mcp-config';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -297,6 +298,7 @@ async function staticBuild() {
 		renameSync(output, staged);
 		mkdirSync(output);
 		renameSync(staged, path.join(output, '_published'));
+		selectContentFiles(path.join(site, 'build/generated/cache'), 'full', []);
 		console.log(
 			`build: public static export completed in ${((performance.now() - started) / 1000).toFixed(2)}s`
 		);

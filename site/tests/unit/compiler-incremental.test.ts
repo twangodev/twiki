@@ -995,7 +995,6 @@ test('TikZ survives transclusion and copying while private diagrams stay out of 
 			'target.md',
 			'# Target\n\n> [!tip] Example\n> See below.\n\n%% note %%' + fence + '\n\n^xor'
 		);
-		f.write('publish.yaml', 'include:\n  - "**"\nexclude:\n  - target.md\n');
 		await f.run();
 		const source = JSON.parse(f.pages()['course/source.json']);
 		expect(source.clipboardMarkdown.replace(/^> ?/gm, '')).toContain(fence);
@@ -1009,8 +1008,20 @@ test('TikZ survives transclusion and copying while private diagrams stay out of 
 		expect(svg).toContain('svg:target [fill="#000000"]{fill:#e8e5df}');
 		expect(source.html).toContain('<picture');
 		expect(source.html.match(/data:image\/svg\+xml/g)).toHaveLength(1);
-		expect(readdirSync(path.join(f.site, 'build/generated/cache/tikz'))).toHaveLength(1);
+		const cache = path.join(f.site, 'build/generated/cache');
+		const [imageFile] = readdirSync(path.join(cache, 'tikz'));
+		const selected = (edition: string) =>
+			JSON.parse(
+				readFileSync(path.join(cache, `content-files-current-${edition}.json`), 'utf8')
+			).filter((file: string) => file.startsWith('tikz/'));
+		expect(await f.run()).toContain('0 dirty bodies, 0 ASTs loaded');
+		expect(selected('full')).toEqual([`tikz/${imageFile}`]);
+		expect(await f.run(true, true)).toContain('tikz: 1 cached, 0 rendered');
+		expect(selected('public')).toEqual(selected('full'));
 		f.write('source.md', '# Source\n');
+		f.write('publish.yaml', 'include:\n  - "**"\nexclude:\n  - target.md\n');
+		await f.run(true, true);
+		expect(selected('public')).toEqual([]);
 		f.write('target.md', '---\ntitle: Target\n---\n\n```tikz\n\\invalid\n```');
 		await f.run(true, true);
 		expect(JSON.parse(f.pages()['course/target.json']).locked).toBe(true);

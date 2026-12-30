@@ -32,6 +32,7 @@ export interface ContentCachePage {
 	transclusionWarnings: string[];
 	body?: string;
 	bodyKey?: string;
+	tikz?: string[];
 	document?: string;
 	documentKey?: string;
 }
@@ -40,6 +41,7 @@ export interface ContentCacheIndex {
 	renderer: string;
 	context: string;
 	bodyContext?: string;
+	tikzRenderer?: string;
 	pages: Record<string, ContentCachePage>;
 }
 export interface ContentBody {
@@ -371,6 +373,8 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 		) &&
 		(page.body === undefined || ownedObject(page.body, edition, 'bodies')) &&
 		(page.bodyKey === undefined || digest.test(page.bodyKey)) &&
+		(page.tikz === undefined ||
+			(strings(page.tikz) && page.tikz.every((key) => digest.test(key)))) &&
 		(page.document === undefined || ownedObject(page.document, edition, 'docs')) &&
 		(page.documentKey === undefined || digest.test(page.documentKey))
 	);
@@ -399,14 +403,15 @@ export function writeCheckedPayload(cache: string, relative: string, value: obje
 	writeOwned(cache, relative, `${payload.slice(0, -1)},"checksum":"${contentHash(payload)}"}`);
 }
 
-export function cachedTikz(cache: string, renderer: string, source: string, render: () => string) {
-	const key = contentHash(renderer + source);
-	const file = `tikz/${key}.json`;
-	const saved = readCheckedPayload(cache, file);
-	if (saved?.key === key && typeof saved.svg === 'string') return saved.svg;
-	const svg = render();
-	writeCheckedPayload(cache, file, { key, svg });
-	return svg;
+export function tikzCacheFile(key: string) {
+	if (!digest.test(key)) throw new Error('Invalid TikZ cache key');
+	return `tikz/${key}.json`;
+}
+
+export function readTikz(cache: string, key: string): string | undefined {
+	const saved = readCheckedPayload(cache, tikzCacheFile(key));
+	if (saved?.key === key && typeof saved.svg === 'string' && saved.svg.startsWith('<svg '))
+		return saved.svg;
 }
 
 function parsePath(key: string) {
@@ -432,6 +437,7 @@ export function readContentIndex(cache: string, edition: ContentEdition, rendere
 			index.renderer !== renderer ||
 			!digest.test(index.context) ||
 			(index.bodyContext !== undefined && !digest.test(index.bodyContext)) ||
+			(index.tikzRenderer !== undefined && !digest.test(index.tikzRenderer)) ||
 			!index.pages ||
 			typeof index.pages !== 'object' ||
 			Array.isArray(index.pages) ||
@@ -467,8 +473,17 @@ export function writeContentIndex(
 	const files = new Set<string>([`content-current-${edition}.json`]);
 	for (const page of Object.values(index.pages)) {
 		if (page.body) files.add(page.body);
+		for (const key of page.tikz ?? []) files.add(tikzCacheFile(key));
 		if (page.document) files.add(page.document);
 	}
+	selectContentFiles(cache, edition, files);
+}
+
+export function selectContentFiles(
+	cache: string,
+	edition: ContentEdition,
+	files: Iterable<string>
+) {
 	writeOwned(cache, `content-files-current-${edition}.json`, JSON.stringify([...files].sort()));
 }
 
