@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { courseSearchCacheFiles } from './search-cache.js';
 
 export const historyCachePath =
 	/^file-history\/[\w-]+\/[a-f0-9]{64}(?:\.json|-blame\.json|-[a-f0-9]{40,64}\.diff)$/;
@@ -47,7 +48,8 @@ export function compilerCacheFiles(cache: string) {
 				)
 			)
 				throw new Error('Invalid current cache manifest');
-			files.push(name, ...manifest.filter(regular));
+			files.push(name);
+			for (const file of manifest) if (regular(file)) files.push(file);
 		} catch {
 			console.log(`No valid ${name}; omitting its entries from cache save`);
 		}
@@ -57,6 +59,11 @@ export function compilerCacheFiles(cache: string) {
 		'application-current.json',
 		/^application\/[a-f0-9]{64}\//,
 		applicationManifestEntries
+	);
+	includeCurrentManifest(
+		'search-current-courses.json',
+		/^search\/courses\/[a-f0-9]{64}\/(?:manifest\.json|files\/[\w./-]+)$/,
+		(keys) => courseSearchCacheFiles(root, keys)
 	);
 	for (const edition of ['public', 'full']) {
 		includeCurrentManifest(

@@ -1,6 +1,6 @@
 import * as pagefind from 'pagefind';
 import path from 'node:path';
-import { readFileSync, rmSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fileSearchRecord } from './lib/file-search.js';
 import { noteSearchInput, searchHtmlInputs } from './lib/search-inputs.js';
@@ -10,6 +10,11 @@ import {
 	searchInputKey,
 	selectSearchCache
 } from './lib/search-cache.js';
+
+const cacheRoot = 'build/generated/cache';
+const pagefindVersion = JSON.parse(
+	readFileSync(new URL('../package.json', import.meta.resolve('pagefind')), 'utf8')
+).version;
 
 /**
  * @param {string} file
@@ -22,6 +27,7 @@ function readPage(file) {
 /** @param {string} directory */
 export async function indexSearch(directory) {
 	const start = performance.now();
+	selectSearchCache(cacheRoot, 'courses', []);
 	const manifest = JSON.parse(readFileSync('build/generated/content-manifest.json', 'utf8'));
 	const html = searchHtmlInputs(manifest, (slug) =>
 		readPage(path.join('build/generated/pages', `${slug}.json`))
@@ -29,41 +35,12 @@ export async function indexSearch(directory) {
 	const entries = JSON.parse(readFileSync('src/lib/generated/file-entries.json', 'utf8'));
 	const records = entries.map(fileSearchRecord);
 	const edition = process.env.VITE_PUBLIC_EDITION === 'true' ? 'public' : 'full';
-	const pagefindVersion = JSON.parse(
-		readFileSync(
-			path.resolve(path.dirname(fileURLToPath(import.meta.resolve('pagefind'))), '../package.json'),
-			'utf8'
-		)
-	).version;
-	const key = searchInputKey({ html, records, pagefindVersion, edition });
-	const cacheRoot = path.resolve('build/generated/cache');
-	const cache = path.join(cacheRoot, 'search', edition, key);
 	const output = path.join(directory, 'pagefind');
-	if (restoreSearchCache(cache, output, key, edition)) {
-		const saved = JSON.parse(readFileSync(path.join(cache, 'manifest.json'), 'utf8'));
-		selectSearchCache(cacheRoot, edition, [
-			`search/${edition}/${key}/manifest.json`,
-			...saved.files.map(
-				/** @param {{path: string}} file */ (file) => `search/${edition}/${key}/files/${file.path}`
-			)
-		]);
-		console.log(
-			`search: ${html.length} pages + ${entries.length} file records in ${((performance.now() - start) / 1000).toFixed(2)}s (complete index cached)`
-		);
-		return;
-	}
 	try {
-		await writeIndex(output, html, records);
-		try {
-			selectSearchCache(cacheRoot, edition, saveSearchCache(cacheRoot, output, key, edition));
-		} catch {
-			selectSearchCache(cacheRoot, edition, []);
-			console.log(
-				'search: complete index cache could not be saved; generated index remains available'
-			);
-		}
+		const { cached, files } = await indexWithCache(output, html, records, edition);
+		selectSearchCache(cacheRoot, edition, files);
 		console.log(
-			`search: ${html.length} pages + ${entries.length} file records in ${((performance.now() - start) / 1000).toFixed(2)}s`
+			`search: ${html.length} pages + ${entries.length} file records in ${((performance.now() - start) / 1000).toFixed(2)}s${cached ? ' (complete index cached)' : ''}`
 		);
 	} finally {
 		await pagefind.close();
@@ -91,10 +68,23 @@ async function addInBatches(inputs, submit) {
 }
 
 /** @param {string} output
- * @param {Iterable<import('pagefind').HTMLFile>} html
- * @param {Iterable<import('pagefind').CustomRecord>} records
+ * @param {import('pagefind').HTMLFile[]} html
+ * @param {import('pagefind').CustomRecord[]} records
+ * @param {string} edition
+ * @param {string} [course]
  */
-async function writeIndex(output, html, records) {
+async function indexWithCache(output, html, records, edition, course) {
+	const key = searchInputKey({ html, records, pagefindVersion, edition, course });
+	const scope = course === undefined ? edition : 'courses';
+	const cache =
+		process.env.PAGEFIND_EXTENDED_BINARY_PATH || process.env.PAGEFIND_BINARY_PATH
+			? undefined
+			: path.join(cacheRoot, 'search', scope, key);
+	/** @type {string[]} */
+	const files = [];
+	if (restoreSearchCache(cache, output, key, scope, course === undefined ? files : undefined))
+		return { cached: true, key, files };
+
 	const { index, errors } = await pagefind.createIndex();
 	if (!index) throw new Error(errors.join('\n'));
 	await addInBatches(html, (input) => index.addHTMLFile(input));
@@ -104,25 +94,68 @@ async function writeIndex(output, html, records) {
 	const written = await index.writeFiles({ outputPath: output });
 	if (written.errors.length) throw new Error(written.errors.join('\n'));
 	await index.deleteIndex();
+	if (!cache) return { cached: false, files };
+	try {
+		return { cached: false, key, files: saveSearchCache(cacheRoot, output, key, scope) };
+	} catch {
+		console.log(
+			'search: complete index cache could not be saved; generated index remains available'
+		);
+		return { cached: false, files: [] };
+	}
 }
 
-/** @param {string[]} pageFiles */
-function* courseSearchInputs(pageFiles) {
-	for (const file of pageFiles) {
-		const input = noteSearchInput(readPage(file));
-		if (input) yield input;
-	}
+/** @param {import('./lib/course-packaging').CourseSearchPlan} plan */
+function courseSearchInputs({ course, output, pageFiles }) {
+	const metadata = path.resolve(output, '../../..');
+	const scoped = path.join(metadata, 'courses', course);
+	if (
+		!course ||
+		course === '.' ||
+		course === '..' ||
+		/[\\/%?#]/.test(course) ||
+		!metadata.startsWith(path.resolve('build') + path.sep) ||
+		output !== path.join(scoped, 'pagefind')
+	)
+		throw new Error('Invalid course search scope');
+	const roots = [metadata, scoped].map((root) => path.join(root, 'pages') + path.sep);
+	return pageFiles.map((file) => {
+		const root = roots.find((root) => file.startsWith(root + course + path.sep));
+		if (!root || !lstatSync(file).isFile() || realpathSync.native(file) !== file)
+			throw new Error(`Invalid course search file: ${file}`);
+		const page = readPage(file);
+		const input = noteSearchInput(page);
+		if (
+			!input ||
+			page.publication?.public !== false ||
+			!page.slug.startsWith(course + '/') ||
+			/[\\%?#]/.test(page.slug) ||
+			page.slug.split('/').some((part) => part === '.' || part === '..') ||
+			file !== path.join(root, `${page.slug}.json`)
+		)
+			throw new Error(`Invalid course search page: ${file}`);
+		return input;
+	});
 }
 
 /** @param {string} plan */
 async function indexCourses(plan) {
+	selectSearchCache(cacheRoot, 'courses', []);
 	/** @type {import('./lib/course-packaging').CourseSearchPlan[]} */
 	const courses = JSON.parse(readFileSync(plan, 'utf8'));
+	const keys = [];
+	let cached = 0;
 	try {
-		for (const { course, output, pageFiles, catalogPaths } of courses) {
+		for (const entry of courses) {
+			const { course, output, catalogPaths } = entry;
+			const html = courseSearchInputs(entry);
 			const records = catalogPaths.map((file) => fileSearchRecord({ course, file }));
-			await writeIndex(output, courseSearchInputs(pageFiles), records);
+			const result = await indexWithCache(output, html, records, 'full', course);
+			if (result.key) keys.push(result.key);
+			if (result.cached) cached++;
 		}
+		selectSearchCache(cacheRoot, 'courses', keys);
+		console.log(`search: ${cached}/${courses.length} course indexes cached`);
 	} finally {
 		await pagefind.close();
 	}
