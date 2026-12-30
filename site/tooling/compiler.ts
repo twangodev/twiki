@@ -168,7 +168,7 @@ export async function compileContent(
 	const CONTENT_DIR = project.contentDir;
 	const OUT_DIR = path.join(SITE_DIR, 'build/generated');
 	const CACHE_DIR = path.join(OUT_DIR, 'cache');
-	const diagrams = tikzImages(CACHE_DIR, tikzRenderer);
+	const diagrams = tikzImages(CACHE_DIR, tikzRenderer, options.development ? undefined : edition);
 	const compilationKey = JSON.stringify([
 		path.resolve(CACHE_DIR),
 		projectIdentity(project),
@@ -1446,7 +1446,10 @@ export async function compileContent(
 
 		// stage 3
 		const t3 = performance.now();
-		await diagrams.prepare(pages.filter((page) => !bodies.has(page.rel)).map((page) => page.tree));
+		await diagrams.prepare(
+			pages.filter((page) => !bodies.has(page.rel)).map((page) => page.tree),
+			pages.flatMap(({ rel }) => (bodies.has(rel) ? (currentRecords[rel].tikz ?? []) : []))
+		);
 		const sizeViolations: string[] = [];
 		const checkSize = (outPath: string, size: number) => {
 			if (size > SIZE_FAIL) {

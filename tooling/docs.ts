@@ -58,9 +58,18 @@ for (const command of program.commands) {
   cli += `## ${name}\n\n${command.description()}.`;
   if (example) cli += ` ${example.guide}.`;
   cli += "\n\n";
-  const args = command.registeredArguments[0]?.argChoices ?? [example?.args];
-  for (const value of args)
-    cli += `\`bunx twiki ${name}${value ? " " + value : ""}\`\n\n`;
+  let prefixes = [`bunx twiki ${name}`];
+  const invocations: string[] = [];
+  for (const argument of command.registeredArguments) {
+    if (!argument.required) invocations.push(...prefixes);
+    const choices = argument.argChoices ?? [`<${argument.name()}>`];
+    prefixes = prefixes.flatMap((prefix) =>
+      choices.map((choice) => `${prefix} ${choice}`),
+    );
+  }
+  const suffix = example?.args ? ` ${example.args}` : "";
+  for (const invocation of [...invocations, ...prefixes])
+    cli += `\`${invocation}${suffix}\`\n\n`;
   for (const option of command.options) {
     if (sharedFlags.has(option.flags)) continue;
     const choices = option.argChoices?.map((v) => `\`${v}\``).join(" or ");

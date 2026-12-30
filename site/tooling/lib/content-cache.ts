@@ -447,6 +447,21 @@ export function readTikz(cache: string, key: string): string | undefined {
 		return saved.svg;
 }
 
+export function checkpointTikz(cache: string, edition: ContentEdition, keys: Iterable<string>) {
+	writeCheckedPayload(cache, `tikz-checkpoint-${edition}.json`, { keys: [...keys] });
+}
+
+export function completedTikzFiles(cache: string) {
+	const files = new Set<string>();
+	for (const edition of ['public', 'full']) {
+		const keys = readCheckedPayload(cache, `tikz-checkpoint-${edition}.json`)?.keys;
+		if (!strings(keys)) continue;
+		for (const key of keys)
+			if (digest.test(key) && readTikz(cache, key)) files.add(tikzCacheFile(key));
+	}
+	return [...files].sort();
+}
+
 function parsePath(key: string) {
 	if (!digest.test(key)) throw new Error('Invalid parsed content cache key');
 	return `stage1/${key.slice(0, 2)}/${key}.json`;

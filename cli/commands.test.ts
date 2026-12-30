@@ -11,6 +11,10 @@ test("Commander owns global options, command help, choices and errors", () => {
   expect(argumentsFor(["build", "--help"]).helpText).not.toContain("Commands:");
   expect(argumentsFor(["check", "--links"]).extra).toEqual(["--links"]);
   expect(argumentsFor(["cache", "restore"]).extra).toEqual(["restore"]);
+  expect(argumentsFor(["cache", "save", "tikz"]).extra).toEqual([
+    "save",
+    "tikz",
+  ]);
   expect(argumentsFor(["deploy", "--migrate"]).extra).toEqual(["--migrate"]);
   for (const argv of [
     ["unknown"],
@@ -20,6 +24,7 @@ test("Commander owns global options, command help, choices and errors", () => {
     ["exec"],
     ["cache"],
     ["cache", "publish"],
+    ["cache", "save", "unknown"],
     ["check", "--migrate"],
   ])
     expect(() => argumentsFor(argv)).toThrow();

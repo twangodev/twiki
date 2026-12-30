@@ -35,6 +35,10 @@ Restore or save the encrypted compiler cache. [[publish/caching|Reuse the build 
 
 `bunx twiki cache save`
 
+`bunx twiki cache restore tikz`
+
+`bunx twiki cache save tikz`
+
 ## build
 
 Build a Cloudflare Worker or export public static pages. [[publish/static-hosting|Export a static site]] or [[publish/cloudflare|build a Worker]].

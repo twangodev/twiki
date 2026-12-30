@@ -5,12 +5,18 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { compilerCacheFiles } from '../../tooling/lib/cache-selection';
+import {
+	checkpointTikz,
+	readTikz,
+	tikzCacheFile,
+	writeCheckedPayload
+} from '../../tooling/lib/content-cache';
 
 function cacheFixture(
 	run: (fixture: {
 		directory: string;
 		key: string;
-		execute: (mode: 'save' | 'restore', key?: string) => string;
+		execute: (mode: 'save' | 'restore', key?: string, scope?: 'tikz') => string;
 	}) => void
 ) {
 	const directory = mkdtempSync(path.join(tmpdir(), 'wisconsin-ci-cache-'));
@@ -25,13 +31,17 @@ function cacheFixture(
 		run({
 			directory,
 			key,
-			execute(mode, secret = key) {
-				const result = spawnSync(process.execPath, [path.resolve('tooling/cache.ts'), mode], {
-					cwd: directory,
-					env: { ...env, BUILD_CACHE_KEY: secret },
-					encoding: 'utf8',
-					timeout: 15000
-				});
+			execute(mode, secret = key, scope) {
+				const result = spawnSync(
+					process.execPath,
+					[path.resolve('tooling/cache.ts'), mode, ...(scope ? [scope] : [])],
+					{
+						cwd: directory,
+						env: { ...env, BUILD_CACHE_KEY: secret },
+						encoding: 'utf8',
+						timeout: 15000
+					}
+				);
 				expect(result.status).toBe(0);
 				return result.stdout;
 			}
@@ -138,5 +148,23 @@ test('missing keys and missing archives need no cache setup', () => {
 		expect(existsSync(path.join(directory, 'build/generated/compiler-cache.gpg'))).toBe(false);
 		expect(existsSync(path.join(directory, 'outputs'))).toBe(false);
 		expect(execute('restore')).toContain('No compatible cache archive was restored');
+	});
+});
+
+test('recovery restores only verified diagrams from the current build', () => {
+	cacheFixture(({ directory, execute }) => {
+		const cache = path.join(directory, 'build/generated/cache');
+		const [current, stale, corrupt, missing] = ['a', 'b', 'c', 'd'].map((key) => key.repeat(64));
+		const svg = '<svg width="1" height="1"></svg>';
+		for (const key of [current, stale])
+			writeCheckedPayload(cache, tikzCacheFile(key), { key, svg });
+		writeFileSync(path.join(cache, tikzCacheFile(corrupt)), '{}');
+		checkpointTikz(cache, 'public', [current, corrupt, missing]);
+		expect(execute('save', undefined, 'tikz')).toContain('cache encrypted');
+		rmSync(path.join(cache, 'tikz'), { recursive: true });
+		expect(execute('restore', undefined, 'tikz')).toContain('archive restored');
+		expect(readTikz(cache, current)).toBe(svg);
+		for (const key of [stale, corrupt, missing])
+			expect(existsSync(path.join(cache, tikzCacheFile(key)))).toBe(false);
 	});
 });

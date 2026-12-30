@@ -1,6 +1,13 @@
 import type { Data, Element, Root } from 'hast';
 import { runConcurrently } from './concurrency';
-import { contentHash, readTikz, tikzCacheFile, writeCheckedPayload } from './content-cache';
+import {
+	checkpointTikz,
+	contentHash,
+	readTikz,
+	tikzCacheFile,
+	writeCheckedPayload,
+	type ContentEdition
+} from './content-cache';
 import { maxTikzBatchSize, renderTikzBatch, TikzRenderError } from './tikz';
 import { visitElements } from './visit-elements';
 
@@ -11,7 +18,7 @@ function imageUrl(svg: string) {
 	return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 }
 
-export function tikzImages(cache: string, renderer: string) {
+export function tikzImages(cache: string, renderer: string, edition?: ContentEdition) {
 	const images = new Map<string, string>();
 	const pictures = new WeakMap<Root, Picture[]>();
 
@@ -32,7 +39,7 @@ export function tikzImages(cache: string, renderer: string) {
 		}
 	}
 
-	async function prepare(trees: Root[]) {
+	async function prepare(trees: Root[], retained: string[] = []) {
 		const started = performance.now();
 		const keys = new Map<string, string>();
 		const pending = new Map<string, Diagram[]>();
@@ -59,6 +66,8 @@ export function tikzImages(cache: string, renderer: string) {
 			});
 			if (nodes.length) pictures.set(tree, nodes);
 		}
+		if (edition)
+			checkpointTikz(cache, edition, new Set([...retained, ...images.keys(), ...keys.values()]));
 		if (!keys.size) return;
 		const batches: Diagram[][] = [];
 		let misses = 0;
