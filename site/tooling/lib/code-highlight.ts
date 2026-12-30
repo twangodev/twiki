@@ -23,7 +23,7 @@ async function cudaCpp(): Promise<LanguageRegistration[]> {
 	const [cpp, sql, grammar] = await Promise.all([
 		bundledLanguages.cpp(),
 		bundledLanguages.sql(),
-		import('../grammars/cuda-cpp.tmLanguage.json', { with: { type: 'json' } })
+		import('cuda-cpp-grammar/syntaxes/cuda-cpp.tmLanguage.json', { with: { type: 'json' } })
 	]);
 	const cuda = grammar.default as unknown as LanguageRegistration;
 	return [...cpp.default, ...sql.default, { ...cuda, name: 'cuda-cpp' }];

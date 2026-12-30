@@ -416,13 +416,14 @@ test("engine dependency declarations and lock match the shipped exact runtime gr
   );
   expect(engine.dependencies).toEqual(root.dependencies);
   expect(engine.devDependencies).toBeUndefined();
-  expect(
-    Object.values(engine.dependencies).every(
-      (version) =>
-        typeof version === "string" &&
-        /^\d+\.\d+\.\d+(?:[-+].+)?$/.test(version),
-    ),
-  ).toBe(true);
+  const { "cuda-cpp-grammar": cudaGrammar, ...registryDependencies } =
+    engine.dependencies;
+  expect(cudaGrammar).toMatch(
+    /^github:NVIDIA\/cuda-cpp-grammar#[a-f0-9]{7,40}$/,
+  );
+  for (const version of Object.values(registryDependencies)) {
+    expect(version).toMatch(/^\d+\.\d+\.\d+(?:[-+].+)?$/);
+  }
   expect(readFileSync(path.join(packageRoot, "site/bun.lock"), "utf8")).toBe(
     readFileSync(path.join(packageRoot, "bun.lock"), "utf8").replace(
       '"name": ' + JSON.stringify(root.name),

@@ -43,6 +43,7 @@
         "blake3-wasm": "2.1.5",
         "clsx": "2.1.1",
         "commander": "15.1.0",
+        "cuda-cpp-grammar": "github:NVIDIA/cuda-cpp-grammar#81e88ea",
         "d3-drag": "3.0.1",
         "d3-force": "3.0.1",
         "d3-selection": "3.0.1",
@@ -854,6 +855,8 @@
     "csso": ["csso@5.0.5", "", { "dependencies": { "css-tree": "~2.2.0" } }, "sha512-0LrrStPOdJj+SPCCrGhzryycLjwcgUSHBtxNA8aIDxf0GLsRh1cKYhB00Gd1lDOS4yGH69+SNn13+TWbVHETFQ=="],
 
     "cssstyle": ["cssstyle@4.6.0", "", { "dependencies": { "@asamuzakjp/css-color": "^3.2.0", "rrweb-cssom": "^0.8.0" } }, "sha512-2z+rWdzbbSZv6/rhtvzvqeZQHrBaqgogqt85sqFNbabZOuFbCVFb8kPeEtZjiKkbrm395irpNKiYeFeLiQnFPg=="],
+
+    "cuda-cpp-grammar": ["cuda-cpp-grammar@github:NVIDIA/cuda-cpp-grammar#81e88ea", {}, "NVIDIA-cuda-cpp-grammar-81e88ea", "sha512-ZAoyRO6WQorsc/RkiknWC03jC3YlS81mTKo7kogaN7lkqQaLS5sThOR1hjfq8vwDEJV1Kcrwz9cqisEziD8Y4A=="],
 
     "cytoscape": ["cytoscape@3.35.1", "", {}, "sha512-Eq7vF+RzjDVmUrfm/FpgVHHhnHKEjHLhbLlvbLfsUnDYgQHZ3WoQzMUWPz5F5OCDSBmoobMmL5xGqvrPOmzcAg=="],
 
