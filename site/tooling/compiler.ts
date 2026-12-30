@@ -74,7 +74,7 @@ import { applyAutoTags } from './lib/autotag';
 import { buildGitDateMap, resolveDates } from './lib/lastmod';
 import { contentAuthor } from '../src/lib/metadata';
 import { courseLicenseResolver, coursePolicies, publicationResolver } from './lib/publishing';
-import { pageLinks, unchangedLinks } from './lib/link-lookups';
+import { PageResolution, unchangedLinks } from './lib/link-lookups';
 import { protectPublicLinks } from './lib/public-links';
 import { stageFingerprint } from './fingerprint';
 import { compiledAssetsDirectory } from './lib/edition-paths.js';
@@ -743,7 +743,7 @@ export async function compileContent(
 	/** Vendored CrawlLinks visitor (quartz/plugins/transformers/links.ts) with the
 	 * config used in quartz.config.ts: markdownLinkResolution "shortest",
 	 * prettyLinks true, openLinksInNewTab false, lazyLoad false, externalLinkIcon true. */
-	function crawlLinks(page: PageParse, links: ReturnType<typeof pageLinks>): SimpleSlug[] {
+	function crawlLinks(page: PageParse, links: PageResolution): SimpleSlug[] {
 		const curSlug = simplifySlug(page.slug);
 		const outgoing: Set<SimpleSlug> = new Set();
 
@@ -789,22 +789,7 @@ export async function compileContent(
 						delete node.properties['data-slug'];
 					}
 
-					// broken-link audit (build artifact only; quartz had no equivalent)
-					if (
-						!fileDestination &&
-						!links.emitted(full) &&
-						!links.emitted(joinSegments(full, 'index'))
-					) {
-						if (links.dropped(full)) {
-							warn(
-								`link-to-dropped-file: ${page.rel} -> "${dest}" (target "${full}" excluded by whitelist — review!)`
-							);
-						} else {
-							warn(
-								`broken link (also broken on live site): ${page.rel} -> "${dest}" (resolved to "${full}")`
-							);
-						}
-					}
+					if (!fileDestination) links.audit('link', full, dest);
 				}
 
 				// rewrite link internals if prettylinks is on
@@ -831,15 +816,7 @@ export async function compileContent(
 
 					const url = new URL(dest, 'https://base.com/' + stripSlashes(curSlug, true));
 					const full = decodeURIComponent(stripSlashes(url.pathname, true));
-					if (!links.emitted(full)) {
-						if (links.dropped(full)) {
-							warn(
-								`asset-ref-to-dropped-file: ${page.rel} -> "${dest}" (target "${full}" excluded by whitelist — review!)`
-							);
-						} else {
-							warn(`broken asset ref: ${page.rel} -> "${dest}" (resolved to "${full}")`);
-						}
-					}
+					links.audit('asset', full, dest);
 				}
 			}
 		});
@@ -1300,10 +1277,11 @@ export async function compileContent(
 					await hydrate(page);
 			}
 		}
+		const resolutions = new Map<PageParse, PageResolution>();
 		function resolveLinks(page: PageParse) {
-			const record = currentRecords[page.rel];
-			record.lookups = publicEdition ? undefined : [];
-			return crawlLinks(page, pageLinks(page.slug, linkContext, record.lookups));
+			const resolution = new PageResolution(page, linkContext, edition, warn);
+			if (readableNotes.has(page)) resolutions.set(page, resolution);
+			return crawlLinks(page, resolution);
 		}
 		const listings = new Map<FullSlug, CourseListing>();
 		const guides = new Map<string, string[]>();
@@ -1421,15 +1399,10 @@ export async function compileContent(
 			}
 		}
 
-		for (const page of pages) {
-			if (!loaded.has(page.rel)) continue;
+		for (const [page, resolution] of resolutions) {
 			const record = currentRecords[page.rel];
-			const links = pageLinks(page.slug, linkContext, record.lookups);
-			rewriteContentUrls(page.tree, page.slug, { get: links.asset });
-			const bodyInputs =
-				record.lookups && !record.transcludes.length
-					? record.lookups.filter(([kind]) => kind !== 'emitted' && kind !== 'dropped')
-					: page.tree;
+			const { lookups, bodyInputs } = resolution.finish(page.tree, record.transcludes.length > 0);
+			record.lookups = lookups;
 			const bodyKey = contentHash(JSON.stringify([record.parseKey, bodyInputs]));
 			if (record.bodyKey !== bodyKey) bodies.delete(page.rel);
 			record.bodyKey = bodyKey;
