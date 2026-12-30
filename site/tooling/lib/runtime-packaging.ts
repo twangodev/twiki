@@ -101,13 +101,12 @@ export function publicApplicationAssetPaths(site: string, kit: string, inventory
 }
 
 /** Capture an edition immediately after its pipeline, before the next edition replaces shared JSON. */
-export function captureRuntimeEdition(
+export function stageRuntimeEdition(
 	site: string,
 	edition: RuntimeEdition,
 	metadata: string,
-	searchDirectory?: string,
 	enableMcp = false
-): CapturedEdition {
+) {
 	if (existsSync(metadata)) throw new Error('Runtime metadata staging already exists');
 	mkdirSync(metadata, { recursive: true });
 	const generated = path.join(site, 'build/generated');
@@ -138,19 +137,16 @@ export function captureRuntimeEdition(
 	);
 	const staticAssets: Record<string, DeploymentAsset> = Object.create(null);
 	const sources: Record<string, string> = Object.create(null);
+	function captureAsset(root: string, name: string, target = name) {
+		sources[target] = ownedFile(root, name);
+		staticAssets[target] = asset(site, sources[target], urlPath(target));
+	}
 	for (const name of staticFiles(staticRoot)) {
 		if (name.startsWith('pagefind/')) continue;
 		if (/^(?:_app|_content|_published)(?:\/|$)/.test(name))
 			throw new Error('Runtime assets cannot replace application/internal namespaces');
-		sources[name] = ownedFile(staticRoot, name);
-		staticAssets[name] = asset(site, sources[name], urlPath(name));
+		captureAsset(staticRoot, name);
 	}
-	if (searchDirectory)
-		for (const name of files(path.join(searchDirectory, 'pagefind'))) {
-			const target = `pagefind/${name}`;
-			sources[target] = ownedFile(path.join(searchDirectory, 'pagefind'), name);
-			staticAssets[target] = asset(site, sources[target], urlPath(target));
-		}
 	const model = createContentModel(manifest);
 	const routes = new Set([
 		'/',
@@ -179,16 +175,6 @@ export function captureRuntimeEdition(
 					routes.add(fileRoute(course, segments.slice(0, i).join('/')));
 			}
 		}
-	const aliases: Record<string, string> = Object.create(null);
-	for (const name of Object.keys(staticAssets)) {
-		const route = urlPath(name);
-		aliases[route] = editionAssetPath(edition, route);
-	}
-	for (const name of manifest.htmlAssets) {
-		const target = aliases[urlPath(`${name}.html`)];
-		if (!target) throw new Error('Runtime HTML asset is missing');
-		aliases[urlPath(name)] = target;
-	}
 	const navHash = captureAssetHashes(site, path.join(metadata, 'nav.json')).sha256;
 	const iconHash = captureAssetHashes(site, path.join(metadata, 'file-icons.json')).sha256;
 	const manifestHash = captureAssetHashes(site, path.join(metadata, 'manifest.json')).sha256;
@@ -205,11 +191,30 @@ export function captureRuntimeEdition(
 				)
 			: sha256(JSON.stringify([manifestHash, navHash, iconHash, route]));
 	}
-	writeFileSync(
-		path.join(metadata, 'routing.json'),
-		JSON.stringify({ schemaVersion: 1, routes: [...routes].sort(), assets: aliases, htmlKeys })
-	);
-	return { edition, metadata, staticRoot, routes: [...routes].sort(), staticAssets, sources };
+
+	function withSearch(searchDirectory: string): CapturedEdition {
+		const index = path.join(searchDirectory, 'pagefind');
+		for (const name of files(index)) captureAsset(index, name, `pagefind/${name}`);
+
+		const aliases: Record<string, string> = Object.create(null);
+		for (const name of Object.keys(staticAssets)) {
+			const route = urlPath(name);
+			aliases[route] = editionAssetPath(edition, route);
+		}
+		for (const name of manifest.htmlAssets) {
+			const target = aliases[urlPath(`${name}.html`)];
+			if (!target) throw new Error('Runtime HTML asset is missing');
+			aliases[urlPath(name)] = target;
+		}
+		const sortedRoutes = [...routes].sort();
+		writeFileSync(
+			path.join(metadata, 'routing.json'),
+			JSON.stringify({ schemaVersion: 1, routes: sortedRoutes, assets: aliases, htmlKeys })
+		);
+		return { edition, metadata, staticRoot, routes: sortedRoutes, staticAssets, sources };
+	}
+
+	return { withSearch };
 }
 
 function assetIdentity(value: DeploymentAsset) {
