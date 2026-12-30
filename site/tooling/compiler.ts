@@ -76,6 +76,13 @@ import { contentAuthor } from '../src/lib/metadata';
 import { courseLicenseResolver, coursePolicies, publicationResolver } from './lib/publishing';
 import { PageResolution, unchangedLinks } from './lib/link-lookups';
 import { protectPublicLinks } from './lib/public-links';
+import {
+	directTranscludes,
+	hasTranscludes,
+	isTransclusion,
+	selectTransclusion,
+	transclusionFingerprints
+} from './lib/transclusion-content';
 import { stageFingerprint } from './fingerprint';
 import { compiledAssetsDirectory } from './lib/edition-paths.js';
 import {
@@ -101,6 +108,7 @@ import {
 	type ContentBody,
 	type ContentCacheIndex,
 	type ContentCachePage,
+	type TransclusionDependency,
 	type ContentSummary
 } from './lib/content-cache';
 
@@ -676,35 +684,6 @@ export async function compileContent(
 		return metadata;
 	}
 
-	function directTranscludes(tree: HtmlRoot) {
-		const references: ContentCachePage['transcludes'] = [];
-		visitElements(tree, (node) => {
-			if (node.tagName !== 'blockquote') return;
-			const classes = node.properties.className;
-			if (!Array.isArray(classes) || !classes.includes('transclude')) return;
-			const anchor = node.children[0] as Element | undefined;
-			const target = anchor?.properties?.['data-slug'];
-			if (typeof target === 'string')
-				references.push({
-					target,
-					...(typeof node.properties.dataBlock === 'string'
-						? { selector: node.properties.dataBlock }
-						: {})
-				});
-		});
-		return references;
-	}
-
-	function hasTranscludes(tree: HtmlRoot) {
-		let found = false;
-		visitElements(tree, (node) => {
-			const classes = node.properties.className;
-			if (node.tagName === 'blockquote' && Array.isArray(classes) && classes.includes('transclude'))
-				found = true;
-		});
-		return found;
-	}
-
 	// ---------------------------------------------------------------------------
 	// stage 2 — resolve (global)
 	// ---------------------------------------------------------------------------
@@ -824,8 +803,6 @@ export async function compileContent(
 		return [...outgoing];
 	}
 
-	const headerRegex = new RegExp(/h[1-6]/);
-
 	/** Vendored transclusion inliner (quartz/components/renderPage.tsx
 	 * renderTranscludes), run at build time, depth-limited (<=3, quartz recursed
 	 * unboundedly via unist-util-visit's natural re-traversal). */
@@ -839,9 +816,7 @@ export async function compileContent(
 	) {
 		if (depth > 3) return;
 		visitElements(root, (node): typeof SKIP_VISIT | undefined => {
-			if (node.tagName !== 'blockquote') return;
-			const classNames = (node.properties?.className ?? []) as string[];
-			if (!classNames.includes('transclude')) return;
+			if (!isTransclusion(node)) return;
 
 			const inner = node.children[0] as Element;
 			// already-expanded blockquotes no longer have the inner transclude anchor
@@ -861,69 +836,25 @@ export async function compileContent(
 				return SKIP_VISIT;
 			}
 
-			let blockRef = node.properties?.dataBlock as string | undefined;
-			if (blockRef?.startsWith('#^')) {
-				// block transclude
-				blockRef = blockRef.slice('#^'.length);
-				let blockNode = page.blocks?.[blockRef];
-				if (blockNode) {
-					if (blockNode.tagName === 'li') {
-						blockNode = { type: 'element', tagName: 'ul', properties: {}, children: [blockNode] };
-					}
-					node.children = [
-						normalizeHastElement(blockNode, slug, transcludeTarget),
-						linkToOriginal(inner)
-					];
-				}
-			} else if (blockRef?.startsWith('#') && page.tree) {
-				// header transclude
-				blockRef = blockRef.slice(1);
-				let startIdx: number | undefined = undefined;
-				let startDepth: number | undefined = undefined;
-				let endIdx: number | undefined = undefined;
-				for (const [i, el] of page.tree.children.entries()) {
-					if (!(el.type === 'element' && el.tagName.match(headerRegex))) continue;
-					const depth_ = Number(el.tagName.substring(1));
-					if (startIdx === undefined || startDepth === undefined) {
-						if (el.properties?.id === blockRef) {
-							startIdx = i;
-							startDepth = depth_;
-						}
-					} else if (depth_ <= startDepth) {
-						endIdx = i;
-						break;
-					}
-				}
-				if (startIdx === undefined) {
-					warn(`transclude header not found: ${rel} -> ${transcludeTarget}#${blockRef}`);
-					return;
-				}
-				node.children = [
-					...(page.tree.children.slice(startIdx, endIdx) as ElementContent[]).map((child) =>
-						normalizeHastElement(child as Element, slug, transcludeTarget)
-					),
-					linkToOriginal(inner)
-				];
-			} else if (page.tree) {
-				// page transclude
-				node.children = [
-					{
-						type: 'element',
-						tagName: 'h1',
-						properties: {},
-						children: [
-							{
-								type: 'text',
-								value: page.frontmatter?.title ?? `Transclude of ${page.slug}`
-							}
-						]
-					},
-					...(page.tree.children as ElementContent[]).map((child) =>
-						normalizeHastElement(child as Element, slug, transcludeTarget)
-					),
-					linkToOriginal(inner)
-				];
+			const selector = node.properties.dataBlock as string | undefined;
+			const content = selectTransclusion(page, selector);
+			if (content.kind === 'missing-heading') {
+				warn(`transclude header not found: ${rel} -> ${transcludeTarget}${selector}`);
+				return;
 			}
+			if (content.kind === 'missing-block') return SKIP_VISIT;
+			node.children = content.children.map((child) =>
+				normalizeHastElement(child as Element, slug, transcludeTarget)
+			);
+			if (content.kind === 'page') {
+				node.children.unshift({
+					type: 'element',
+					tagName: 'h1',
+					properties: {},
+					children: [{ type: 'text', value: content.title }]
+				});
+			}
+			node.children.push(linkToOriginal(inner));
 
 			// nested transcludes inside the inlined content (explicit recursion with
 			// depth accounting; SKIP stops the outer traversal from re-descending)
@@ -1247,41 +1178,75 @@ export async function compileContent(
 			if (readBody && (sameTikzRenderer || !tikz?.length)) bodies.set(page.rel, readBody);
 			else dirtySlugs.add(page.slug);
 		}
-		const previousPages = Object.values(previousIndex?.pages ?? {});
-		const affected = transclusionClosure(previousPages, dirtySlugs);
-		const changedTransclusion = catalog.some(
-			(page) =>
-				changedSlugs.has(page.slug) &&
-				(currentRecords[page.rel].transcludes.length > 0 ||
-					(loaded.has(page.rel) && hasTranscludes(page.tree)))
-		);
-		const fullResolve =
-			!sameContext ||
-			changedTransclusion ||
-			(affected.size > changedSlugs.size &&
-				previousPages.some(
-					(page) => page.transcludes.length > 0 && affected.has(page.summary.slug)
-				));
+		const pagesBySlug = new Map<string, PageParse>(pages.map((page) => [page.slug, page]));
 		const linkContext = { transformOptions, linkAuditSlugs, droppedSlugs, fileRoutes, assetPaths };
-		const replayLinks = !sameContext && sameBodyContext && !publicEdition && !changedTransclusion;
-		for (const page of catalog) {
-			if (affected.has(page.slug)) await hydrate(page);
-			else if (fullResolve) {
-				const { lookups, transcludes } = currentRecords[page.rel];
-				if (
-					!replayLinks ||
-					transcludes.length ||
-					!lookups ||
-					!unchangedLinks(page.slug, linkContext, lookups)
-				)
-					await hydrate(page);
-			}
-		}
 		const resolutions = new Map<PageParse, PageResolution>();
 		function resolveLinks(page: PageParse) {
-			const resolution = new PageResolution(page, linkContext, edition, warn);
-			if (readableNotes.has(page)) resolutions.set(page, resolution);
-			return crawlLinks(page, resolution);
+			if (resolutions.has(page)) return;
+			const record = currentRecords[page.rel];
+			record.linkWarnings = [];
+			const resolution = new PageResolution(page, linkContext, edition, (message) =>
+				record.linkWarnings.push(message)
+			);
+			const readable = readableNotes.has(page);
+			const outgoing = crawlLinks(page, resolution);
+			if (publicEdition && readable)
+				protectPublicLinks(page.tree, page.slug, emittedSlugs, catalogSlugs, project.site.url);
+			record.outgoing = publicLinkSlugs
+				? outgoing.filter((slug) => publicLinkSlugs.has(slug))
+				: outgoing;
+			if (
+				readable &&
+				page.frontmatter.navOrder === 'links' &&
+				/(^|\/)(index|README)$/.test(page.slug)
+			)
+				record.guideLinks = guideLinkTargets(page.tree);
+			record.transcludes = directTranscludes(page.tree);
+			if (readable) resolutions.set(page, resolution);
+		}
+
+		const fingerprint = transclusionFingerprints();
+		function selectionChanged(dependency: TransclusionDependency) {
+			if (!dependency.fingerprint) return true;
+			if (!changedSlugs.has(dependency.target)) return false;
+			const target = pagesBySlug.get(dependency.target);
+			if (!target || !loaded.has(target.rel)) return true;
+			resolveLinks(target);
+			return fingerprint(target, dependency.selector) !== dependency.fingerprint;
+		}
+		const affected = sameContext
+			? transclusionClosure(Object.values(previousIndex.pages), dirtySlugs, selectionChanged)
+			: dirtySlugs;
+		const replayLinks =
+			!sameContext &&
+			sameBodyContext &&
+			!publicEdition &&
+			!catalog.some((page) => changedSlugs.has(page.slug) && hasTranscludes(page.tree));
+		function needsResolution(page: PageParse) {
+			if (affected.has(page.slug)) return true;
+			if (sameContext) return false;
+			const { lookups, transcludes } = currentRecords[page.rel];
+			return (
+				!replayLinks ||
+				transcludes.length > 0 ||
+				!lookups ||
+				!unchangedLinks(page.slug, linkContext, lookups)
+			);
+		}
+		const prepared = new Set<PageParse>();
+		async function prepareDependencies(page: PageParse) {
+			if (prepared.has(page)) return;
+			prepared.add(page);
+			await hydrate(page);
+			resolveLinks(page);
+			if (!readableNotes.has(page)) return;
+			for (const { target } of currentRecords[page.rel].transcludes) {
+				const dependency = pagesBySlug.get(target);
+				if (dependency) await prepareDependencies(dependency);
+			}
+		}
+		for (const page of catalog) {
+			if (needsResolution(page)) await prepareDependencies(page);
 		}
 		const listings = new Map<FullSlug, CourseListing>();
 		const guides = new Map<string, string[]>();
@@ -1291,23 +1256,7 @@ export async function compileContent(
 		for (const page of catalog) {
 			const record = currentRecords[page.rel];
 			const readable = pageSlugSet.has(page.slug);
-			if (loaded.has(page.rel)) {
-				const start = warnings.length;
-				const outgoing = resolveLinks(page);
-				if (publicEdition && readable)
-					protectPublicLinks(page.tree, page.slug, emittedSlugs, catalogSlugs, project.site.url);
-				record.outgoing = publicLinkSlugs
-					? outgoing.filter((slug) => publicLinkSlugs.has(slug))
-					: outgoing;
-				if (
-					readable &&
-					page.frontmatter.navOrder === 'links' &&
-					/(^|\/)(index|README)$/.test(page.slug)
-				)
-					record.guideLinks = guideLinkTargets(page.tree);
-				record.transcludes = directTranscludes(page.tree);
-				record.linkWarnings = warnings.slice(start);
-			} else warnings.push(...record.linkWarnings);
+			warnings.push(...record.linkWarnings);
 			if (readable && record.guideLinks) guides.set(page.slug, record.guideLinks);
 			const listing = readable && courseListing(page, catalog, pageSlugSet);
 			let outgoing = record.outgoing;
@@ -1323,31 +1272,6 @@ export async function compileContent(
 			outgoingBySlug.set(page.slug, outgoing);
 		}
 
-		// tag pages exist for every tag (incl. hierarchical prefixes) — add them to
-		// the emitted set retroactively for the link audit? (tag links are generated
-		// by the pipeline itself and always valid, so nothing to do)
-
-		// transclusions (after link resolution, mirrors quartz render order)
-		const pagesBySlug = new Map<string, PageParse>(pages.map((p) => [p.slug as string, p]));
-		const prepared = new Set<PageParse>();
-		async function prepareDependencies(page: PageParse) {
-			if (prepared.has(page)) return;
-			prepared.add(page);
-			if (!loaded.has(page.rel)) {
-				await hydrate(page);
-				const start = warnings.length;
-				resolveLinks(page);
-				warnings.length = start;
-			}
-			for (const { target } of currentRecords[page.rel].transcludes) {
-				const dependency = pagesBySlug.get(target);
-				if (dependency) await prepareDependencies(dependency);
-			}
-		}
-		if (replayLinks)
-			for (const page of pages)
-				if (loaded.has(page.rel) && currentRecords[page.rel].transcludes.length)
-					await prepareDependencies(page);
 		if (scopedBodies && !publicEdition) {
 			const variants: string[] = [];
 			for (const page of pages) {
@@ -1380,6 +1304,12 @@ export async function compileContent(
 			fs.mkdirSync(scopedBodies, { recursive: true });
 			fs.writeFileSync(path.join(scopedBodies, 'variants.json'), JSON.stringify(variants));
 		}
+		for (const page of resolutions.keys()) {
+			for (const dependency of currentRecords[page.rel].transcludes) {
+				const target = pagesBySlug.get(dependency.target);
+				if (target) dependency.fingerprint = fingerprint(target, dependency.selector);
+			}
+		}
 		for (const page of pages) {
 			const record = currentRecords[page.rel];
 			if (loaded.has(page.rel)) {
@@ -1409,9 +1339,9 @@ export async function compileContent(
 		}
 		const resolution = replayLinks
 			? 'replayed link lookups'
-			: fullResolve
-				? 'full resolution fallback'
-				: 'incremental resolution';
+			: sameContext
+				? 'incremental resolution'
+				: 'full resolution fallback';
 		console.log(
 			`content cache: ${resolution}, ${pages.length - bodies.size} dirty bodies, ${loaded.size} ASTs loaded`
 		);

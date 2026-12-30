@@ -20,12 +20,17 @@ export interface ContentSummary {
 	hasMermaid: boolean;
 	wordCount: number;
 }
+export interface TransclusionDependency {
+	target: string;
+	selector?: string;
+	fingerprint?: string;
+}
 export interface ContentCachePage {
 	parseKey: string;
 	summary: ContentSummary;
 	outgoing: string[];
 	guideLinks?: string[];
-	transcludes: { target: string; selector?: string }[];
+	transcludes: TransclusionDependency[];
 	parseWarnings: string[];
 	unknownLanguages?: Record<string, number>;
 	linkWarnings: string[];
@@ -402,7 +407,9 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 			(entry) =>
 				entry &&
 				typeof entry.target === 'string' &&
-				(entry.selector === undefined || typeof entry.selector === 'string')
+				(entry.selector === undefined || typeof entry.selector === 'string') &&
+				(entry.fingerprint === undefined ||
+					(typeof entry.fingerprint === 'string' && digest.test(entry.fingerprint)))
 		) &&
 		(page.body === undefined || ownedObject(page.body, edition, 'bodies')) &&
 		(page.bodyKey === undefined || digest.test(page.bodyKey)) &&
@@ -538,19 +545,25 @@ export function selectContentFiles(
 }
 
 /** Earlier targets may already be expanded, so the safe reverse closure is not depth limited. */
-export function transclusionClosure(pages: Iterable<ContentCachePage>, changed: Set<string>) {
-	const records = [...pages];
+export function transclusionClosure(
+	pages: Iterable<ContentCachePage>,
+	changed: ReadonlySet<string>,
+	selectionChanged: (dependency: TransclusionDependency) => boolean = () => true
+) {
 	const affected = new Set(changed);
-	let added: boolean;
-	do {
-		added = false;
-		for (const page of records) {
-			if (affected.has(page.summary.slug)) continue;
-			if (page.transcludes.some(({ target }) => affected.has(target))) {
-				affected.add(page.summary.slug);
-				added = true;
-			}
+	if (!affected.size) return affected;
+	const consumers = new Map<string, { slug: string; dependency: TransclusionDependency }[]>();
+	for (const page of pages) {
+		for (const dependency of page.transcludes) {
+			const uses = consumers.get(dependency.target) ?? [];
+			uses.push({ slug: page.summary.slug, dependency });
+			consumers.set(dependency.target, uses);
 		}
-	} while (added);
+	}
+	for (const target of affected) {
+		for (const { slug, dependency } of consumers.get(target) ?? []) {
+			if (!affected.has(slug) && selectionChanged(dependency)) affected.add(slug);
+		}
+	}
 	return affected;
 }
