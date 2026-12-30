@@ -199,16 +199,20 @@ async function runtimeBuild(appOnly: boolean) {
 			};
 			await command('bun', ['tooling/prepare.ts'], selected, abort.signal);
 			const search = path.join(staging, `search-${edition}`);
-			await command('node', ['tooling/search.js', search], selected, abort.signal);
-			editions.push(
-				packaging.captureRuntimeEdition(
+			const indexing = command('node', ['tooling/search.js', search], selected, abort.signal);
+			try {
+				const content = packaging.stageRuntimeEdition(
 					site,
 					edition,
 					path.join(staging, edition),
-					search,
 					enableMcp
-				)
-			);
+				);
+				await indexing;
+				editions.push(content.withSearch(search));
+			} catch (error) {
+				await Promise.allSettled([indexing]);
+				throw error;
+			}
 			console.log(
 				`build: ${edition} content completed in ${((performance.now() - editionStarted) / 1000).toFixed(2)}s`
 			);

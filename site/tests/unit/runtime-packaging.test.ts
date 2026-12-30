@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
-	captureRuntimeEdition,
+	stageRuntimeEdition,
 	packageRuntime,
 	promoteRuntimeProduct,
 	publicApplicationAssetPaths
@@ -82,14 +82,14 @@ function edition(site: string, selected: 'public' | 'full', body = 'Published no
 		{ path: 'note.md', kind: 'text', locked: selected === 'public' }
 	]);
 	if (selected === 'full') write(site, `${staticRoot}/_files/blobs/private.bin`, 'Secret file');
-	const search = path.join(site, `build/search-${selected}`);
-	write(search, 'pagefind/index.js', `search ${selected}`);
-	return captureRuntimeEdition(
+	const content = stageRuntimeEdition(
 		site,
 		selected,
-		path.join(site, `build/metadata-${selected}-${body.length}`),
-		search
+		path.join(site, `build/metadata-${selected}-${body.length}`)
 	);
+	const search = path.join(site, `build/search-${selected}`);
+	write(search, 'pagefind/index.js', `search ${selected}`);
+	return content.withSearch(search);
 }
 afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -319,7 +319,7 @@ test.each([
 			html: '',
 			[field]: privateContent
 		});
-		expect(() => captureRuntimeEdition(site, 'public', path.join(site, 'build/refused'))).toThrow(
+		expect(() => stageRuntimeEdition(site, 'public', path.join(site, 'build/refused'))).toThrow(
 			'publication'
 		);
 		expect(existsSync(path.join(output, '_content/current.json'))).toBe(false);
