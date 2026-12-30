@@ -79,16 +79,13 @@ export async function deploymentCLI(args: string[]): Promise<void> {
 	);
 	if (mode === '--prepare') {
 		const worker = await prepareWorker(site, outputDirectory);
-		const inventory = await captureAssetInventory(
-			path.resolve(site, config.assets.directory),
-			provenance,
-			{
-				resolveAsset: async (absolute, filename) => ({
-					...captureAssetHashes(site, absolute),
-					contentType: assetContentType(filename)
-				})
-			}
-		);
+		const directory = path.resolve(site, config.assets.directory);
+		const inventory = await captureAssetInventory(directory, provenance, {
+			resolveAsset: async (absolute, filename) => ({
+				...captureAssetHashes(site, absolute, directory),
+				contentType: assetContentType(filename)
+			})
+		});
 		flushAssetHashCache(site);
 		const snapshot = buildDeploymentSnapshot(worker, inventory, config, provenance);
 		await writeFile(snapshotFile, JSON.stringify(snapshot), { mode: 0o600 });
