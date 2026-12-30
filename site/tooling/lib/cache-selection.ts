@@ -66,6 +66,8 @@ export function compilerCacheFiles(cache: string) {
 		(keys) => courseSearchCacheFiles(root, keys)
 	);
 	for (const edition of ['public', 'full']) {
+		const headings = `text-headings-current-${edition}.json`;
+		if (regular(headings)) files.push(headings);
 		includeCurrentManifest(
 			`social-titles-current-${edition}.json`,
 			/^social-titles\/[a-f0-9]{64}\.png$/

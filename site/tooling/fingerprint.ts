@@ -15,6 +15,7 @@ export const stages = {
 	history: { entries: ['tooling/lib/file-history.ts'], assets: [] },
 	gitdates: { entries: ['tooling/lib/lastmod.ts'], assets: [] },
 	social: { entries: [socialWorker], assets: socialAssets },
+	text: { entries: ['tooling/lib/text-exports.ts'], assets: [] },
 	rmd: { entries: ['tooling/lib/rmd-previews.ts'], assets: rAssets },
 	files: {
 		entries: ['tooling/lib/course-files.ts', 'tooling/lib/history-worker.ts'],
@@ -35,6 +36,13 @@ export const stages = {
 
 export type Stage = keyof typeof stages;
 
+function stageInput(root: string, file: string, stage: Stage) {
+	const bytes = readFileSync(path.join(root, file));
+	if (file !== 'src/lib/site-config.json' || (stage !== 'parser' && stage !== 'text')) return bytes;
+	const { navigation: _navigation, ...metadata } = JSON.parse(bytes.toString());
+	return Buffer.from(JSON.stringify(metadata));
+}
+
 /** Hash portable names and bytes; never inode, mtime, or absolute checkout paths. */
 function hashFiles(root: string, stage: Stage, files: string[]) {
 	const hash = createHash('sha256').update(
@@ -49,7 +57,7 @@ function hashFiles(root: string, stage: Stage, files: string[]) {
 		])
 	);
 	for (const file of files) {
-		const bytes = readFileSync(path.join(root, file));
+		const bytes = stageInput(root, file, stage);
 		hash.update(JSON.stringify([file, bytes.length])).update(bytes);
 	}
 	return hash.digest('hex');
