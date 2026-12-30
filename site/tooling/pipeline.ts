@@ -31,8 +31,7 @@ const state = globalThis as typeof globalThis & {
 
 let validatedInputs: ContentInputSnapshot | undefined;
 let validatedOutputs:
-	| { key: string; checkpoint: OutputCheckpoint; compilation?: ContentCompilation }
-	| undefined;
+	{ key: string; checkpoint: OutputCheckpoint; compilation?: ContentCompilation } | undefined;
 
 export async function prepareContent(
 	reuse = false,
@@ -61,11 +60,16 @@ async function prepareSnapshot(
 	const repo = project.root;
 	const preparationStarted = performance.now();
 	writeProjectSiteConfig(site, project);
+	const [pipeline, tikzRenderer] = await Promise.all([
+		stageFingerprint('pipeline'),
+		stageFingerprint('tikz')
+	]);
 	const key = JSON.stringify([
 		process.cwd(),
 		projectIdentity(project),
 		process.env.VITE_PUBLIC_EDITION,
-		await stageFingerprint('pipeline'),
+		pipeline,
+		tikzRenderer,
 		development,
 		development ? 'request-time-rmd-v1' : undefined
 	]);
@@ -140,7 +144,15 @@ async function prepareSnapshot(
 		deferred = false
 	) => {
 		compilation = undefined;
-		const result = await runPipeline(inputs, development, changed, outputs, prior, deferred);
+		const result = await runPipeline(
+			tikzRenderer,
+			inputs,
+			development,
+			changed,
+			outputs,
+			prior,
+			deferred
+		);
 		compilation = result.compilation;
 		deferEmission = result.deferred;
 		return result.changed;
@@ -240,6 +252,7 @@ async function prepareSnapshot(
 }
 
 async function runPipeline(
+	tikzRenderer: string,
 	changedInputs?: Set<string>,
 	development = false,
 	outputs = new Set<string>(),
@@ -261,6 +274,7 @@ async function runPipeline(
 			async () => {
 				const compiled = performance.now();
 				compilation = await compileContent({
+					tikzRenderer,
 					development,
 					changedInputs,
 					previous,

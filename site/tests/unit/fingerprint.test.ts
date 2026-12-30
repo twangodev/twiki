@@ -158,6 +158,20 @@ test('production parser depends on file policy without depending on R rendering'
 		expect(await fingerprint('parser')).toBe(parser);
 		expect(await fingerprint('text')).toBe(text);
 		expect(await fingerprint('pipeline')).not.toBe(pipeline);
+		const tikz = 'tooling/lib/node_modules/node-tikzjax';
+		write(`${tikz}/package.json`, '{"main":"dist/index.js"}');
+		write(`${tikz}/dist/index.js`, '');
+		write(`${tikz}/tex/tex.wasm`, 'engine');
+		const font = `${tikz}/css/bakoma/ttf/cmr10.ttf`;
+		write(font, 'font');
+		const original = await fingerprint('tikz');
+		write(font, 'new font');
+		const renderer = await fingerprint('tikz');
+		expect(renderer).not.toBe(original);
+		const worker = 'tooling/lib/tikz-worker.js';
+		write(worker, source(worker) + '\n');
+		expect(await fingerprint('tikz')).not.toBe(renderer);
+		expect(await fingerprint('parser')).toBe(parser);
 		write(
 			'tooling/lib/rmd-previews.ts',
 			source('tooling/lib/rmd-previews.ts') + '\n// renderer change\n'

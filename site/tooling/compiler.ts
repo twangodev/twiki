@@ -147,14 +147,20 @@ export async function compileContent(
 		/** Engine-owned metadata from an enclosing validated development build. */
 		previous?: ContentCompilation;
 		development?: boolean;
+		tikzRenderer?: string;
 	} = {}
 ) {
 	const SITE_DIR = options.siteDir ?? path.resolve(import.meta.dirname, '..');
 	const project = resolveProject(SITE_DIR, options.repoRoot);
 	const REPO_ROOT = project.root;
+	const [parser, tikzRenderer] = await Promise.all([
+		stageFingerprint('parser'),
+		options.tikzRenderer ?? stageFingerprint('tikz')
+	]);
 	const PIPELINE_VERSION = crypto
 		.createHash('sha256')
-		.update(await stageFingerprint('parser'))
+		.update(parser)
+		.update(tikzRenderer)
 		.update(project.discovery)
 		.digest('hex');
 	const scopedBodies = process.env.TWIKI_SCOPE_OUTPUT;
@@ -382,6 +388,7 @@ export async function compileContent(
 					node.data = {
 						position: {},
 						tikz: {
+							note: file,
 							location: `${file}:${line + lineOffset}:${column}`,
 							source: fence.value,
 							alt: fence.meta

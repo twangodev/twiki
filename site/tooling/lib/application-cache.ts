@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
 	constants,
@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { applicationVersion } from './app-version.js';
+import { nodeRuntimeVersion } from './node-runtime';
 
 const schema = 1;
 const requiredFiles = [
@@ -81,9 +82,8 @@ export function applicationCacheIdentity(
 				return [name, 'missing'];
 			}
 		});
-	const node = spawnSync('node', ['--version'], { encoding: 'utf8', timeout: 5000 });
 	const runtime = {
-		node: node.status === 0 ? node.stdout.trim() : 'missing',
+		node: nodeRuntimeVersion(selected.PATH, site),
 		bun: process.versions.bun ?? 'missing',
 		platform: process.platform,
 		architecture: process.arch,
