@@ -460,13 +460,51 @@ test('identical and ordinary note builds skip unchanged ASTs and body serializat
 	}
 }, 20_000);
 
+test('a section edit reloads only its note and the page embedding that section', async () => {
+	const f = fixture();
+	try {
+		const writeDetails = (text: string) =>
+			f.write('target.md', `# Target\n\n## Details\n\n${text}\n\n## Examples\n\nStable example.\n`);
+		f.write('source.md', '# Source\n\n![[target#Details]]\n');
+		f.write('unrelated.md', '# Examples\n\n![[target#Examples]]\n');
+		writeDetails('Original details.');
+		await f.run();
+		const examples = f.pages()['course/unrelated.json'];
+		expect(JSON.parse(examples).html).toContain('Stable example.');
+
+		writeDetails('Original details.\n\nAdditional details.');
+		expect(await f.run()).toContain('2 dirty bodies, 2 ASTs loaded');
+		const pages = f.pages();
+		expect(JSON.parse(pages['course/source.json']).html).toContain('Additional details.');
+		expect(pages['course/unrelated.json']).toBe(examples);
+		await f.reference();
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);
+
+test('a newly available block refreshes nested public embeds', async () => {
+	const f = fixture();
+	try {
+		f.write('source.md', '# Source\n\n![[target#^detail]]\n');
+		f.write('unrelated.md', '# Nested\n\n![[source]]\n');
+		await f.run(true, true);
+		f.write('target.md', '# Target\n\nAdded detail. ^detail\n');
+		expect(await f.run(true, true)).toContain('3 dirty bodies, 3 ASTs loaded');
+		expect(JSON.parse(f.pages()['course/unrelated.json']).html).toContain('Added detail.');
+		await f.reference(true);
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);
+
 test('new/deleted/renamed paths and transclusion changes preserve full compiler output and prune obsolete PageDocs', async () => {
 	const f = fixture();
 	try {
 		f.write('source.md', '# Source\n\n![[target#Details]]\n');
 		await f.run();
 		f.write('target.md', '# Target\n\n## Details\n\nChanged embedded content.\n');
-		expect(await f.run()).toContain('full resolution fallback');
+		expect(await f.run()).toContain('incremental resolution, 2 dirty bodies, 2 ASTs loaded');
 		expect(JSON.parse(f.pages()['course/source.json']).html).toContain('Changed embedded content');
 		await f.reference();
 		f.write('nested/target.md', '# A new ambiguous target\n');
@@ -553,7 +591,7 @@ test('transclusion closure preserves nested/cyclic expansion order and leaves un
 		expect(await f.run()).toContain('incremental resolution, 1 dirty bodies, 1 ASTs loaded');
 		await f.reference();
 		f.write('fifth.md', '# Fifth\n\nNew embedded body. ![[source]]\n');
-		expect(await f.run()).toContain('full resolution fallback');
+		expect(await f.run()).toContain('5 ASTs loaded');
 		await f.reference();
 	} finally {
 		f.cleanup();
