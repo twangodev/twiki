@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
+import type { ContentManifest } from '../../src/lib/types';
 import type { FullSlug } from './slug';
 import { validLookups, type LinkLookup } from './link-lookups';
 import { captureCopyValidation, copyChanged, restoreCopyValidation, writeChanged } from './output';
@@ -42,6 +43,7 @@ export interface ContentCacheIndex {
 	context: string;
 	bodyContext?: string;
 	tikzRenderer?: string;
+	manifest?: { sha256: string; generatedAt: string };
 	pages: Record<string, ContentCachePage>;
 }
 export interface ContentBody {
@@ -52,6 +54,37 @@ export interface ContentBody {
 
 export function contentHash(bytes: string | Uint8Array) {
 	return createHash('sha256').update(bytes).digest('hex');
+}
+
+function validTimestamp(value: unknown): value is string {
+	return typeof value === 'string' && new Date(value).toJSON() === value;
+}
+
+function localManifestIdentity(file: string) {
+	const bytes = readRegular(path.dirname(file), path.basename(file));
+	if (!bytes) return;
+	try {
+		const generatedAt = JSON.parse(bytes.toString('utf8'))?.generatedAt;
+		if (validTimestamp(generatedAt)) return { generatedAt, sha256: contentHash(bytes) };
+	} catch {}
+}
+
+export function emitContentManifest(
+	file: string,
+	manifest: ContentManifest,
+	previous?: ContentCacheIndex['manifest']
+) {
+	const indent = manifest.fileCourses ? undefined : 1;
+	const serialize = (generatedAt: string) => {
+		const bytes = JSON.stringify({ ...manifest, generatedAt }, null, indent);
+		return { bytes, sha256: contentHash(bytes), generatedAt };
+	};
+	const saved = previous ?? localManifestIdentity(file);
+	let output = serialize(saved?.generatedAt ?? manifest.generatedAt);
+	if (saved && output.sha256 !== saved.sha256) output = serialize(manifest.generatedAt);
+	writeChanged(file, output.bytes);
+	manifest.generatedAt = output.generatedAt;
+	return { sha256: output.sha256, generatedAt: output.generatedAt };
 }
 
 const digest = /^[a-f0-9]{64}$/;
@@ -438,6 +471,8 @@ export function readContentIndex(cache: string, edition: ContentEdition, rendere
 			!digest.test(index.context) ||
 			(index.bodyContext !== undefined && !digest.test(index.bodyContext)) ||
 			(index.tikzRenderer !== undefined && !digest.test(index.tikzRenderer)) ||
+			(index.manifest !== undefined &&
+				(!digest.test(index.manifest.sha256) || !validTimestamp(index.manifest.generatedAt))) ||
 			!index.pages ||
 			typeof index.pages !== 'object' ||
 			Array.isArray(index.pages) ||

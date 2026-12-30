@@ -37,9 +37,9 @@ import type { ContentManifest, PageDoc } from '../src/lib/types';
 
 /** Narrowed sync requires the caller to independently verify untouched outputs. */
 export async function prepareAssets(
+	manifest: ContentManifest,
 	changedInputs?: Set<string>,
 	development = false,
-	compiledManifest?: ContentManifest,
 	changedOutputs?: ReadonlySet<string>
 ) {
 	const SITE_DIR = path.resolve(import.meta.dirname, '..');
@@ -65,13 +65,6 @@ export async function prepareAssets(
 		}
 	}
 
-	const manifestFile = path.join(GENERATED, 'content-manifest.json');
-	if (!existsSync(manifestFile)) {
-		throw new Error('Content must be compiled before preparing assets');
-	}
-
-	const manifest: ContentManifest =
-		compiledManifest ?? JSON.parse(readFileSync(manifestFile, 'utf8'));
 	const { navTree, contentEntries, displayRoute, pageSlugForRoute } = createContentModel(manifest);
 	const {
 		outputs: courseOutputs,
@@ -99,7 +92,6 @@ export async function prepareAssets(
 					pages: []
 				});
 		}
-		writeChanged(path.join(GENERATED, 'content-manifest.json'), JSON.stringify(manifest));
 	}
 	const WARN_BYTES = 20 * 1024 * 1024;
 	const FAIL_BYTES = 25 * 1024 * 1024;

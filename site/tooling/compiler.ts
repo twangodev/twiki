@@ -13,7 +13,6 @@ import fs, { type BigIntStats } from 'node:fs';
 import { writeChanged, copyChanged, pruneOutputs } from './lib/output';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 
 import matter from 'gray-matter';
 import * as yaml from 'js-yaml';
@@ -94,6 +93,7 @@ import {
 	readContentIndex,
 	readContentParse,
 	emitContentDocument,
+	emitContentManifest,
 	transclusionClosure,
 	writeContentIndex,
 	writeContentObject,
@@ -147,6 +147,7 @@ export async function compileContent(
 		previous?: ContentCompilation;
 		development?: boolean;
 		tikzRenderer?: string;
+		prepareAssets?: (manifest: ContentManifest, deferredEmission: boolean) => Promise<void>;
 	} = {}
 ) {
 	const SITE_DIR = options.siteDir ?? path.resolve(import.meta.dirname, '..');
@@ -1672,19 +1673,6 @@ export async function compileContent(
 			htmlAssets: assetsSrc.filter((a) => a.rel.toLowerCase().endsWith('.html')).map((a) => a.slug),
 			graph
 		};
-		const manifestFile = path.join(OUT_DIR, 'content-manifest.json');
-		if (previous) {
-			// Both values are compiler-owned objects with the same optional-field
-			// representation, so compare directly instead of serializing the vault twice.
-			const saved = previous.manifest;
-			if (isDeepStrictEqual({ ...manifest, generatedAt: saved.generatedAt }, saved))
-				manifest.generatedAt = saved.generatedAt;
-		} else if (fs.existsSync(manifestFile)) {
-			const saved = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-			if (JSON.stringify({ ...manifest, generatedAt: saved.generatedAt }) === JSON.stringify(saved))
-				manifest.generatedAt = saved.generatedAt;
-		}
-		writeChanged(manifestFile, JSON.stringify(manifest, null, 1));
 
 		// dropped-urls.txt — tracked files the old Quartz site served but the
 		// whitelist excludes.
@@ -1733,18 +1721,26 @@ export async function compileContent(
 			pages: currentRecords
 		};
 		console.log(`done in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
-		return { key: compilationKey, manifest, index, discovery };
+		return {
+			compilation: { key: compilationKey, manifest, index, discovery },
+			previousManifest: previousIndex?.manifest,
+			deferredEmission
+		};
 	}
 
-	try {
-		const compilation = await main();
-		writeChanged(
-			path.join(CACHE_DIR, 'stage1-current.json'),
-			JSON.stringify([...parseCacheFiles].sort())
-		);
-		writeContentIndex(CACHE_DIR, edition, compilation.index);
-		return compilation;
-	} finally {
-		highlighter?.dispose();
-	}
+	const { compilation, previousManifest, deferredEmission } = await main().finally(() =>
+		highlighter?.dispose()
+	);
+	await options.prepareAssets?.(compilation.manifest, deferredEmission);
+	compilation.index.manifest = emitContentManifest(
+		path.join(OUT_DIR, 'content-manifest.json'),
+		compilation.manifest,
+		previousManifest
+	);
+	writeChanged(
+		path.join(CACHE_DIR, 'stage1-current.json'),
+		JSON.stringify([...parseCacheFiles].sort())
+	);
+	writeContentIndex(CACHE_DIR, edition, compilation.index);
+	return compilation;
 }

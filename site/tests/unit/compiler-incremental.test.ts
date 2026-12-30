@@ -92,8 +92,8 @@ function fixture() {
 				})
 		);
 	};
-	const manifest = (): ContentManifest =>
-		JSON.parse(readFileSync(path.join(site, 'build/generated/content-manifest.json'), 'utf8'));
+	const manifest = (directory = site): ContentManifest =>
+		JSON.parse(readFileSync(path.join(directory, 'build/generated/content-manifest.json'), 'utf8'));
 	const reference = async (publicEdition = false) => {
 		const destination = path.join(root, 'reference');
 		mkdirSync(destination, { recursive: true });
@@ -573,7 +573,9 @@ test('portable compact cache restores into a fresh site and reconstructs corrupt
 			path.join(f.site, 'build/generated/warnings.txt'),
 			'utf8'
 		);
+		const originalManifest = f.manifest();
 		expect(await f.run()).toContain('incremental resolution, 0 dirty bodies, 0 ASTs loaded');
+		expect(f.manifest()).toEqual(originalManifest);
 		expect(readFileSync(path.join(f.site, 'build/generated/warnings.txt'), 'utf8')).toBe(
 			originalWarnings
 		);
@@ -586,6 +588,7 @@ test('portable compact cache restores into a fresh site and reconstructs corrupt
 			'incremental resolution, 0 dirty bodies, 0 ASTs loaded'
 		);
 		expect(f.pages(restored)).toEqual(f.pages());
+		expect(f.manifest(restored)).toEqual(originalManifest);
 		const index = JSON.parse(compactBytes);
 		writeFileSync(path.join(cache, index.pages['course/source.md'].document), '{}');
 		expect(await f.run()).toContain('incremental resolution, 0 dirty bodies, 0 ASTs loaded');
@@ -593,6 +596,7 @@ test('portable compact cache restores into a fresh site and reconstructs corrupt
 		writeFileSync(path.join(cache, 'content-current-full.json'), '{}');
 		expect(await f.run()).toContain('full resolution fallback');
 		expect(f.pages()).toEqual(f.pages(restored));
+		expect(f.manifest()).toEqual(originalManifest);
 	} finally {
 		f.cleanup();
 	}
