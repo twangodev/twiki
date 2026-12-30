@@ -45,22 +45,29 @@ function courseFilter(course) {
 	return `<span data-pagefind-ignore data-pagefind-filter="course">${escapeSearchHtml(course)}</span>`;
 }
 
+const inlineTikzSource =
+	/(<picture(?: id="[\w-]+")?><img alt="[^"]*" class="tikz" src=")data:image\/svg\+xml;base64,[A-Za-z0-9+/]+=*(?="><\/picture>)/g;
+
+/** @param {import('../../src/lib/types').PageDoc} page */
+function searchableHtml({ html, title }) {
+	const body = html.replace(inlineTikzSource, '$1');
+	return /^\s*<h1\b[^>]*>[\s\S]*?<\/h1>/i.test(body)
+		? body
+		: `<h1>${escapeSearchHtml(title)}</h1>${body}`;
+}
+
 /** Match the article in [...slug]/+page.svelte, including its leading-H1 fallback.
  * @param {import('../../src/lib/types').PageDoc} page
  */
 export function noteSearchInput(page) {
 	if (page.locked) return;
 	const route = displayRoute(page.slug);
-	const heading = page.html.match(/^\s*<h1\b[^>]*>[\s\S]*?<\/h1>/i)?.[0];
 	const metadata = route
 		? `<div data-pagefind-ignore>${courseFilter(route.split('/')[0])}${page.tags.map((tag) => `<span data-pagefind-filter="tag">${escapeSearchHtml(tag)}</span>`).join('')}</div><span data-pagefind-meta="title">${escapeSearchHtml(page.title)}</span>`
 		: '';
 	return {
 		url: `/${route}`,
-		content: document(
-			page.title,
-			`${metadata}${heading ? page.html : `<h1>${escapeSearchHtml(page.title)}</h1>${page.html}`}`
-		)
+		content: document(page.title, metadata + searchableHtml(page))
 	};
 }
 
