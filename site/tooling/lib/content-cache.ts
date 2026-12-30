@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import type { FullSlug } from './slug';
+import { validLookups, type LinkLookup } from './link-lookups';
 import { captureCopyValidation, copyChanged, restoreCopyValidation, writeChanged } from './output';
 
 export type ContentEdition = 'public' | 'full';
@@ -27,8 +28,10 @@ export interface ContentCachePage {
 	parseWarnings: string[];
 	unknownLanguages?: Record<string, number>;
 	linkWarnings: string[];
+	lookups?: LinkLookup[];
 	transclusionWarnings: string[];
 	body?: string;
+	bodyKey?: string;
 	document?: string;
 	documentKey?: string;
 }
@@ -36,6 +39,7 @@ export interface ContentCacheIndex {
 	schema: 1;
 	renderer: string;
 	context: string;
+	bodyContext?: string;
 	pages: Record<string, ContentCachePage>;
 }
 export interface ContentBody {
@@ -349,6 +353,7 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 		(page.guideLinks === undefined || strings(page.guideLinks)) &&
 		strings(page.parseWarnings) &&
 		strings(page.linkWarnings) &&
+		(page.lookups === undefined || validLookups(page.lookups)) &&
 		strings(page.transclusionWarnings) &&
 		(page.unknownLanguages === undefined ||
 			(!!page.unknownLanguages &&
@@ -365,6 +370,7 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 				(entry.selector === undefined || typeof entry.selector === 'string')
 		) &&
 		(page.body === undefined || ownedObject(page.body, edition, 'bodies')) &&
+		(page.bodyKey === undefined || digest.test(page.bodyKey)) &&
 		(page.document === undefined || ownedObject(page.document, edition, 'docs')) &&
 		(page.documentKey === undefined || digest.test(page.documentKey))
 	);
@@ -425,6 +431,7 @@ export function readContentIndex(cache: string, edition: ContentEdition, rendere
 			index.schema !== 1 ||
 			index.renderer !== renderer ||
 			!digest.test(index.context) ||
+			(index.bodyContext !== undefined && !digest.test(index.bodyContext)) ||
 			!index.pages ||
 			typeof index.pages !== 'object' ||
 			Array.isArray(index.pages) ||

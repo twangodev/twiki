@@ -43,6 +43,7 @@ import { SKIP, visit } from 'unist-util-visit';
 import path from 'node:path';
 import { toHast } from 'mdast-util-to-hast';
 import { toHtml } from 'hast-util-to-html';
+import { visitElements } from './visit-elements';
 import {
 	type FilePath,
 	type FullSlug,
@@ -605,6 +606,21 @@ export function ofmBlockReferences(data: OfmFileData) {
 
 		data.htmlAst = tree;
 	};
+}
+
+export function rebindBlockReferences(tree: HtmlRoot, blocks: Record<string, Element>) {
+	const pending = new Set(Object.keys(blocks));
+	if (!pending.size) return;
+	visitElements(tree, (node) => {
+		const id = node.properties.id;
+		if (typeof id !== 'string' || !pending.has(id)) return;
+		const block = blocks[id];
+		if (block.tagName !== node.tagName) return;
+		if (block.position?.start.offset !== node.position?.start.offset) return;
+		blocks[id] = node;
+		pending.delete(id);
+	});
+	if (pending.size) throw new Error('Invalid block reference in parse cache');
 }
 
 /** ![](youtube url) image -> embedded iframe (enableYouTubeEmbed) */

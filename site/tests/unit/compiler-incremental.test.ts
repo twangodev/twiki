@@ -123,6 +123,7 @@ test('a corrupted parsed tree is reparsed when an unchanged note needs resolutio
 			publicEdition: false,
 			development: true
 		};
+		f.write('source.md', '# Source\n\n![[target]]\n');
 		const first = await compileContent(options);
 		const key = first.index.pages['course/source.md'].parseKey;
 		const file = path.join(f.site, 'build/generated/cache/stage1', key.slice(0, 2), key + '.json');
@@ -136,6 +137,7 @@ test('a corrupted parsed tree is reparsed when an unchanged note needs resolutio
 			previous: first,
 			changedInputs: new Set([path.join(f.course, 'target.md')])
 		});
+		expect(readFileSync(file, 'utf8')).not.toContain('CORRUPTED_PARSE_BODY');
 		expect(JSON.parse(f.pages()['course/source.json']).html).not.toContain('CORRUPTED_PARSE_BODY');
 		await f.reference();
 	} finally {
@@ -469,16 +471,47 @@ test('new/deleted/renamed paths and transclusion changes preserve full compiler 
 		await f.reference();
 		f.write('nested/target.md', '# A new ambiguous target\n');
 		f.git(f.course, 'add', '.');
-		expect(await f.run()).toContain('full resolution fallback');
+		expect(await f.run()).toContain('replayed link lookups');
 		await f.reference();
 		f.git(f.course, 'mv', 'unrelated.md', 'renamed.md');
-		expect(await f.run()).toContain('full resolution fallback');
+		expect(await f.run()).toContain('replayed link lookups');
 		expect(f.pages()['course/unrelated.json']).toBeUndefined();
 		await f.reference();
 		f.git(f.course, 'rm', '-f', 'nested/target.md');
 		await f.run();
 		expect(f.pages()['course/nested/target.json']).toBeUndefined();
 		await f.reference();
+	} finally {
+		f.cleanup();
+	}
+}, 20_000);
+
+test('path changes reuse unchanged bodies while resolving assets inside transclusions in both editions', async () => {
+	const f = fixture();
+	try {
+		f.write('source.md', '# Source\n\n![[target#Details]]\n');
+		f.write('target.md', '# Target\n\n## Details\n\n[[demo]]\n');
+		for (const publicEdition of [false, true]) {
+			const compile = () => f.run(true, publicEdition);
+			const resolution = publicEdition ? 'full resolution fallback' : 'replayed link lookups';
+			await compile();
+			f.write('nested/target.md', '# Another target\n\n[[source]]\n');
+			f.git(f.course, 'add', 'nested/target.md');
+			expect(await compile()).toContain(
+				`${resolution}, 1 dirty bodies, ${publicEdition ? 5 : 3} ASTs loaded`
+			);
+			await f.reference(publicEdition);
+			f.write('demo.html', '<p>Demo</p>');
+			f.git(f.course, 'add', 'demo.html');
+			expect(await compile()).toContain(`${resolution}, 2 dirty bodies`);
+			expect(JSON.parse(f.pages()['course/source.json']).html).toContain('/course/demo.html');
+			await f.reference(publicEdition);
+			f.git(f.course, 'rm', '-f', 'nested/target.md');
+			expect(await compile()).toContain(`${resolution}, 0 dirty bodies`);
+			f.git(f.course, 'rm', '-f', 'demo.html');
+			expect(await compile()).toContain(`${resolution}, 2 dirty bodies`);
+			await f.reference(publicEdition);
+		}
 	} finally {
 		f.cleanup();
 	}
@@ -579,7 +612,7 @@ test('HTML asset universe changes invalidate bodies and failed public validation
 		);
 		await f.reference();
 		f.git(f.course, 'rm', '-f', 'demo.html');
-		expect(await f.run()).toContain('full resolution fallback');
+		expect(await f.run()).toContain('replayed link lookups, 1 dirty bodies, 1 ASTs loaded');
 		await f.reference();
 		await f.run(true, true);
 		const selection = path.join(f.site, 'build/generated/cache/content-current-public.json');
