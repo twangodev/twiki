@@ -80,6 +80,7 @@ import {
 	directTranscludes,
 	hasTranscludes,
 	isTransclusion,
+	resolvedBodyKey,
 	selectTransclusion,
 	transclusionFingerprints
 } from './lib/transclusion-content';
@@ -1333,7 +1334,7 @@ export async function compileContent(
 			const record = currentRecords[page.rel];
 			const { lookups, bodyInputs } = resolution.finish(page.tree, record.transcludes.length > 0);
 			record.lookups = lookups;
-			const bodyKey = contentHash(JSON.stringify([record.parseKey, bodyInputs]));
+			const bodyKey = resolvedBodyKey(record.parseKey, bodyInputs);
 			if (record.bodyKey !== bodyKey) bodies.delete(page.rel);
 			record.bodyKey = bodyKey;
 		}
