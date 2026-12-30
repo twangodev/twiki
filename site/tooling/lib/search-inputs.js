@@ -3,6 +3,7 @@
  * content. Keep HTML rather than custom records so Pagefind retains heading
  * anchors, HTML tokenization and excerpt semantics.
  */
+import { formatPageDate, sortedTagPages, sortedTags } from '../../src/lib/page-listings.js';
 
 /** @param {string} value */
 export function escapeSearchHtml(value) {
@@ -87,8 +88,7 @@ export function searchHtmlInputs(manifest, loadPage) {
 			)
 		});
 	}
-	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-	const tags = Object.keys(manifest.tags).sort((a, b) => collator.compare(a, b));
+	const tags = sortedTags(manifest.tags);
 	inputs.push({
 		url: '/tags',
 		content: document(
@@ -97,14 +97,7 @@ export function searchHtmlInputs(manifest, loadPage) {
 		)
 	});
 	for (const tag of tags) {
-		const pages = manifest.tags[tag]
-			.map((slug) => manifest.pages[slug])
-			.filter(Boolean)
-			.sort(
-				(a, b) =>
-					Date.parse(b.dates.modified) - Date.parse(a.dates.modified) ||
-					collator.compare(a.title, b.title)
-			);
+		const pages = sortedTagPages(manifest.tags[tag], manifest.pages);
 		const title = `Tag: ${tag}`;
 		inputs.push({
 			url: `/tags/${tag}`,
@@ -112,18 +105,12 @@ export function searchHtmlInputs(manifest, loadPage) {
 				title,
 				`<h1>${escapeSearchHtml(title)}</h1><p>${pages.length} ${pages.length === 1 ? 'item' : 'items'} with this tag.</p><ul>${pages
 					.map((page) => {
-						const date = page.dates.modified
-							? new Date(page.dates.modified).toLocaleDateString('en-US', {
-									year: 'numeric',
-									month: 'short',
-									day: 'numeric'
-								})
-							: '';
+						const date = formatPageDate(page.dates.modified);
 						return `<li><a href="/${escapeSearchHtml(displayRoute(page.slug))}">${escapeSearchHtml(page.title)} ${escapeSearchHtml(date)}${page.description ? ` ${escapeSearchHtml(page.description)}` : ''}</a></li>`;
 					})
 					.join('')}</ul>`
 			)
 		});
 	}
-	return inputs.sort((a, b) => (a.url || '').localeCompare(b.url || '', 'en'));
+	return inputs.sort((a, b) => (a.url || '').localeCompare(b.url || '', 'en-US'));
 }

@@ -8,6 +8,7 @@ import type {
 	TreeNode
 } from '../types';
 import { site } from '../config';
+import { compareLabels, sortedTagPages, sortedTags } from '../page-listings.js';
 
 export function isLockedPageOutline(page: PageDoc): boolean {
 	return Boolean(
@@ -69,9 +70,6 @@ export function createContentModel(manifest: ContentManifest) {
 		return [...new Set(['', ...routes, ...listingFolders()])];
 	}
 
-	/** Natural sort, Quartz Explorer-style (numeric, case-insensitive). */
-	const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-
 	function findTreeNode(folder: string): TreeNode | undefined {
 		let node: TreeNode | undefined = manifest.tree;
 		if (folder === '') return node;
@@ -129,14 +127,14 @@ export function createContentModel(manifest: ContentManifest) {
 					children: childrenOf(child).filter((entry) => entry.route !== link.route)
 				};
 			})
-			.sort((a, b) => collator.compare(a.title, b.title));
+			.sort((a, b) => compareLabels(a.title, b.title));
 		const pages = childPages(node)
 			.map((p): NavNode => ({
 				...manifestPageLink(p.slug, p.title),
 				children: [],
 				segment: p.slug.split('/').pop() ?? p.slug
 			}))
-			.sort((a, b) => collator.compare(a.title, b.title));
+			.sort((a, b) => compareLabels(a.title, b.title));
 		return inReadingOrder(node, [...folders, ...pages]);
 	}
 
@@ -157,7 +155,7 @@ export function createContentModel(manifest: ContentManifest) {
 		if (!node) return undefined;
 		const subfolders: FolderEntry[] = node.children
 			.map((child) => ({ ...folderLink(node, child), isFolder: true }))
-			.sort((a, b) => collator.compare(a.title, b.title));
+			.sort((a, b) => compareLabels(a.title, b.title));
 		const pages: FolderEntry[] = childPages(node)
 			.map((p) => ({
 				...manifestPageLink(p.slug, p.title),
@@ -168,7 +166,7 @@ export function createContentModel(manifest: ContentManifest) {
 			.sort(
 				(a, b) =>
 					Date.parse(b.modified ?? '0') - Date.parse(a.modified ?? '0') ||
-					collator.compare(a.title, b.title)
+					compareLabels(a.title, b.title)
 			);
 		return {
 			folder,
@@ -186,23 +184,14 @@ export function createContentModel(manifest: ContentManifest) {
 	/** All tags (case-sensitive) with page counts, alphabetical. */
 	function tagIndex(): { tag: string; count: number }[] {
 		const { tags } = manifest;
-		return Object.keys(tags)
-			.sort((a, b) => collator.compare(a, b))
-			.map((tag) => ({ tag, count: tags[tag].length }));
+		return sortedTags(tags).map((tag) => ({ tag, count: tags[tag].length }));
 	}
 
 	/** Pages for one tag (case-sensitive), newest first. */
 	function tagPages(tag: string): ManifestPage[] | undefined {
 		const slugs = manifest.tags[tag];
 		if (!slugs) return undefined;
-		return slugs
-			.map((s) => manifest.pages[s])
-			.filter((p): p is ManifestPage => !!p)
-			.sort(
-				(a, b) =>
-					Date.parse(b.dates.modified) - Date.parse(a.dates.modified) ||
-					collator.compare(a.title, b.title)
-			);
+		return sortedTagPages(slugs, manifest.pages);
 	}
 
 	function escapeXml(s: string): string {
