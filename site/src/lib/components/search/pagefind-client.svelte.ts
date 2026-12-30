@@ -1,4 +1,5 @@
 import { cleanResultUrl } from './pagefind-url';
+import { pagefindOrder, pagefindTiebreaker } from '$lib/pagefind-order.js';
 import { page } from '$app/state';
 
 /**
@@ -29,6 +30,7 @@ interface PagefindFragment {
 
 interface PagefindRawResult {
 	id: string;
+	score: number;
 	data(): Promise<PagefindFragment>;
 }
 
@@ -40,7 +42,7 @@ interface PagefindModule {
 	filters(): Promise<Record<string, Record<string, number>>>;
 	search(
 		query: string | null,
-		options?: { filters?: Record<string, string[]> }
+		options?: { filters?: Record<string, string[]>; sort?: Record<string, 'asc' | 'desc'> }
 	): Promise<{ results: PagefindRawResult[] }>;
 	debouncedSearch(
 		query: string,
@@ -71,7 +73,8 @@ export const searchClient = $state<{
 	filters: Record<string, Record<string, number>>;
 }>({ status: 'idle', filters: {} });
 
-let pagefind: PagefindModule | undefined;
+let pagefind:
+	{ index: PagefindModule; breakTies?: ReturnType<typeof pagefindTiebreaker> } | undefined;
 let currentKey: string | undefined;
 let loading: Promise<void> | undefined;
 
@@ -88,6 +91,7 @@ export async function ensureIndex(): Promise<void> {
 	}
 	if (currentKey === key && searchClient.status === 'ready') return;
 	const indexes: string[] = page.data.searchIndexes ?? [];
+	const full = page.data.edition === 'full';
 	const previous = pagefind;
 	pagefind = undefined;
 	currentKey = key;
@@ -95,14 +99,17 @@ export async function ensureIndex(): Promise<void> {
 	searchClient.filters = {};
 	loading = (async () => {
 		try {
-			if (previous) await previous.destroy();
+			if (previous) await previous.index.destroy();
 			// Pagefind assets are selected by the Worker using the current session.
 			const bundleUrl = '/pagefind/pagefind.js?' + new URLSearchParams({ version: key });
 			const index = (await import(/* @vite-ignore */ bundleUrl)) as PagefindModule;
 			await index.init();
 			for (const path of indexes) await index.mergeIndex(path, { baseUrl: '/' });
 			searchClient.filters = await index.filters();
-			pagefind = index;
+			const breakTies = full
+				? pagefindTiebreaker(() => index.search(null, { sort: { [pagefindOrder]: 'asc' } }))
+				: undefined;
+			pagefind = { index, breakTies };
 			searchClient.status = 'ready';
 		} catch {
 			searchClient.status = 'missing';
@@ -133,17 +140,22 @@ export async function searchPagefind(
 	filters: Record<string, string[]>
 ): Promise<SearchGroup[] | null> {
 	const selected = pagefind;
-	if (!selected || currentKey !== searchKey()) return [];
+	const isCurrent = () => pagefind === selected && currentKey === searchKey();
+	if (!selected || !isCurrent()) return [];
 	const opts = Object.keys(filters).length > 0 ? { filters } : undefined;
 	const res =
 		query === null
-			? await selected.search(null, opts)
-			: await selected.debouncedSearch(query, opts, 120);
-	if (res === null) return null;
+			? await selected.index.search(null, opts)
+			: await selected.index.debouncedSearch(query, opts, 120);
+	if (res === null || !isCurrent()) return null;
 
+	if (selected.breakTies) {
+		await selected.breakTies(res.results, PAGE_LIMIT);
+		if (!isCurrent()) return null;
+	}
 	const top = res.results.slice(0, page.data.edition === 'scoped' ? PAGE_LIMIT * 2 : PAGE_LIMIT);
 	const fragments = await Promise.all(top.map((r) => r.data()));
-	if (pagefind !== selected || currentKey !== searchKey()) return null;
+	if (!isCurrent()) return null;
 	const seen = new Set<string>();
 	const groups: SearchGroup[] = [];
 	for (const [i, frag] of fragments.entries()) {

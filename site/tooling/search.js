@@ -3,7 +3,8 @@ import path from 'node:path';
 import { lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fileSearchRecord } from './lib/file-search.js';
-import { noteSearchInput, searchHtmlInputs } from './lib/search-inputs.js';
+import { noteSearchInput, orderedSearchPages, searchHtmlInputs } from './lib/search-inputs.js';
+import { indexDirectoryRoutes } from './lib/pagefind-directory.js';
 import {
 	restoreSearchCache,
 	saveSearchCache,
@@ -74,12 +75,14 @@ async function addInBatches(inputs, submit) {
  * @param {string} [course]
  */
 async function indexWithCache(output, html, records, edition, course) {
+	const customBinary =
+		process.env.PAGEFIND_EXTENDED_BINARY_PATH || process.env.PAGEFIND_BINARY_PATH;
+	const parallel =
+		edition === 'full' && course === undefined && !customBinary && process.platform !== 'win32';
+	if (parallel) html = orderedSearchPages(html);
 	const key = searchInputKey({ html, records, pagefindVersion, edition, course });
 	const scope = course === undefined ? edition : 'courses';
-	const cache =
-		process.env.PAGEFIND_EXTENDED_BINARY_PATH || process.env.PAGEFIND_BINARY_PATH
-			? undefined
-			: path.join(cacheRoot, 'search', scope, key);
+	const cache = customBinary ? undefined : path.join(cacheRoot, 'search', scope, key);
 	/** @type {string[]} */
 	const files = [];
 	if (restoreSearchCache(cache, output, key, scope, course === undefined ? files : undefined))
@@ -87,7 +90,8 @@ async function indexWithCache(output, html, records, edition, course) {
 
 	const { index, errors } = await pagefind.createIndex();
 	if (!index) throw new Error(errors.join('\n'));
-	await addInBatches(html, (input) => index.addHTMLFile(input));
+	const explicit = parallel ? await indexDirectoryRoutes(index, html, output) : html;
+	await addInBatches(explicit, (input) => index.addHTMLFile(input));
 	await addInBatches(records, (record) => index.addCustomRecord(record));
 	// The index owns this directory; remove old generations on a cache miss.
 	rmSync(output, { recursive: true, force: true });

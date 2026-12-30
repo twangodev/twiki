@@ -18,6 +18,9 @@ test('real Pagefind preserves note ranking, filters, snippets and heading links 
 		content: `<html lang="en"><head><title>Exact title | wisconsin</title></head><body><nav>ShellOnlyWord</nav><article data-pagefind-body><div class="hidden" data-pagefind-ignore><span data-pagefind-filter="course">course</span><span data-pagefind-filter="tag">topic</span><span data-pagefind-filter="tag">CaseSensitive</span></div><span class="sr-only" data-pagefind-meta="title">Exact title</span>${doc.html}<div data-pagefind-ignore>CopyMarkdownWord ModifiedDateWord</div></article><aside>BacklinksWord</aside></body></html>`
 	};
 	const records = [fileSearchRecord({ course: 'course', file: 'data/FileNeedle.csv' })];
+	const tiedPages = ['index', 'chapter', 'chapter/note', 'chapter/with space'].map((slug) =>
+		noteSearchInput({ ...doc, slug, tags: [], html: '<h1>Shared phrase</h1>' })
+	);
 	// A separate Node process uses the installed native indexer and browser WASM
 	// engine. Its fetch shim reads only generated index bytes; no server/network or
 	// test-process browser globals are involved.
@@ -27,15 +30,22 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-const {original,generated,records}=JSON.parse(process.argv[1]);
+import {orderedSearchPages} from './tooling/lib/search-inputs.js';
+import {indexDirectoryRoutes} from './tooling/lib/pagefind-directory.js';
+import {pagefindOrder,pagefindTiebreaker} from './src/lib/pagefind-order.js';
+const {original,generated,records,tiedPages}=JSON.parse(process.argv[1]);
 const root=mkdtempSync(path.join(tmpdir(),'wisconsin-search-engine-'));
 const snapshots=[];
 try {
  for (const [i,html] of [original,generated].entries()) {
   const {index,errors}=await pagefind.createIndex();
   if(errors.length)throw new Error(errors.join('\\n'));
-  const added=await index.addHTMLFile(html);
-  if(added.errors.length)throw new Error(added.errors.join('\\n'));
+  const pages=[...tiedPages,html];
+  const explicit=i?await indexDirectoryRoutes(index,orderedSearchPages(pages),path.join(root,'pagefind')):pages;
+  for(const page of explicit) {
+   const added=await index.addHTMLFile(page);
+   if(added.errors.length)throw new Error(added.errors.join('\\n'));
+  }
   for(const record of records) {
    const added=await index.addCustomRecord(record);
    if(added.errors.length)throw new Error(added.errors.join('\\n'));
@@ -61,7 +71,13 @@ try {
    queries.push(await Promise.all(result.results.map(r=>r.data())));
   }
   const filtered=await browser.search('needle',{filters:{course:'course',tag:'CaseSensitive'}});
-  snapshots.push({queries,filters:await browser.filters(),filtered:await Promise.all(filtered.results.map(r=>r.data()))});
+  const tied=await browser.search('"shared phrase"');
+  if(i) {
+   const breakTies=pagefindTiebreaker(()=>browser.search(null,{sort:{[pagefindOrder]:'asc'}}));
+   await breakTies(tied.results,2);
+  }
+  const order=await Promise.all(tied.results.map(async r=>(await r.data()).url));
+  snapshots.push({queries,order,filters:await browser.filters(),filtered:await Promise.all(filtered.results.map(r=>r.data()))});
   await browser.destroy();
  }
  console.log(JSON.stringify(snapshots));
@@ -69,7 +85,12 @@ try {
 `;
 	const child = spawnSync(
 		'node',
-		['--input-type=module', '-e', script, JSON.stringify({ original, generated, records })],
+		[
+			'--input-type=module',
+			'-e',
+			script,
+			JSON.stringify({ original, generated, records, tiedPages })
+		],
 		{
 			cwd: fileURLToPath(new URL('../..', import.meta.url)),
 			timeout: 15000,
@@ -83,6 +104,7 @@ try {
 	}
 	const snapshots = JSON.parse(child.stdout);
 	expect(snapshots[1]).toEqual(snapshots[0]);
+	expect(snapshots[1].order).toEqual(tiedPages.map((page) => page!.url));
 	const note = snapshots[1].queries[0].find(
 		(result: { url: string }) => result.url === '/course/note'
 	);
@@ -95,7 +117,7 @@ try {
 	expect(snapshots[1].queries[2][0].url).toBe('/course/files/data/FileNeedle.csv');
 	for (const query of snapshots[1].queries.slice(3)) expect(query).toEqual([]);
 	expect(snapshots[1].filters).toEqual({
-		course: { course: 2 },
+		course: { chapter: 3, course: 2 },
 		tag: { topic: 1, CaseSensitive: 1 }
 	});
 	expect(snapshots[1].filtered).toHaveLength(1);
