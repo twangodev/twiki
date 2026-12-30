@@ -7,13 +7,14 @@ import { rolldown } from 'rolldown';
 const site = path.resolve(import.meta.dirname, '..');
 const socialAssets = ['assets/fonts/OverusedGrotesk-SemiBold.ttf', 'assets/social-background.svg'];
 const rAssets = ['tooling/lib/knit-rmd.R'];
+const socialWorker = 'tooling/lib/social-image-worker.ts';
 
 // Runtime reads and subprocess entrypoints are not visible in the import graph.
 export const stages = {
 	parser: { entries: ['tooling/compiler.ts'], assets: [] },
 	history: { entries: ['tooling/lib/file-history.ts'], assets: [] },
 	gitdates: { entries: ['tooling/lib/lastmod.ts'], assets: [] },
-	social: { entries: ['tooling/lib/social-images.ts'], assets: socialAssets },
+	social: { entries: [socialWorker], assets: socialAssets },
 	rmd: { entries: ['tooling/lib/rmd-previews.ts'], assets: rAssets },
 	files: {
 		entries: ['tooling/lib/course-files.ts', 'tooling/lib/history-worker.ts'],
@@ -22,6 +23,7 @@ export const stages = {
 	pipeline: {
 		entries: [
 			'tooling/pipeline.ts',
+			socialWorker,
 			'tooling/lib/history-worker.ts',
 			'tooling/dev-content-worker.ts',
 			'tooling/dev-input-worker.ts',

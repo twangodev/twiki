@@ -1,32 +1,17 @@
-import satori from 'satori';
-import { stageFingerprint } from '../fingerprint';
-import { Resvg } from '@resvg/resvg-js';
 import { createHash } from 'node:crypto';
-import {
-	copyFileSync,
-	existsSync,
-	mkdirSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync
-} from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { stageFingerprint } from '../fingerprint';
+import { renderConcurrency, runConcurrently } from './concurrency';
+import { runJsonWorker } from './json-worker';
 import { staticDirectory } from './edition-paths.js';
 import type { ContentManifest, ManifestPage } from '../../src/lib/types';
 import { site } from '../../src/lib/config';
 import { socialImagePath, socialImageSize } from '../../src/lib/social-image';
-import { writeChanged } from './output';
+import { copyChanged, pruneOutputs, writeChanged } from './output';
+import type { SocialImage, SocialImageJob } from './social-image-worker';
 
-const fontPath = path.resolve(
-	import.meta.dirname,
-	'../../assets/fonts/OverusedGrotesk-SemiBold.ttf'
-);
-const font = readFileSync(fontPath);
-const background = readFileSync(
-	path.resolve(import.meta.dirname, '../../assets/social-background.svg')
-);
-const backgroundImage = `data:image/svg+xml;base64,${background.toString('base64')}`;
+const host = new URL(site.url).host;
 const rendererKey = await stageFingerprint('social');
 
 interface SocialCard {
@@ -40,98 +25,20 @@ function shorten(text: string, length: number) {
 	return normalized.length <= length ? normalized : normalized.slice(0, length - 1).trimEnd() + '…';
 }
 
+function imageFor(card: SocialCard): SocialImage {
+	return {
+		title: shorten(card.title, 200),
+		subtitle: shorten(card.subtitle ?? '', 90),
+		label: shorten(card.label, 70),
+		siteName: site.name,
+		host,
+		size: socialImageSize
+	};
+}
+
 export async function renderSocialImage(card: SocialCard) {
-	const title = shorten(card.title, 200);
-	const svg = await satori(
-		{
-			type: 'div',
-			props: {
-				style: {
-					position: 'relative',
-					overflow: 'hidden',
-					display: 'flex',
-					flexDirection: 'column',
-					width: '100%',
-					height: '100%',
-					background: '#1a1916',
-					color: '#e8e5df',
-					padding: '64px 72px',
-					fontFamily: 'Overused Grotesk',
-					fontWeight: 600
-				},
-				children: [
-					{
-						type: 'img',
-						props: {
-							src: backgroundImage,
-							width: socialImageSize.width,
-							height: socialImageSize.height,
-							style: { position: 'absolute', top: 0, left: 0 }
-						}
-					},
-					{
-						type: 'div',
-						props: {
-							style: { color: '#e68578', fontSize: 24 },
-							children: shorten(card.label, 70)
-						}
-					},
-					{
-						type: 'div',
-						props: {
-							style: {
-								display: 'flex',
-								flex: 1,
-								flexDirection: 'column',
-								justifyContent: 'center'
-							},
-							children: [
-								{
-									type: 'div',
-									props: {
-										style: {
-											fontSize: title.length > 130 ? 48 : title.length > 80 ? 60 : 80,
-											lineHeight: 1.08,
-											letterSpacing: '-1.5px',
-											overflowWrap: 'anywhere'
-										},
-										children: title
-									}
-								},
-								{
-									type: 'div',
-									props: {
-										style: { marginTop: 24, fontSize: 26, color: '#7a7568' },
-										children: shorten(card.subtitle ?? '', 90)
-									}
-								}
-							]
-						}
-					},
-					{
-						type: 'div',
-						props: {
-							style: {
-								display: 'flex',
-								justifyContent: 'space-between',
-								fontSize: 20,
-								color: '#7a7568'
-							},
-							children: [
-								{ type: 'span', props: { children: site.name } },
-								{ type: 'span', props: { children: new URL(site.url).host } }
-							]
-						}
-					}
-				]
-			}
-		},
-		{
-			...socialImageSize,
-			fonts: [{ name: 'Overused Grotesk', data: font, weight: 600, style: 'normal' }]
-		}
-	);
-	return new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng();
+	const { renderImage } = await import('./social-image-worker');
+	return renderImage(imageFor(card));
 }
 
 function courseLabel(slug: string) {
@@ -160,51 +67,89 @@ export const defaultSocialCard = {
 	label: 'Notes'
 };
 
+function imageJob(siteDir: string, card: SocialCard): SocialImageJob {
+	const image = imageFor(card);
+	const key = createHash('sha256').update(rendererKey).update(JSON.stringify(image)).digest('hex');
+	return { image, cached: path.join(siteDir, 'build/generated/cache/social-titles', key + '.png') };
+}
+
+const pngHeader = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+const pngEnd = Buffer.from('0000000049454e44ae426082', 'hex');
+
+function readCachedCard(file: string) {
+	if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) return;
+	const bytes = readFileSync(file);
+	if (
+		bytes.length >= 45 &&
+		bytes.subarray(0, pngHeader.length).equals(pngHeader) &&
+		bytes.readUInt32BE(16) === socialImageSize.width &&
+		bytes.readUInt32BE(20) === socialImageSize.height &&
+		bytes.subarray(-pngEnd.length).equals(pngEnd)
+	)
+		return bytes;
+}
+
+async function renderBatch(jobs: SocialImageJob[], signal: AbortSignal) {
+	const flags = process.versions.bun
+		? ['--no-install', '--no-env-file']
+		: ['--experimental-strip-types'];
+	await runJsonWorker(
+		{
+			binary: process.execPath,
+			args: [...flags, path.join(import.meta.dirname, 'social-image-worker.ts')],
+			env: { PATH: process.env.PATH },
+			signal
+		},
+		jobs
+	);
+}
+
+async function renderMissing(jobs: SocialImageJob[]) {
+	if (!jobs.length) return;
+	const count = Math.min(renderConcurrency, jobs.length);
+	if (count === 1) {
+		const { renderImages } = await import('./social-image-worker');
+		return renderImages(jobs);
+	}
+	const batches = Array.from({ length: count }, (): SocialImageJob[] => []);
+	jobs.forEach((job, index) => batches[index % count].push(job));
+	await runConcurrently(batches, renderBatch);
+}
+
 export async function cachedSocialImage(siteDir: string, card: SocialCard & { slug?: string }) {
-	const cache = path.join(siteDir, 'build/generated/cache/social-titles');
-	mkdirSync(cache, { recursive: true });
-	const key = createHash('sha256').update(rendererKey).update(JSON.stringify(card)).digest('hex');
-	const cached = path.join(cache, key + '.png');
-	const rendered = !existsSync(cached);
-	if (rendered) writeFileSync(cached, await renderSocialImage(card));
-	return { cached, rendered };
+	const job = imageJob(siteDir, card);
+	const rendered = !readCachedCard(job.cached);
+	if (rendered) await renderMissing([job]);
+	return { cached: job.cached, rendered };
 }
 
 export async function buildSocialImages(siteDir: string, manifest: Pick<ContentManifest, 'pages'>) {
-	const output = path.join(staticDirectory(siteDir), '_og');
-	mkdirSync(output, { recursive: true });
+	const output = staticDirectory(siteDir);
 	const wanted = new Set<string>();
-	const current = new Set<string>();
-	let rendered = 0;
+	const destinations = new Map<string, { job: SocialImageJob; files: string[] }>();
 	const cards = [defaultSocialCard, ...Object.values(manifest.pages).map(socialCard)];
 	for (const card of cards) {
-		const result = await cachedSocialImage(siteDir, card);
-		const cached = result.cached;
-		current.add(
-			path.relative(path.join(siteDir, 'build/generated/cache'), cached).split(path.sep).join('/')
-		);
-		if (result.rendered) rendered++;
-		const destination = path.join(
-			staticDirectory(siteDir),
-			decodeURIComponent(socialImagePath(card.slug))
-		);
-		mkdirSync(path.dirname(destination), { recursive: true });
+		const job = imageJob(siteDir, card);
+		const destination = path.join(output, decodeURIComponent(socialImagePath(card.slug)));
 		wanted.add(destination);
-		if (!existsSync(destination) || !readFileSync(destination).equals(readFileSync(cached)))
-			copyFileSync(cached, destination);
+		const group = destinations.get(job.cached);
+		if (group) group.files.push(destination);
+		else destinations.set(job.cached, { job, files: [destination] });
 	}
-	for (const file of readdirSync(output, { recursive: true, withFileTypes: true })) {
-		const filename = path.join(file.parentPath, file.name);
-		if (file.isFile() && !wanted.has(filename)) rmSync(filename);
-	}
+
+	const missing = [...destinations.values()].filter(
+		({ job, files }) => copyChanged(job.cached, files, false, readCachedCard) === undefined
+	);
+	await renderMissing(missing.map(({ job }) => job));
+	for (const { job, files } of missing) copyChanged(job.cached, files);
+	pruneOutputs(path.join(output, '_og'), wanted);
+	const edition = process.env.VITE_PUBLIC_EDITION === 'true' ? 'public' : 'full';
+	const current = [...destinations.keys()].map((file) => 'social-titles/' + path.basename(file));
 	writeChanged(
-		path.join(
-			siteDir,
-			`build/generated/cache/social-titles-current-${process.env.VITE_PUBLIC_EDITION === 'true' ? 'public' : 'full'}.json`
-		),
-		JSON.stringify([...current].sort())
+		path.join(siteDir, `build/generated/cache/social-titles-current-${edition}.json`),
+		JSON.stringify(current.sort())
 	);
 	console.log(
-		`social images: ${cards.length} title-only cards (${rendered} rendered, ${cards.length - rendered} cached)`
+		`social images: ${cards.length} title-only cards (${missing.length} rendered, ${cards.length - missing.length} cached)`
 	);
 }
