@@ -43,7 +43,7 @@ if (mode === 'restore' && !existsSync(encrypted)) {
 const temporary = mkdtempSync(path.join(tmpdir(), 'twiki-cache-'));
 const archive = path.join(temporary, 'cache.tar');
 const status = path.join(temporary, 'status');
-const env = { ...environment, GNUPGHOME: temporary };
+const env = { ...environment, GNUPGHOME: temporary, ZSTD_CLEVEL: '3' };
 const run = (command: string, args: string[], stdout: 'pipe' | number = 'pipe') =>
 	execFileSync(command, args, {
 		env,
@@ -60,6 +60,13 @@ const gpg = [
 	'--passphrase-fd',
 	'0'
 ];
+
+async function archiveCompression() {
+	const header = Buffer.from(await Bun.file(archive).slice(0, 4).bytes()).toString('hex');
+	if (header === '28b52ffd') return '--zstd';
+	if (header.startsWith('1f8b08')) return '-z';
+	throw new Error('Unsupported cache compression');
+}
 
 function archiveMembers(compression: string) {
 	const listing = path.join(temporary, 'members');
@@ -118,12 +125,12 @@ function activateCompilerCache(staged: string, members: string[]) {
 	rmSync(previous, { recursive: true });
 }
 
-function restoreCompilerCache(staged: string) {
+async function restoreCompilerCache(staged: string) {
 	if (!lstatSync(encrypted).isFile()) throw new Error('Invalid cache archive');
 	run('gpg', [...gpg, '--status-file', status, '--output', archive, '--decrypt', encrypted]);
 	if (!readFileSync(status, 'utf8').split('\n').includes('[GNUPG:] GOODMDC'))
 		throw new Error('Cache integrity was not verified');
-	const compression = '-z';
+	const compression = await archiveCompression();
 	const members = archiveMembers(compression);
 	run('tar', [
 		compression,
@@ -150,7 +157,7 @@ function saveCompilerCache(staged: string) {
 	const list = path.join(temporary, 'files');
 	writeFileSync(list, files.map((file) => file + '\0').join(''));
 	const options = run('tar', ['--help']);
-	const compression = '-z';
+	const compression = Bun.which('zstd') && options.includes('--zstd') ? '--zstd' : '-z';
 	const pack = [compression, '-cf', archive, '-C', cache, '--null', '--files-from', list];
 	if (options.includes('--hard-dereference')) pack.unshift('--hard-dereference');
 	run('tar', pack);
@@ -181,7 +188,7 @@ try {
 		throw new Error('Invalid cache directory');
 	const stagingRoot = mode === 'restore' && existing ? cache : generated;
 	staged = mkdtempSync(path.join(stagingRoot, '.cache-'));
-	if (mode === 'restore') restoreCompilerCache(staged);
+	if (mode === 'restore') await restoreCompilerCache(staged);
 	else saveCompilerCache(staged);
 } catch {
 	console.log(
