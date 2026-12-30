@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { compileContent } from '../../tooling/compiler';
 
-test('fenced block references retain highlighted code at the anchor and in embeds', async () => {
+test('block references retain highlighted code and rendered math at the anchor and in embeds', async () => {
 	const root = mkdtempSync(path.join(tmpdir(), 'twiki-code-block-'));
 	const vault = path.join(root, 'vault');
 	const site = path.join(root, 'site');
@@ -22,11 +22,11 @@ test('fenced block references retain highlighted code at the anchor and in embed
 		);
 		writeFileSync(
 			path.join(vault, 'index.md'),
-			'[[algorithm#^fenced-code]]\n\n![[algorithm#^fenced-code]]\n'
+			'[[algorithm#^fenced-code]]\n\n![[algorithm#^fenced-code]]\n\n![[algorithm#^eq]]\n'
 		);
 		writeFileSync(
 			path.join(vault, 'algorithm.md'),
-			'```js\nconst answer = 42;\n```\n\n^fenced-code\n'
+			'```js\nconst answer = 42;\n```\n\n^fenced-code\n\n$$\nx^2\n$$\n\n^eq\n'
 		);
 		await compileContent({ siteDir: site, repoRoot: root, publicEdition: true });
 
@@ -38,6 +38,8 @@ test('fenced block references retain highlighted code at the anchor and in embed
 		expect(reader).toContain('href="/algorithm#fenced-code"');
 		expect(reader).toMatch(/<pre\b[^>]*\bclass="shiki\b[^>]*><code\b[^>]*><span class="line">/);
 		expect(reader).toContain('answer');
+		expect(source).toMatch(/<span\b(?=[^>]*\bid="eq")(?=[^>]*\bclass="katex-display")[^>]*>/);
+		expect(reader).toContain('class="katex-display"');
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

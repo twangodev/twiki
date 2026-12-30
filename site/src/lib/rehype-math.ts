@@ -99,6 +99,13 @@ export const rehypeMath: Plugin<[MathOptions?], Root> = (options) => (tree, file
 				displayMode: math.displayMode
 			};
 		}
+		if (mathElement?.type === 'element' && element.properties.id) {
+			element.tagName = mathElement.tagName;
+			element.properties = { ...mathElement.properties, id: element.properties.id };
+			element.children = mathElement.children;
+			element.data = mathElement.data;
+			rendered[0] = element;
+		}
 		parent.children.splice(index, 1, ...rendered);
 		return [SKIP, index + rendered.length];
 	});
