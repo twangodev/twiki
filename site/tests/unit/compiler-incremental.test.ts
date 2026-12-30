@@ -20,6 +20,7 @@ import { createContentModel } from '../../src/lib/server/content-model';
 import type { ContentManifest } from '../../src/lib/types';
 import { compileContent } from '../../tooling/compiler';
 import { createLogoWarningReporter } from '../../tooling/lib/logo-warnings';
+import { noteSearchInput } from '../../tooling/lib/search-inputs.js';
 
 function fixture() {
 	const root = mkdtempSync(path.join(tmpdir(), 'wisconsin-incremental-'));
@@ -1087,6 +1088,9 @@ test('TikZ survives transclusion and copying while private diagrams stay out of 
 		expect(svg).toContain('svg:target [fill="#000000"]{fill:#e8e5df}');
 		expect(source.html).toContain('<picture');
 		expect(source.html.match(/data:image\/svg\+xml/g)).toHaveLength(1);
+		const searchable = noteSearchInput(source)!.content;
+		expect(searchable).toContain('alt="XOR gate"');
+		expect(searchable).not.toContain('data:image/svg+xml;base64,');
 		const cache = path.join(f.site, 'build/generated/cache');
 		const [imageFile] = readdirSync(path.join(cache, 'tikz'));
 		const selected = (edition: string) =>

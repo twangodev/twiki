@@ -6,16 +6,27 @@ import { fileSearchRecord } from '../../tooling/lib/file-search.js';
 import type { PageDoc } from '../../src/lib/types';
 
 test('real Pagefind preserves note ranking, filters, snippets and heading links without shell text', () => {
+	const tikzSource = 'data:image/svg+xml;base64,PHN2Zy8+';
+	const article = (diagramSource: string) =>
+		[
+			'<h1 id="heading">Heading needle</h1>',
+			`<picture><img alt="CircuitDiagram" class="tikz" src="${diagramSource}"></picture>`,
+			`<picture id="gate"><img alt="x > y" class="tikz" src="${diagramSource}"></picture>`,
+			'<picture><img alt="Logo" src="data:image/svg+xml;base64,PHN2ZyAvPg=="></picture>',
+			'<p>Search body needle</p><h2 id="subheading">Subheading target</h2>'
+		].join('');
 	const doc = {
 		slug: 'course/note',
 		title: 'Exact title',
 		tags: ['topic', 'CaseSensitive'],
-		html: '<h1 id="heading">Heading needle</h1><p>Search body needle</p><h2 id="subheading">Subheading target</h2>'
+		html: article(tikzSource)
 	} as PageDoc;
 	const generated = noteSearchInput(doc)!;
+	expect(generated.content).toContain(article(''));
+	expect(doc.html).toBe(article(tikzSource));
 	const original = {
 		url: generated.url,
-		content: `<html lang="en"><head><title>Exact title | wisconsin</title></head><body><nav>ShellOnlyWord</nav><article data-pagefind-body><div class="hidden" data-pagefind-ignore><span data-pagefind-filter="course">course</span><span data-pagefind-filter="tag">topic</span><span data-pagefind-filter="tag">CaseSensitive</span></div><span class="sr-only" data-pagefind-meta="title">Exact title</span>${doc.html}<div data-pagefind-ignore>CopyMarkdownWord ModifiedDateWord</div></article><aside>BacklinksWord</aside></body></html>`
+		content: `<html lang="en"><head><title>Exact title | wisconsin</title></head><body><nav>ShellOnlyWord</nav><article data-pagefind-body><div class="hidden" data-pagefind-ignore><span data-pagefind-filter="course">course</span><span data-pagefind-filter="tag">topic</span><span data-pagefind-filter="tag">CaseSensitive</span></div><span class="sr-only" data-pagefind-meta="title">Exact title</span>${article('')}<div data-pagefind-ignore>CopyMarkdownWord ModifiedDateWord</div></article><aside>BacklinksWord</aside></body></html>`
 	};
 	const records = [fileSearchRecord({ course: 'course', file: 'data/FileNeedle.csv' })];
 	const tiedPages = ['index', 'chapter', 'chapter/note', 'chapter/with space'].map((slug) =>
@@ -66,7 +77,7 @@ try {
   const browser=await import(pathToFileURL(modulePath).href);
   await browser.options({basePath:'https://pagefind.test/',baseUrl:'/'});
   const queries=[];
-  for(const query of ['needle','target','FileNeedle','ShellOnlyWord','CopyMarkdownWord','BacklinksWord','PrivateSecretWord']) {
+  for(const query of ['needle','target','FileNeedle','CircuitDiagram','ShellOnlyWord','CopyMarkdownWord','BacklinksWord','PrivateSecretWord']) {
    const result=await browser.search(query);
    queries.push(await Promise.all(result.results.map(r=>r.data())));
   }
@@ -104,6 +115,10 @@ try {
 	}
 	const snapshots = JSON.parse(child.stdout);
 	expect(snapshots[1]).toEqual(snapshots[0]);
+	expect(snapshots[1].queries[3][0]).toMatchObject({
+		url: '/course/note',
+		meta: { image: '', image_alt: 'CircuitDiagram' }
+	});
 	expect(snapshots[1].order).toEqual(tiedPages.map((page) => page!.url));
 	const note = snapshots[1].queries[0].find(
 		(result: { url: string }) => result.url === '/course/note'
@@ -115,7 +130,7 @@ try {
 	).toBe(true);
 	expect(snapshots[1].queries[1][0].sub_results[0].url).toBe('/course/note#heading');
 	expect(snapshots[1].queries[2][0].url).toBe('/course/files/data/FileNeedle.csv');
-	for (const query of snapshots[1].queries.slice(3)) expect(query).toEqual([]);
+	for (const query of snapshots[1].queries.slice(4)) expect(query).toEqual([]);
 	expect(snapshots[1].filters).toEqual({
 		course: { chapter: 3, course: 2 },
 		tag: { topic: 1, CaseSensitive: 1 }
