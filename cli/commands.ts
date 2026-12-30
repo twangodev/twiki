@@ -62,7 +62,14 @@ export function createCLI(accept: (value: CLIArguments) => void = () => {}) {
         "Check only wikilink conventions and destinations",
       );
     if (name === "cache")
-      command.addArgument(new Argument("<mode>").choices(["restore", "save"]));
+      command
+        .addArgument(new Argument("<mode>").choices(["restore", "save"]))
+        .addArgument(
+          new Argument(
+            "[scope]",
+            "Use a separate archive for completed TikZ diagrams",
+          ).choices(["tikz"]),
+        );
     if (name === "deploy")
       command.option(
         "--migrate",

@@ -19,14 +19,17 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { compilerCacheFiles, portableCachePath } from './lib/cache-selection';
+import { completedTikzFiles, readTikz } from './lib/content-cache';
 
-const mode = process.argv[2];
+const [mode, scope] = process.argv.slice(2);
 if (mode !== 'restore' && mode !== 'save') throw new Error('Expected restore or save');
+if (scope !== undefined && scope !== 'tikz') throw new Error('Unknown cache scope');
+const diagramPath = /^tikz\/([a-f0-9]{64})\.json$/;
 const { BUILD_CACHE_KEY: secret, ...environment } = process.env;
 delete environment.TAR_OPTIONS;
 const generated = path.resolve('build/generated');
 const cache = path.join(generated, 'cache');
-const encrypted = path.join(generated, 'compiler-cache.gpg');
+const encrypted = path.join(generated, `${scope ?? 'compiler'}-cache.gpg`);
 if (!secret) {
 	console.log(
 		mode === 'restore'
@@ -79,6 +82,8 @@ function archiveMembers(compression: string) {
 	const members = readFileSync(listing, 'utf8').replace(/\n$/, '').split('\n');
 	if (!members.every(portableCachePath) || new Set(members).size !== members.length)
 		throw new Error('Unsafe cache archive');
+	if (scope === 'tikz' && !members.every((member) => diagramPath.test(member)))
+		throw new Error('Unexpected file in TikZ archive');
 	return members;
 }
 
@@ -146,13 +151,15 @@ async function restoreCompilerCache(staged: string) {
 		const info = lstatSync(file);
 		if (!info.isFile() || info.nlink !== 1 || realpathSync(file) !== file)
 			throw new Error('Cache entries must be regular files');
+		if (scope === 'tikz' && !readTikz(staged, diagramPath.exec(member)![1]))
+			throw new Error('Invalid TikZ object');
 	}
 	activateCompilerCache(staged, members);
 	console.log('Compiler cache archive restored; each stage validates its own inputs');
 }
 
 function saveCompilerCache(staged: string) {
-	const files = compilerCacheFiles(cache);
+	const files = scope === 'tikz' ? completedTikzFiles(cache) : compilerCacheFiles(cache);
 	if (!files.length) throw new Error('No current compiler cache entries');
 	const list = path.join(temporary, 'files');
 	writeFileSync(list, files.map((file) => file + '\0').join(''));

@@ -17,6 +17,13 @@ archive includes the diagrams referenced by the current editions and complete
 course search indexes. With GNU tar and zstd installed, new archives use zstd.
 Restore also accepts older gzip archives.
 
+On a trusted runner, `bunx twiki cache save tikz` can recover completed diagrams
+after a failed render. When the step reports `ready=true`, save
+`build/twiki/site/build/generated/tikz-cache.gpg` under a separate cache key.
+Restore that file with `bunx twiki cache restore tikz` after the ordinary cache
+restore. Only verified diagram objects can be recovered this way. Keep the
+failed build marked as failed and deploy only a successful build.
+
 Complete products use independently verified application, content, search, and
 course-file groups. Global selection records restore first and identify exact
 course dependencies. Portable course-file records bind tracked source bytes,
