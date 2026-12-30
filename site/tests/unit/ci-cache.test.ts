@@ -122,6 +122,13 @@ test('compiler transport encryption restores selected files and rejects wrong ke
 		expect(existsSync(path.join(cache, staleSocial))).toBe(false);
 		expect(existsSync(path.join(cache, staleHistory))).toBe(false);
 		expect(existsSync(path.join(cache, 'credentials.env'))).toBe(false);
+
+		const local = path.join(cache, 'local.json');
+		writeFileSync(local, 'existing generation');
+		writeFileSync(path.join(cache, files[0]), 'changed locally');
+		expect(execute('restore')).toContain('archive restored');
+		expect(readFileSync(local, 'utf8')).toBe('existing generation');
+		expect(readFileSync(path.join(cache, files[0]), 'utf8')).toBe('private fixture content');
 	});
 }, 30000);
 
