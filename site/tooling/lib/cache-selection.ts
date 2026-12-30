@@ -75,7 +75,7 @@ export function compilerCacheFiles(cache: string) {
 		includeCurrentManifest(
 			`content-files-current-${edition}.json`,
 			new RegExp(
-				`^(?:content-current-${edition}\\.json|content/${edition}/(?:bodies|docs)/[a-f0-9]{64}\\.json)$`
+				`^(?:content-current-${edition}\\.json|(?:content/${edition}/(?:bodies|docs)|tikz)/[a-f0-9]{64}\\.json)$`
 			)
 		);
 		includeCurrentManifest(

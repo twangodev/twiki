@@ -86,10 +86,9 @@ import {
 	projectIdentity
 } from './lib/project-config';
 import { contentSourceReader } from './lib/content-source';
-import { renderTikz } from './lib/tikz';
+import { tikzImages } from './lib/tikz-images';
 import { renderClipboardMarkdown } from './lib/clipboard-markdown';
 import {
-	cachedTikz,
 	contentHash,
 	readContentBodies,
 	readContentIndex,
@@ -160,7 +159,6 @@ export async function compileContent(
 	const PIPELINE_VERSION = crypto
 		.createHash('sha256')
 		.update(parser)
-		.update(tikzRenderer)
 		.update(project.discovery)
 		.digest('hex');
 	const scopedBodies = process.env.TWIKI_SCOPE_OUTPUT;
@@ -169,11 +167,13 @@ export async function compileContent(
 	const CONTENT_DIR = project.contentDir;
 	const OUT_DIR = path.join(SITE_DIR, 'build/generated');
 	const CACHE_DIR = path.join(OUT_DIR, 'cache');
+	const diagrams = tikzImages(CACHE_DIR, tikzRenderer);
 	const compilationKey = JSON.stringify([
 		path.resolve(CACHE_DIR),
 		projectIdentity(project),
 		edition,
-		PIPELINE_VERSION
+		PIPELINE_VERSION,
+		tikzRenderer
 	]);
 	const previous =
 		options.development && options.incremental !== false && options.previous?.key === compilationKey
@@ -961,7 +961,7 @@ export async function compileContent(
 		});
 	}
 
-	function renderBody(page: PageParse, tree: HtmlRoot): ContentBody {
+	function renderBody(page: PageParse, tree: HtmlRoot, record?: ContentCachePage): ContentBody {
 		ofmCheckboxes()(tree);
 		const noteRoute = stripSlashes(simplifySlug(page.slug), true);
 		const sourceUrl = new URL(
@@ -969,29 +969,8 @@ export async function compileContent(
 			project.site.url
 		).href;
 		const clipboardMarkdown = renderClipboardMarkdown(tree, page.title, sourceUrl);
-		visitElements(tree, (node) => {
-			const diagram = node.data?.tikz;
-			if (!diagram) return;
-			const { source } = diagram;
-			try {
-				const svg = cachedTikz(CACHE_DIR, PIPELINE_VERSION, source, () => renderTikz(source));
-				node.tagName = 'picture';
-				node.children = [
-					{
-						type: 'element',
-						tagName: 'img',
-						properties: {
-							alt: diagram.alt || 'TikZ diagram',
-							className: ['tikz'],
-							src: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
-						},
-						children: []
-					}
-				];
-			} catch (error) {
-				throw new Error(`${diagram.location}: tikz: ${(error as Error).message}`);
-			}
-		});
+		const tikz = diagrams.embed(tree);
+		if (record) record.tikz = tikz;
 		return {
 			html: toHtml(tree, { allowDangerousHtml: true }),
 			markdown: page.markdown,
@@ -1191,6 +1170,7 @@ export async function compileContent(
 			const record = currentRecords[page.rel];
 			delete record.body;
 			delete record.bodyKey;
+			delete record.tikz;
 			if (page.draft || omitPrivateOutlines) {
 				delete record.document;
 				delete record.documentKey;
@@ -1271,6 +1251,7 @@ export async function compileContent(
 				catalog.map((page) => [page.rel, publicationFor(page.rel)])
 			])
 		);
+		const sameTikzRenderer = previousIndex?.tikzRenderer === tikzRenderer;
 		const sameBodyContext = previousIndex?.bodyContext === bodyContext;
 		const sameContext = sameBodyContext && previousIndex.context === context;
 		const deferredEmission = Boolean(options.deferOutputValidation && previous && sameContext);
@@ -1283,9 +1264,9 @@ export async function compileContent(
 		);
 		const dirtySlugs = new Set(changedSlugs);
 		for (const page of pages) {
-			const { body, bodyKey } = currentRecords[page.rel];
+			const { body, bodyKey, tikz } = currentRecords[page.rel];
 			const readBody = body && bodyKey && cachedBodies.get(body);
-			if (readBody) bodies.set(page.rel, readBody);
+			if (readBody && (sameTikzRenderer || !tikz?.length)) bodies.set(page.rel, readBody);
 			else dirtySlugs.add(page.slug);
 		}
 		const previousPages = Object.values(previousIndex?.pages ?? {});
@@ -1411,6 +1392,7 @@ export async function compileContent(
 				);
 				warnings.length = start;
 				rewriteContentUrls(tree, page.slug, assetPaths);
+				await diagrams.prepare([tree]);
 				const output = path.join(scopedBodies, page.slug + '.json');
 				fs.mkdirSync(path.dirname(output), { recursive: true });
 				fs.writeFileSync(output, JSON.stringify(renderBody(page, tree)));
@@ -1463,6 +1445,7 @@ export async function compileContent(
 
 		// stage 3
 		const t3 = performance.now();
+		await diagrams.prepare(pages.filter((page) => !bodies.has(page.rel)).map((page) => page.tree));
 		const sizeViolations: string[] = [];
 		const checkSize = (outPath: string, size: number) => {
 			if (size > SIZE_FAIL) {
@@ -1524,7 +1507,7 @@ export async function compileContent(
 
 			const record = currentRecords[page.rel];
 			if (!bodies.has(page.rel)) {
-				const body = renderBody(page, page.tree);
+				const body = renderBody(page, page.tree, record);
 				bodies.set(page.rel, () => body);
 				record.body = writeContentObject(CACHE_DIR, edition, 'bodies', JSON.stringify(body));
 			}
@@ -1744,6 +1727,7 @@ export async function compileContent(
 		const index: ContentCacheIndex = {
 			schema: 1,
 			renderer: PIPELINE_VERSION,
+			tikzRenderer,
 			context,
 			bodyContext,
 			pages: currentRecords
