@@ -306,6 +306,14 @@ test('one changed route replaces one shard and the Worker reads only the request
 	const route = '/course/note';
 	published.routing.routes.push(...Array.from({ length: 4096 }, (_, i) => '/notes/' + i));
 	published.routing.assets['/static/__data.json'] = '/_published/pagefind/index.js';
+	const history = '/_files/history/' + 'a'.repeat(64);
+	const revisions = [
+		history + '.json',
+		history + '-blame.json',
+		history + '-' + 'b'.repeat(40) + '.diff'
+	];
+	for (const revision of revisions)
+		published.routing.assets[revision] = '/_published/pagefind/index.js';
 	const pack = () => packageRuntime(site, output, appVersion, [published, full], appInventory);
 	const first = await pack();
 	const requests: string[] = [];
@@ -334,6 +342,10 @@ test('one changed route replaces one shard and the Worker reads only the request
 	expect(requests).toEqual([file(first.snapshots.public, routingShard(route))]);
 	expect(await (await fetch('/static/__data.json')).text()).toBe('search public');
 	expect((await fetch('/unlisted')).status).toBe(404);
+	const beforeHistory = requests.length;
+	for (const revision of revisions)
+		expect(await (await fetch(revision)).text()).toBe('search public');
+	expect(requests.length - beforeHistory).toBe(1);
 	published.routing.htmlKeys![route] = 'e'.repeat(64);
 	const second = await pack();
 	expect(second.snapshots.full).toBe(first.snapshots.full);

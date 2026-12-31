@@ -31,6 +31,7 @@ import {
 	type CoursePackages
 } from '../../worker/course-packages';
 import { captureAssetHashes } from './asset-hash-cache';
+import { currentRoutingLayout } from '../../worker/routing-shards';
 import { partitionRouting } from './routing-packaging';
 import { McpIndexBuilder } from './mcp-index';
 import { sha256 } from './deployment-config';
@@ -436,7 +437,7 @@ export async function packageRuntime(
 			snapshots,
 			manifestHtmlKeys: { public: published.manifestHtmlKey, full: full.manifestHtmlKey },
 			publicHome,
-			...(shardedRouting.length && { shardedRouting }),
+			...(shardedRouting.length && { shardedRouting, routingLayout: currentRoutingLayout }),
 			...(full.courses && { coursePackages: 'per-course' })
 		})
 	);
