@@ -1,9 +1,4 @@
-import {
-	currentRoutingLayout,
-	routePathname,
-	routingShard,
-	type RoutingLayout
-} from './routing-shards';
+import { currentRoutingLayout, routingShard } from './routing-shards';
 import type { ScopedContent } from './course-packages';
 
 export interface AssetBinding {
@@ -15,7 +10,7 @@ export interface ContentContext {
 	snapshot: string;
 	applicationVersion: string;
 	scope?: ScopedContent;
-	routingLayout?: RoutingLayout;
+	shardedRouting?: boolean;
 	manifestHtmlKey?: string;
 }
 
@@ -51,6 +46,15 @@ function isDigest(value: unknown): value is string {
 
 function isEditionDigests(value: unknown): value is EditionDigests {
 	return isSnapshotRecord(value) && isDigest(value.public) && isDigest(value.full);
+}
+
+function validRoutingLayout({ shardedRouting, routingLayout }: Partial<ContentDescriptor>) {
+	if (shardedRouting === undefined) return routingLayout === undefined;
+	return (
+		routingLayout === currentRoutingLayout &&
+		Array.isArray(shardedRouting) &&
+		shardedRouting.every((edition) => edition === 'public' || edition === 'full')
+	);
 }
 
 export type RoutingLoadState = 'load' | 'pending' | 'ready';
@@ -110,10 +114,7 @@ export async function contentDescriptor(
 	if (
 		!value ||
 		value.schemaVersion !== 1 ||
-		(value.routingLayout !== undefined && value.routingLayout !== currentRoutingLayout) ||
-		(value.shardedRouting !== undefined &&
-			(!Array.isArray(value.shardedRouting) ||
-				!value.shardedRouting.every((edition) => edition === 'public' || edition === 'full'))) ||
+		!validRoutingLayout(value) ||
 		(value.coursePackages !== undefined &&
 			value.coursePackages !== true &&
 			value.coursePackages !== 'per-course') ||
@@ -137,9 +138,7 @@ export function contentContext(
 		edition,
 		snapshot: descriptor.snapshots[edition],
 		...(descriptor.manifestHtmlKeys && { manifestHtmlKey: descriptor.manifestHtmlKeys[edition] }),
-		...(descriptor.shardedRouting?.includes(edition) && {
-			routingLayout: descriptor.routingLayout ?? 'path'
-		}),
+		...(descriptor.shardedRouting?.includes(edition) && { shardedRouting: true }),
 		applicationVersion: descriptor.applicationVersion
 	};
 }
@@ -220,11 +219,18 @@ export function snapshotJsonCache<T>(capacity: number) {
 	};
 }
 
-function parseRouting(input: unknown, context: ContentContext, shard?: string): ContentRouting {
+function parseRouting(
+	input: unknown,
+	edition: ContentContext['edition'],
+	shard?: string
+): ContentRouting {
+	function belongsToShard(pathname: string) {
+		return !shard || routingShard(pathname) === shard;
+	}
 	function acceptsAlias(path: string, target: string) {
-		if (shard && routingShard(routePathname(path), context.routingLayout) !== shard) return false;
+		if (!belongsToShard(path)) return false;
 		return (
-			context.edition === 'full' ||
+			edition === 'full' ||
 			target.startsWith('/_published/') ||
 			(path === target && isPublicApplicationAsset(path))
 		);
@@ -235,10 +241,7 @@ function parseRouting(input: unknown, context: ContentContext, shard?: string): 
 		value.schemaVersion !== 1 ||
 		!Array.isArray(value.routes) ||
 		!value.routes.every(
-			(route) =>
-				safePath(route) &&
-				!isInternalContentPath(route) &&
-				(!shard || routingShard(route, context.routingLayout) === shard)
+			(route) => safePath(route) && !isInternalContentPath(route) && belongsToShard(route)
 		) ||
 		!validAssetAliases(value.assets, acceptsAlias)
 	)
@@ -263,17 +266,17 @@ export function contentRouting(
 	binding: AssetBinding,
 	origin: string,
 	context: ContentContext,
-	route: string,
+	pathname: string,
 	onLookup?: (state: RoutingLoadState) => void
 ): Promise<ContentRouting> {
 	const root = `/_content/${context.edition}/${context.snapshot}/`;
-	const shard = context.routingLayout ? routingShard(route, context.routingLayout) : undefined;
+	const shard = context.shardedRouting ? routingShard(pathname) : undefined;
 	const read = shard ? readRoutingShard : readRouting;
 	return read(
 		binding,
 		origin,
 		root + (shard ?? 'routing.json'),
-		(value) => parseRouting(value, context, shard),
+		(value) => parseRouting(value, context.edition, shard),
 		onLookup
 	);
 }
