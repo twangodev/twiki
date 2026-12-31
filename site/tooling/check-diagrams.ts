@@ -130,7 +130,7 @@ async function main() {
 						checkMath(expression, macros);
 					} else if (expression.kind === 'tikz') {
 						tikz++;
-						renderTikz(expression.value);
+						await renderTikz(expression.value);
 					} else {
 						mermaid++;
 						// Bound pathological diagrams; replace the page after any failure.
