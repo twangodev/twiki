@@ -96,19 +96,29 @@ function staticFiles(root: string) {
 	);
 }
 
+function* applicationAliases(inventory: AssetInventory) {
+	for (const [name, asset] of Object.entries(inventory.assets)) {
+		if (!isPublicApplicationAsset(name)) continue;
+		const file = name.slice(1);
+		yield { file, route: urlPath(file), asset };
+	}
+}
+
 export function publicApplicationAssetPaths(site: string, kit: string, inventory: AssetInventory) {
 	const client = path.join(kit, 'output/client');
-	return Object.entries(inventory.assets)
-		.filter(([filename, deployed]) => {
-			if (!filename.startsWith('/_app/immutable/') || !/\.(?:css|js)$/.test(filename)) return false;
-			const relative = filename.slice(1);
-			return (
-				existsSync(path.join(client, relative)) &&
-				captureAssetHashes(site, ownedFile(client, relative)).sha256 === deployed.sha256
-			);
-		})
-		.map(([filename]) => urlPath(filename.slice(1)))
-		.sort();
+	const directAssets: string[] = [];
+	const routedAssets: string[] = [];
+	for (const { file, route, asset } of applicationAliases(inventory)) {
+		if (
+			route.startsWith('/_app/immutable/') &&
+			/\.(?:css|js)$/.test(route) &&
+			existsSync(path.join(client, file)) &&
+			captureAssetHashes(site, ownedFile(client, file)).sha256 === asset.sha256
+		)
+			directAssets.push(route);
+		else routedAssets.push(route);
+	}
+	return { directAssets: directAssets.sort(), routedAssets: routedAssets.sort() };
 }
 
 /** Capture an edition immediately after its pipeline, before the next edition replaces shared JSON. */
@@ -346,13 +356,11 @@ export async function packageRuntime(
 		const routing = { ...edition.routing, assets: { ...edition.routing.assets } };
 		const staticAssets = routeStaticAssets(edition, routing, stored);
 		if (edition.edition === 'public') {
-			for (const [name, value] of Object.entries(appInventory.assets)) {
-				if (!isPublicApplicationAsset(name)) continue;
-				const key = urlPath(name.slice(1));
-				const inherited = edition.staticAssets[name.slice(1)];
-				if (inherited && (inherited.sha256 !== value.sha256 || inherited.size !== value.size))
+			for (const { file, route, asset } of applicationAliases(appInventory)) {
+				const inherited = edition.staticAssets[file];
+				if (inherited && (inherited.sha256 !== asset.sha256 || inherited.size !== asset.size))
 					throw new Error('Shared application asset conflicts with public static output');
-				routing.assets[key] = key;
+				routing.assets[route] = route;
 			}
 		}
 		const metadata = snapshotMetadata(site, edition.metadata);
