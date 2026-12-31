@@ -13,6 +13,7 @@ import {
 	type HtmlCache
 } from '../../worker/content-runtime';
 import { assetAliasRequest, createContentWorker, type RuntimeEnv } from '../../worker/runtime';
+import { coursePackages } from '../../worker/course-packages';
 
 const origin = 'https://content.test';
 const publicSnapshot = 'a'.repeat(64);
@@ -573,6 +574,41 @@ describe('trusted Worker content snapshots', () => {
 		);
 		expect(renders).toBe(3);
 	});
+});
+
+test('a broken course package fails closed and a corrected read can retry', async () => {
+	const catalog = { math: { title: 'Math' } };
+	const math = {
+		course: 'math',
+		title: 'Math',
+		pages: { 'math/note': true },
+		assets: {},
+		routes: ['/math'],
+		search: true
+	};
+	const attempts = [
+		new Response(null, { status: 404 }),
+		Response.json({ ...math, course: 'history' }),
+		Response.json({
+			...math,
+			assets: { '/_files/index/history.json': '/_files/index/history.json' }
+		}),
+		Response.json({ ...math, assets: { '/_files/index/math.json': '/_files/index/history.json' } }),
+		Response.json({ ...math, assets: { '/math/link': '/%5Ffiles/index/history.json' } }),
+		Response.json({ ...math, assets: { '/math/link': '/_content/current.json' } }),
+		Response.json(math)
+	];
+	const binding = {
+		async fetch(request: Request) {
+			return request.url.endsWith('/courses.json') ? Response.json(catalog) : attempts.shift()!;
+		}
+	};
+	const selected = { ...descriptor, coursePackages: 'per-course' as const };
+	const read = () => coursePackages(binding, origin, selected, ['math']);
+	await expect(read()).rejects.toThrow('unavailable');
+	await expect(read()).rejects.toThrow('Mismatched');
+	while (attempts.length > 1) await expect(read()).rejects.toThrow('Invalid course');
+	expect((await read()).math.pages['math/note']).toBe(true);
 });
 
 describe('edition-aware SSR cache', () => {

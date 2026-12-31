@@ -15,7 +15,7 @@ export interface ContentDescriptor {
 	schemaVersion: 1;
 	applicationVersion: string;
 	snapshots: Record<ContentContext['edition'], string>;
-	coursePackages?: true;
+	coursePackages?: true | 'per-course';
 	publicHome?: { link: string | null };
 }
 
@@ -38,13 +38,21 @@ interface SnapshotEntry<T> {
 	ready: boolean;
 }
 
+export function assetUrlPath(file: string) {
+	return '/' + file.split('/').map(encodeURIComponent).join('/');
+}
+
 /** Internal content is accessible only through the trusted ASSETS binding. */
 export function isInternalContentPath(pathname: string) {
+	return matchesNamespace(pathname, /^\/(?:_content|_published)(?:\/|$)/i);
+}
+
+function matchesNamespace(pathname: string, namespace: RegExp) {
 	for (let attempt = 0; attempt < 4; attempt++) {
 		pathname = pathname.replace(/\/+/g, '/');
-		if (/^\/(?:_content|_published)(?:\/|$)/i.test(pathname)) return true;
+		if (namespace.test(pathname)) return true;
 		const normalized = new URL(pathname, 'https://content.invalid').pathname;
-		if (/^\/(?:_content|_published)(?:\/|$)/i.test(normalized)) return true;
+		if (namespace.test(normalized)) return true;
 		try {
 			const decoded = decodeURIComponent(pathname);
 			if (decoded === pathname) return false;
@@ -75,6 +83,9 @@ export async function contentDescriptor(
 	if (
 		!value ||
 		value.schemaVersion !== 1 ||
+		(value.coursePackages !== undefined &&
+			value.coursePackages !== true &&
+			value.coursePackages !== 'per-course') ||
 		typeof value.applicationVersion !== 'string' ||
 		!digest.test(value.applicationVersion) ||
 		typeof value.snapshots?.public !== 'string' ||
@@ -118,16 +129,24 @@ export function isSnapshotRecord(value: unknown): value is Record<string, unknow
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function validAssetAliases(value: unknown): value is Record<string, string> {
+export function validAssetAliases(
+	value: unknown,
+	accepts?: (route: string, target: string) => boolean
+): value is Record<string, string> {
 	return (
 		isSnapshotRecord(value) &&
 		Object.entries(value).every(
-			([route, target]) => safePath(route) && !isInternalContentPath(route) && safePath(target)
+			([route, target]) =>
+				safePath(route) &&
+				!isInternalContentPath(route) &&
+				safePath(target) &&
+				(route === target || !matchesNamespace(target, /^\/(?:_content|_files\/index)(?:\/|$)/i)) &&
+				(!accepts || accepts(route, target))
 		)
 	);
 }
 
-function readSnapshotJson<T>(
+export function readSnapshotJson<T>(
 	binding: AssetBinding,
 	origin: string,
 	pathname: string,

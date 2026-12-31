@@ -14,6 +14,7 @@ import { createAssetInventory, deploymentAsset } from '../../tooling/lib/deploym
 import { sha256 } from '../../tooling/lib/deployment-config';
 import { captureCoursePackages, type CourseSearchPlan } from '../../tooling/lib/course-packaging';
 import { siteDefaults } from '../../tooling/lib/project-schema';
+import { courseCatalog, coursePackages } from '../../worker/course-packages';
 
 const roots: string[] = [];
 const appVersion = 'a'.repeat(64);
@@ -222,11 +223,11 @@ test('identical runtime files share storage without adding logical routes or exp
 		assets: { ['/' + download]: '/' + download },
 		search: true
 	};
-	write(full.metadata, 'courses.json', {
+	full.courses = {
 		'course one': course,
 		other: { ...course, assets: {} },
 		third: { ...course, assets: {} }
-	});
+	};
 	write(full.metadata, 'courses/course one/pagefind/' + fragment, 'published');
 	write(full.metadata, 'courses/other/pagefind/' + fragment, 'private');
 	write(full.metadata, 'courses/third/pagefind/' + fragment, 'unique');
@@ -249,12 +250,34 @@ test('identical runtime files share storage without adding logical routes or exp
 	expect(inventory.assets['/_files/blobs/image.bin']).toBeDefined();
 	expect(inventory.assets['/' + download]).toBeUndefined();
 	expect(inventory.assets['/course/copy.png']).toBeUndefined();
-	const courses = read(fullRoot + 'courses.json');
 	const scoped = '/pagefind/courses/course%20one/' + fragment;
-	expect(courses['course one'].assets).toEqual({
+	const requested: string[] = [];
+	const binding = {
+		async fetch(request: Request) {
+			const pathname = new URL(request.url).pathname;
+			requested.push(pathname);
+			return Response.json(read(decodeURIComponent(pathname)));
+		}
+	};
+	const descriptor = read('_content/current.json');
+	const origin = 'https://site.test';
+	expect(await courseCatalog(binding, origin, descriptor)).toEqual({
+		'course one': { title: 'One' },
+		other: { title: 'One' },
+		third: { title: 'One' }
+	});
+	const selected = await coursePackages(binding, origin, descriptor, ['course one', 'unknown']);
+	expect(Object.keys(selected)).toEqual(['course one']);
+	expect(requested).toEqual([
+		fullRoot + 'courses.json',
+		fullRoot + 'courses/course%20one/package.json'
+	]);
+	expect(selected['course one'].assets).toEqual({
 		['/' + download]: '/_published/course/a%20b.png',
 		[scoped]: '/_published/pagefind/' + fragment
 	});
+	const courses = await coursePackages(binding, origin, descriptor, ['third', 'other']);
+	expect(Object.keys(courses)).toEqual(['other', 'third']);
 	expect(courses.other.assets).toEqual({
 		['/pagefind/courses/other/' + fragment]: '/pagefind/' + fragment
 	});

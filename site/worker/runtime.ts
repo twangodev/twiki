@@ -236,13 +236,7 @@ export function createContentWorker(
 						return env.ASSETS.fetch(request);
 					if (typeof access === 'object' && access) {
 						const selected = await descriptor();
-						const inventory = await coursePackages(env.ASSETS, url.origin, selected);
-						const courses = Object.fromEntries(
-							access.courses
-								.filter((course) => Object.hasOwn(inventory, course))
-								.sort()
-								.map((course) => [course, inventory[course]])
-						);
+						const courses = await coursePackages(env.ASSETS, url.origin, selected, access.courses);
 						return (await serve('public', false, { full: selected.snapshots.full, courses }))!;
 					}
 					return (await serve('full', false))!;
