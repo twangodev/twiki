@@ -4,8 +4,8 @@ import { isCourse } from '../../src/lib/course-navigation';
 import { textExportUrl } from '../../src/lib/text-exports';
 import { fileRoute, type CourseFile } from '../../src/lib/files';
 import type { ContentManifest, NavNode, PageDoc } from '../../src/lib/types';
-import type { ContentRouting } from '../../worker/content-runtime';
-import type { CoursePackages } from '../../worker/course-packages';
+import { assetUrlPath as urlPath, type ContentRouting } from '../../worker/content-runtime';
+import { isCourseSegment, type CoursePackages } from '../../worker/course-packages';
 import type { CapturedEdition } from './runtime-packaging';
 import type { SiteMetadata } from './project-schema';
 
@@ -18,10 +18,6 @@ export interface CourseSearchPlan {
 
 function read<T>(file: string): T {
 	return JSON.parse(readFileSync(file, 'utf8')) as T;
-}
-
-function urlPath(file: string) {
-	return '/' + file.split('/').map(encodeURIComponent).join('/');
 }
 
 /** Course packages point to immutable assets already captured by the full edition. */
@@ -39,14 +35,7 @@ export function captureCoursePackages(
 	const search: CourseSearchPlan[] = [];
 	for (const node of nav) {
 		const course = node.segment;
-		if (
-			!isCourse(node, navigation) ||
-			!course ||
-			course === '.' ||
-			course === '..' ||
-			/[\\/%?#]/.test(course)
-		)
-			continue;
+		if (!isCourse(node, navigation) || !isCourseSegment(course)) continue;
 		const directory = path.join(full.metadata, 'courses', course);
 		const pages: Record<string, boolean> = Object.create(null);
 		const assets: Record<string, string> = Object.create(null);
@@ -126,6 +115,6 @@ export function captureCoursePackages(
 			search: hasSearch
 		};
 	}
-	writeFileSync(path.join(full.metadata, 'courses.json'), JSON.stringify(packages));
+	full.courses = packages;
 	writeFileSync(searchPlan, JSON.stringify(search));
 }

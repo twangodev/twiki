@@ -6,10 +6,10 @@ import { database } from '../../../../database';
 import { courseAccess, siteAccess } from '../../../../database/schema';
 import type { AuthEnv } from '../../../../worker/auth';
 import { contentDescriptor, type AssetBinding } from '../../../../worker/content-runtime';
-import { coursePackages } from '../../../../worker/course-packages';
+import { courseCatalog } from '../../../../worker/course-packages';
 
 async function catalog(env: AuthEnv & { ASSETS: AssetBinding }) {
-	return coursePackages(env.ASSETS, env.ORIGIN, await contentDescriptor(env.ASSETS, env.ORIGIN));
+	return courseCatalog(env.ASSETS, env.ORIGIN, await contentDescriptor(env.ASSETS, env.ORIGIN));
 }
 
 function validId(id: unknown): id is string {

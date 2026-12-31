@@ -17,17 +17,24 @@ import type { ContentManifest, PageDoc } from '../../src/lib/types';
 import { fileRoute } from '../../src/lib/files';
 import { createContentModel, isLockedPageOutline } from '../../src/lib/server/content-model';
 import {
+	assetUrlPath as urlPath,
 	publicHomeAssetPath,
 	type ContentContext,
 	type ContentRouting
 } from '../../worker/content-runtime';
-import { courseSearchPath, type CoursePackages } from '../../worker/course-packages';
+import {
+	coursePackageFile,
+	courseSearchPath,
+	type CourseCatalog,
+	type CoursePackages
+} from '../../worker/course-packages';
 import { captureAssetHashes } from './asset-hash-cache';
 import { McpIndexBuilder } from './mcp-index';
 import { sha256 } from './deployment-config';
 import {
 	assetContentType,
 	createAssetInventory,
+	deploymentAsset,
 	mergeVerifiedInventories,
 	type AssetInventory,
 	type DeploymentAsset
@@ -41,9 +48,9 @@ export type CapturedEdition = {
 	routes: string[];
 	staticAssets: Record<string, DeploymentAsset>;
 	sources: Record<string, string>;
+	courses?: CoursePackages;
 };
 const copyOptions = { recursive: true, mode: constants.COPYFILE_FICLONE, preserveTimestamps: true };
-const urlPath = (file: string) => '/' + file.split('/').map(encodeURIComponent).join('/');
 function editionAssetPath(edition: RuntimeEdition, pathname: string) {
 	return edition === 'public' ? `/_published${pathname}` : pathname;
 }
@@ -255,13 +262,11 @@ function routeStaticAssets(
 }
 
 function routeCourseAssets(
-	metadata: string,
+	courses: CoursePackages,
 	assets: Record<string, DeploymentAsset>,
 	routing: ContentRouting,
 	stored: Map<string, string>
 ) {
-	const file = ownedFile(metadata, 'courses.json');
-	const courses: CoursePackages = JSON.parse(readFileSync(file, 'utf8'));
 	for (const course of Object.values(courses))
 		for (const route of Object.keys(course.assets))
 			if (Object.hasOwn(routing.assets, route)) course.assets[route] = routing.assets[route];
@@ -276,8 +281,39 @@ function routeCourseAssets(
 		courses[id].assets[`${courseSearchPath(id)}/${fragment}`] = target;
 		shared.add(name);
 	}
-	writeFileSync(file, JSON.stringify(courses));
 	return shared;
+}
+
+function snapshotMetadata(site: string, directory: string) {
+	const assets: Record<string, DeploymentAsset> = Object.create(null);
+	const generated = new Map<string, Buffer>();
+	for (const name of files(directory))
+		assets[name] = asset(site, ownedFile(directory, name), urlPath(name));
+
+	function addJson(name: string, value: unknown) {
+		if (Object.hasOwn(assets, name)) throw new Error('Duplicate snapshot metadata');
+		const bytes = Buffer.from(JSON.stringify(value));
+		assets[name] = deploymentAsset(bytes, urlPath(name));
+		generated.set(name, bytes);
+	}
+
+	function materialize(name: string, target: string) {
+		const bytes = generated.get(name);
+		if (!bytes) return copy(ownedFile(directory, name), target);
+		mkdirSync(path.dirname(target), { recursive: true });
+		writeFileSync(target, bytes);
+	}
+
+	return { assets, addJson, materialize };
+}
+
+function addCoursePackages(metadata: ReturnType<typeof snapshotMetadata>, courses: CoursePackages) {
+	const catalog: CourseCatalog = Object.create(null);
+	for (const [course, data] of Object.entries(courses)) {
+		catalog[course] = { title: data.title };
+		metadata.addJson(coursePackageFile(course), { course, ...data });
+	}
+	metadata.addJson('courses.json', catalog);
 }
 
 export async function packageRuntime(
@@ -315,22 +351,16 @@ export async function packageRuntime(
 			}
 		}
 		writeFileSync(routeFile, JSON.stringify(routing));
-		const metadataAssets: Record<string, DeploymentAsset> = Object.create(null);
-		for (const name of files(edition.metadata))
-			metadataAssets[name] = asset(site, ownedFile(edition.metadata, name), urlPath(name));
+		const metadata = snapshotMetadata(site, edition.metadata);
 		let sharedSearch: Set<string> | undefined;
-		if (edition.edition === 'full' && metadataAssets['courses.json']) {
-			sharedSearch = routeCourseAssets(edition.metadata, metadataAssets, routing, stored);
-			metadataAssets['courses.json'] = asset(
-				site,
-				ownedFile(edition.metadata, 'courses.json'),
-				'/courses.json'
-			);
+		if (edition === full && full.courses) {
+			sharedSearch = routeCourseAssets(full.courses, metadata.assets, routing, stored);
+			addCoursePackages(metadata, full.courses);
 		}
 		const snapshot = sha256(
 			JSON.stringify([
 				edition.edition,
-				Object.entries(metadataAssets).map(([name, value]) => [name, value.sha256, value.size]),
+				Object.entries(metadata.assets).map(([name, value]) => [name, value.sha256, value.size]),
 				Object.entries(edition.staticAssets).map(([name, value]) => [
 					name,
 					value.sha256,
@@ -340,10 +370,10 @@ export async function packageRuntime(
 		);
 		snapshots[edition.edition] = snapshot;
 		const assets: Record<string, DeploymentAsset> = Object.create(null);
-		for (const [name, value] of Object.entries(metadataAssets)) {
+		for (const [name, value] of Object.entries(metadata.assets)) {
 			if (sharedSearch?.has(name)) continue;
 			const physical = `/_content/${edition.edition}/${snapshot}/${name}`;
-			copy(ownedFile(edition.metadata, name), path.join(output, physical));
+			metadata.materialize(name, path.join(output, physical));
 			assets[physical] = value;
 		}
 		for (const [name, value] of Object.entries(staticAssets)) {
@@ -390,9 +420,7 @@ export async function packageRuntime(
 			applicationVersion,
 			snapshots,
 			publicHome,
-			...(editions.some((edition) => existsSync(path.join(edition.metadata, 'courses.json'))) && {
-				coursePackages: true
-			})
+			...(full.courses && { coursePackages: 'per-course' })
 		})
 	);
 	const provenance = sha256(descriptor);
