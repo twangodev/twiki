@@ -1,4 +1,6 @@
 import type { Root } from 'hast';
+import type { ContentCachePage, ContentEdition } from './content-cache';
+import { contentHash, renderedContentHash } from './content-hash';
 import { rewriteContentUrls } from './content-urls';
 import { joinSegments, transformLink, type FullSlug, type TransformOptions } from './slug';
 
@@ -39,32 +41,34 @@ export function validLookups(value: unknown): value is LinkLookup[] {
 	);
 }
 
-interface LinkSource {
-	slug: FullSlug;
-	rel: string;
+function replayableLookups(record: ContentCachePage) {
+	return record.transcludes.length === 0 ? record.lookups : undefined;
 }
 
 export class PageResolution {
-	readonly #page: LinkSource;
-	readonly #warn: (message: string) => void;
+	readonly #record: ContentCachePage;
 	readonly #context: LinkContext;
 	readonly #lookups: LinkLookup[] | undefined;
 
-	constructor(
-		page: LinkSource,
-		context: LinkContext,
-		edition: 'full' | 'public',
-		warn: (message: string) => void
-	) {
-		this.#page = page;
-		this.#warn = warn;
+	constructor(record: ContentCachePage, context: LinkContext, edition: ContentEdition) {
+		this.#record = record;
+		record.linkWarnings = [];
 		this.#context = context;
 		this.#lookups = edition === 'full' ? [] : undefined;
 	}
 
+	static canReplay(record: ContentCachePage, context: LinkContext) {
+		const lookups = replayableLookups(record);
+		if (!lookups) return false;
+		for (const [kind, target, prior] of lookups) {
+			if ((queries[kind](context, target, record.summary.slug) ?? null) !== prior) return false;
+		}
+		return true;
+	}
+
 	#read<K extends Query>(kind: K, target: string): ReturnType<(typeof queries)[K]>;
 	#read(kind: Query, target: string) {
-		const value = queries[kind](this.#context, target, this.#page.slug);
+		const value = queries[kind](this.#context, target, this.#record.summary.slug);
 		this.#lookups?.push([kind, target, value ?? null]);
 		return value;
 	}
@@ -80,33 +84,30 @@ export class PageResolution {
 	audit(kind: 'link' | 'asset', target: string, destination: string) {
 		if (this.#read('emitted', target)) return;
 		if (kind === 'link' && this.#read('emitted', joinSegments(target, 'index'))) return;
-		const source = `${this.#page.rel} -> "${destination}"`;
+		const source = `${this.#record.summary.rel} -> "${destination}"`;
 		if (this.#read('dropped', target)) {
 			const reference = kind === 'link' ? 'link' : 'asset-ref';
-			this.#warn(
+			this.#record.linkWarnings.push(
 				`${reference}-to-dropped-file: ${source} (target "${target}" excluded by whitelist — review!)`
 			);
 			return;
 		}
 		const diagnostic =
 			kind === 'link' ? 'broken link (also broken on live site)' : 'broken asset ref';
-		this.#warn(`${diagnostic}: ${source} (resolved to "${target}")`);
+		this.#record.linkWarnings.push(`${diagnostic}: ${source} (resolved to "${target}")`);
 	}
 
-	finish(tree: Root, hasTransclusions: boolean) {
-		rewriteContentUrls(tree, this.#page.slug, { get: (target) => this.#read('asset', target) });
-		const lookups = this.#lookups;
-		const bodyInputs =
-			lookups && !hasTransclusions
-				? lookups.filter(([kind]) => !Object.hasOwn(auditQueries, kind))
-				: tree;
-		return { lookups, bodyInputs };
+	finish(tree: Root) {
+		const record = this.#record;
+		rewriteContentUrls(tree, record.summary.slug, { get: (target) => this.#read('asset', target) });
+		record.lookups = this.#lookups;
+		const bodyLookups = replayableLookups(record)?.filter(
+			([kind]) => !Object.hasOwn(auditQueries, kind)
+		);
+		const previousKey = record.bodyKey;
+		record.bodyKey = bodyLookups
+			? contentHash(JSON.stringify([record.parseKey, bodyLookups]))
+			: renderedContentHash([record.parseKey, tree]);
+		return { bodyChanged: previousKey !== record.bodyKey };
 	}
-}
-
-export function unchangedLinks(slug: FullSlug, context: LinkContext, trace: LinkLookup[]) {
-	for (const [kind, target, prior] of trace) {
-		if ((queries[kind](context, target, slug) ?? null) !== prior) return false;
-	}
-	return true;
 }

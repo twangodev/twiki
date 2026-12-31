@@ -1,6 +1,6 @@
 import type { Element, ElementContent, Root } from 'hast';
-import { contentHash, type TransclusionDependency } from './content-cache';
-import type { LinkLookup } from './link-lookups';
+import type { TransclusionDependency } from './content-cache';
+import { renderedContentHash } from './content-hash';
 import { visitElements } from './visit-elements';
 
 interface TransclusionSource {
@@ -81,29 +81,9 @@ export function selectTransclusion(
 	};
 }
 
-function withoutSourceLocations(key: string, value: unknown) {
-	if (!value || typeof value !== 'object') return value;
-	if (key === 'position' && 'start' in value && 'end' in value) return;
-	if (key === 'tikz' && 'location' in value && 'source' in value) {
-		const { location: _location, ...diagram } = value;
-		return diagram;
-	}
-	return value;
-}
-
-function transclusionContentHash(content: TransclusionContent | [string, Root]) {
-	return contentHash(JSON.stringify(content, withoutSourceLocations));
-}
-
-export function resolvedBodyKey(parseKey: string, inputs: Root | LinkLookup[]) {
-	return Array.isArray(inputs)
-		? contentHash(JSON.stringify([parseKey, inputs]))
-		: transclusionContentHash([parseKey, inputs]);
-}
-
 function flatSelectionHash(content: TransclusionContent) {
 	if ('children' in content && hasTranscludes({ type: 'root', children: content.children })) return;
-	return transclusionContentHash(content);
+	return renderedContentHash(content);
 }
 
 export function transclusionFingerprints() {

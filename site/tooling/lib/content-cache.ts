@@ -1,11 +1,12 @@
-import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import type { ContentManifest } from '../../src/lib/types';
 import type { FullSlug } from './slug';
+import { contentHash } from './content-hash';
 import { validLookups, type LinkLookup } from './link-lookups';
 import { captureCopyValidation, copyChanged, restoreCopyValidation, writeChanged } from './output';
 
+export { contentHash };
 export type ContentEdition = 'public' | 'full';
 export interface ContentSummary {
 	slug: FullSlug;
@@ -55,10 +56,6 @@ export interface ContentBody {
 	html: string;
 	markdown: string;
 	clipboardMarkdown: string;
-}
-
-export function contentHash(bytes: string | Uint8Array) {
-	return createHash('sha256').update(bytes).digest('hex');
 }
 
 function validTimestamp(value: unknown): value is string {

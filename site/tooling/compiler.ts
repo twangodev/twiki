@@ -74,13 +74,12 @@ import { applyAutoTags } from './lib/autotag';
 import { buildGitDateMap, resolveDates } from './lib/lastmod';
 import { contentAuthor } from '../src/lib/metadata';
 import { courseLicenseResolver, coursePolicies, publicationResolver } from './lib/publishing';
-import { PageResolution, unchangedLinks } from './lib/link-lookups';
+import { PageResolution } from './lib/link-lookups';
 import { protectPublicLinks } from './lib/public-links';
 import {
 	directTranscludes,
 	hasTranscludes,
 	isTransclusion,
-	resolvedBodyKey,
 	selectTransclusion,
 	transclusionFingerprints
 } from './lib/transclusion-content';
@@ -1185,10 +1184,7 @@ export async function compileContent(
 		function resolveLinks(page: PageParse) {
 			if (resolutions.has(page)) return;
 			const record = currentRecords[page.rel];
-			record.linkWarnings = [];
-			const resolution = new PageResolution(page, linkContext, edition, (message) =>
-				record.linkWarnings.push(message)
-			);
+			const resolution = new PageResolution(record, linkContext, edition);
 			const readable = readableNotes.has(page);
 			const outgoing = crawlLinks(page, resolution);
 			if (publicEdition && readable)
@@ -1226,13 +1222,7 @@ export async function compileContent(
 		function needsResolution(page: PageParse) {
 			if (affected.has(page.slug)) return true;
 			if (sameContext) return false;
-			const { lookups, transcludes } = currentRecords[page.rel];
-			return (
-				!replayLinks ||
-				transcludes.length > 0 ||
-				!lookups ||
-				!unchangedLinks(page.slug, linkContext, lookups)
-			);
+			return !replayLinks || !PageResolution.canReplay(currentRecords[page.rel], linkContext);
 		}
 		const prepared = new Set<PageParse>();
 		async function prepareDependencies(page: PageParse) {
@@ -1331,12 +1321,8 @@ export async function compileContent(
 		}
 
 		for (const [page, resolution] of resolutions) {
-			const record = currentRecords[page.rel];
-			const { lookups, bodyInputs } = resolution.finish(page.tree, record.transcludes.length > 0);
-			record.lookups = lookups;
-			const bodyKey = resolvedBodyKey(record.parseKey, bodyInputs);
-			if (record.bodyKey !== bodyKey) bodies.delete(page.rel);
-			record.bodyKey = bodyKey;
+			const { bodyChanged } = resolution.finish(page.tree);
+			if (bodyChanged) bodies.delete(page.rel);
 		}
 		const resolution = replayLinks
 			? 'replayed link lookups'
