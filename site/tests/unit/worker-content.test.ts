@@ -350,6 +350,7 @@ describe('trusted Worker content snapshots', () => {
 
 	test('public startup assets append timing to successful and conditional responses', async () => {
 		const stylesheet = '/_app/immutable/assets/site.css';
+		const privateFile = '/fonts/private.pdf';
 		const env = {
 			ORIGIN: origin,
 			AUTH_MODE: 'none',
@@ -358,7 +359,10 @@ describe('trusted Worker content snapshots', () => {
 					const path = new URL(request.url).pathname;
 					if (path === '/_content/current.json') return Response.json(descriptor);
 					if (path.endsWith('/routing.json'))
-						return Response.json({ ...routing, assets: { [stylesheet]: stylesheet } });
+						return Response.json({
+							...routing,
+							assets: { [stylesheet]: stylesheet, [privateFile]: privateFile }
+						});
 					const unchanged = request.headers.has('If-None-Match');
 					return new Response(unchanged ? null : 'body {}', {
 						status: unchanged ? 304 : 200,
@@ -367,11 +371,15 @@ describe('trusted Worker content snapshots', () => {
 				}
 			}
 		} as unknown as RuntimeEnv;
-		const worker = createContentWorker({
-			async fetch() {
-				throw new Error('Must not render an asset');
-			}
-		});
+		const worker = createContentWorker(
+			{
+				async fetch() {
+					throw new Error('Must not render an asset');
+				}
+			},
+			undefined,
+			{ version: applicationVersion, directAssets: [], routedAssets: [stylesheet] }
+		);
 		const fetch = (init?: RequestInit) =>
 			worker.fetch(new Request(origin + stylesheet, init), env, context);
 		const get = await fetch();
@@ -390,6 +398,9 @@ describe('trusted Worker content snapshots', () => {
 		);
 		expect(outsidePublication.status).toBe(404);
 		expect(outsidePublication.headers.has('Server-Timing')).toBe(false);
+		const rejected = await worker.fetch(new Request(origin + privateFile), env, context);
+		expect(rejected.status).toBe(503);
+		expect(await rejected.text()).toBe('Publication unavailable');
 	});
 
 	test('concurrent routing lookups share one load and distinguish pending from ready', async () => {
@@ -441,7 +452,7 @@ describe('trusted Worker content snapshots', () => {
 				}
 			},
 			undefined,
-			{ version: applicationVersion, assets: [stylesheet] }
+			{ version: applicationVersion, directAssets: [stylesheet], routedAssets: [] }
 		);
 		const get = await worker.fetch(
 			new Request(origin + stylesheet + '?v=1', {

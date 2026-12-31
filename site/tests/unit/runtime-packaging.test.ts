@@ -128,7 +128,7 @@ test('course search reads the captured scoped document without copying its body 
 	expect(entry.languages.en.page_count).toBe(3);
 }, 20000);
 
-test('the public asset list includes only deployed CSS and JS matching the compiled client', () => {
+test('only deployed CSS and JS matching the compiled client can bypass content routing', () => {
 	const { site, output } = fixture();
 	const kit = path.dirname(output);
 	const client = path.join(kit, 'output/client');
@@ -136,17 +136,21 @@ test('the public asset list includes only deployed CSS and JS matching the compi
 	const replaced = '/_app/immutable/chunks/replaced.js';
 	const staticOnly = '/_app/immutable/chunks/static-only.js';
 	const map = '/_app/immutable/chunks/main-hash.js.map';
+	const font = '/fonts/known.woff2';
 	for (const name of [asset, replaced, map]) write(client, name, 'compiled');
 	const inventory = createAssetInventory(
 		Object.fromEntries(
-			[asset, replaced, map, staticOnly].map((name) => [
+			[asset, replaced, map, staticOnly, font].map((name) => [
 				name,
 				deploymentAsset(Buffer.from(name === replaced ? 'overridden' : 'compiled'), name)
 			])
 		),
 		appVersion
 	);
-	expect(publicApplicationAssetPaths(site, kit, inventory)).toEqual([asset]);
+	expect(publicApplicationAssetPaths(site, kit, inventory)).toEqual({
+		directAssets: [asset],
+		routedAssets: [replaced, map, staticOnly, font].sort()
+	});
 });
 
 test('runtime packages hidden immutable snapshots, neutral public bootstrap aliases and one exact deployment inventory', async () => {

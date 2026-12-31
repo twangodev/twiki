@@ -147,7 +147,7 @@ async function runtimeBuild(appOnly: boolean) {
 					path.join(output, 'public-application.js'),
 					`export default ${JSON.stringify({
 						version: identity.applicationVersion,
-						assets: packaging.publicApplicationAssetPaths(site, output, inventory)
+						...packaging.publicApplicationAssetPaths(site, output, inventory)
 					})};\n`
 				);
 				await prepareWorker(site, path.join(output, 'prepared-worker'));

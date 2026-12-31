@@ -52,7 +52,8 @@ export function assetAliasRequest(request: Request, target?: string) {
 
 interface PublicApplication {
 	version: string;
-	assets: readonly string[];
+	directAssets: readonly string[];
+	routedAssets: readonly string[];
 }
 
 function isAssetRedirect(response: Response) {
@@ -64,7 +65,8 @@ export function createContentWorker(
 	cache?: HtmlCache,
 	publicApplication?: PublicApplication | null
 ) {
-	const publicAssets = new Set(publicApplication?.assets);
+	const directAssets = new Set(publicApplication?.directAssets);
+	const applicationAssets = new Set([...directAssets, ...(publicApplication?.routedAssets ?? [])]);
 	return {
 		async fetch(request: Request, env: RuntimeEnv, background: BackgroundContext) {
 			const url = new URL(request.url);
@@ -72,7 +74,7 @@ export function createContentWorker(
 				publicApplication &&
 				url.origin === env.ORIGIN &&
 				(request.method === 'GET' || request.method === 'HEAD') &&
-				publicAssets.has(url.pathname)
+				directAssets.has(url.pathname)
 			) {
 				const timing = createServerTiming();
 				const endAsset = timing.start('twiki-asset');
@@ -161,6 +163,8 @@ export function createContentWorker(
 				let target = Object.hasOwn(routing.assets, url.pathname)
 					? routing.assets[url.pathname]
 					: undefined;
+				if (edition === 'public' && target === url.pathname && !applicationAssets.has(target))
+					return new Response('Publication unavailable', { status: 503 });
 				if (scope) {
 					if (routePath === '/admin/access') return new Response('Forbidden', { status: 403 });
 					if (!reading) return new Response('Method not allowed', { status: 405 });
