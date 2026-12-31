@@ -12,7 +12,6 @@ import { preserveCurrency } from './lib/currency';
 import fs, { type BigIntStats } from 'node:fs';
 import { writeChanged, copyChanged, pruneOutputs } from './lib/output';
 import path from 'node:path';
-import crypto from 'node:crypto';
 
 import matter from 'gray-matter';
 import * as yaml from 'js-yaml';
@@ -91,7 +90,7 @@ import {
 	declaredContentCourses,
 	projectIdentity
 } from './lib/project-config';
-import { contentSourceReader } from './lib/content-source';
+import { contentSourceReader, readContentSource } from './lib/content-source';
 import { tikzImages } from './lib/tikz-images';
 import { renderClipboardMarkdown } from './lib/clipboard-markdown';
 import {
@@ -165,11 +164,7 @@ export async function compileContent(
 		stageFingerprint('parser'),
 		options.tikzRenderer ?? stageFingerprint('tikz')
 	]);
-	const PIPELINE_VERSION = crypto
-		.createHash('sha256')
-		.update(parser)
-		.update(project.discovery)
-		.digest('hex');
+	const PIPELINE_VERSION = contentHash(parser + project.discovery);
 	const scopedBodies = process.env.TWIKI_SCOPE_OUTPUT;
 	const publicEdition = options.publicEdition ?? process.env.VITE_PUBLIC_EDITION === 'true';
 	const edition = publicEdition ? 'public' : 'full';
@@ -515,35 +510,18 @@ export async function compileContent(
 			.map((tag) => String(tag));
 	}
 
-	function sha256(s: string): string {
-		return crypto.createHash('sha256').update(s).digest('hex');
-	}
-
 	let parseHits = 0;
-	const parseCacheFiles = new Set<string>();
 	async function parsePage(
 		file: SourceFile,
-		raw = fs.readFileSync(file.abs, 'utf8')
+		{ raw, parseKey } = readContentSource(file, PIPELINE_VERSION)
 	): Promise<PageParse> {
-		const cacheKey = sha256(`${PIPELINE_VERSION}|${file.rel}|${raw}`);
-		const cacheFile = path.join(CACHE_DIR, 'stage1', cacheKey.slice(0, 2), cacheKey + '.json');
-		parseCacheFiles.add(path.relative(CACHE_DIR, cacheFile).split(path.sep).join('/'));
-		if (fs.existsSync(cacheFile)) {
+		const saved = readContentParse(CACHE_DIR, parseKey) as PageParse | undefined;
+		if (saved?.slug === file.slug && saved.tree?.type === 'root' && Array.isArray(saved.tags)) {
 			try {
-				const saved = readContentParse(CACHE_DIR, cacheKey) as PageParse | undefined;
-				if (
-					!saved ||
-					saved.slug !== file.slug ||
-					saved.tree?.type !== 'root' ||
-					!Array.isArray(saved.tags)
-				)
-					throw new Error('Invalid parse cache');
 				rebindBlockReferences(saved.tree, saved.blocks);
 				parseHits++;
 				return saved;
-			} catch {
-				/* re-parse */
-			}
+			} catch {}
 		}
 
 		const { data: fmRaw, content } = matter(raw, {
@@ -675,7 +653,7 @@ export async function compileContent(
 			tree
 		};
 
-		writeContentParse(CACHE_DIR, cacheKey, page);
+		writeContentParse(CACHE_DIR, parseKey, page);
 		return page;
 	}
 
@@ -990,10 +968,9 @@ export async function compileContent(
 		);
 		for (const f of pagesSrc) {
 			try {
-				const { raw, parseKey } = readSource(f);
-				parseCacheFiles.add(`stage1/${parseKey.slice(0, 2)}/${parseKey}.json`);
+				const source = readSource(f);
 				const saved = previousIndex?.pages[f.rel];
-				if (saved?.parseKey === parseKey && saved.summary.slug === f.slug) {
+				if (saved?.parseKey === source.parseKey && saved.summary.slug === f.slug) {
 					parses.push({
 						...saved.summary,
 						markdown: '',
@@ -1009,12 +986,14 @@ export async function compileContent(
 				} else {
 					const warningStart = warnings.length;
 					const previousLanguages = new Map(unknownLangs);
-					const page = await parsePage(f, raw);
+					const content =
+						source.raw === undefined ? readContentSource(f, PIPELINE_VERSION) : source;
+					const page = await parsePage(f, content);
 					parses.push(page);
 					loaded.add(f.rel);
 					changedSlugs.add(f.slug);
 					currentRecords[f.rel] = {
-						parseKey,
+						parseKey: content.parseKey,
 						summary: summary(page),
 						outgoing: [],
 						transcludes: [],
@@ -1629,10 +1608,6 @@ export async function compileContent(
 		path.join(OUT_DIR, 'content-manifest.json'),
 		compilation.manifest,
 		previousManifest
-	);
-	writeChanged(
-		path.join(CACHE_DIR, 'stage1-current.json'),
-		JSON.stringify([...parseCacheFiles].sort())
 	);
 	writeContentIndex(CACHE_DIR, edition, compilation.index);
 	return compilation;

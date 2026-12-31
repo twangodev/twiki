@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import fs, { type BigIntStats } from 'node:fs';
+import { contentHash } from './content-hash';
 
 interface ContentSource {
 	readonly abs: string;
@@ -9,6 +9,11 @@ interface ContentSource {
 
 // Retain only identities and derived keys for the current source selection, never Markdown.
 const validatedSources = new Map<string, { identity: string; parseKey: string }>();
+
+export function readContentSource(source: ContentSource, renderer: string) {
+	const raw = fs.readFileSync(source.abs, 'utf8');
+	return { raw, parseKey: contentHash(`${renderer}|${source.rel}|${raw}`) };
+}
 
 /** Identity-based dev builds supply contained source observations and validate the pass afterward. */
 export function contentSourceReader(
@@ -35,9 +40,8 @@ export function contentSourceReader(
 		const previous = validatedSources.get(source.abs);
 		if (identity && previous?.identity === identity && !changedInputs?.has(source.abs))
 			return { parseKey: previous.parseKey, raw: undefined };
-		const raw = fs.readFileSync(source.abs, 'utf8');
-		const parseKey = createHash('sha256').update(`${renderer}|${source.rel}|${raw}`).digest('hex');
-		if (identity) validatedSources.set(source.abs, { identity, parseKey });
-		return { parseKey, raw };
+		const content = readContentSource(source, renderer);
+		if (identity) validatedSources.set(source.abs, { identity, parseKey: content.parseKey });
+		return content;
 	};
 }

@@ -1,4 +1,11 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync, type BigIntStats } from 'node:fs';
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	type BigIntStats
+} from 'node:fs';
 import path from 'node:path';
 import type { ContentManifest } from '../../src/lib/types';
 import type { FullSlug } from './slug';
@@ -472,7 +479,9 @@ function parsePath(key: string) {
 }
 
 export function readContentParse(cache: string, key: string): unknown {
-	const saved = readCheckedPayload(cache, parsePath(key));
+	const relative = parsePath(key);
+	if (!existsSync(path.join(cache, relative))) return;
+	const saved = readCheckedPayload(cache, relative);
 	return saved?.schema === 1 && saved.key === key ? saved.page : undefined;
 }
 
@@ -523,13 +532,16 @@ export function writeContentIndex(
 	edition: ContentEdition,
 	index: ContentCacheIndex
 ) {
-	writeCheckedPayload(cache, `content-current-${edition}.json`, index);
+	const parses = new Set<string>();
 	const files = new Set<string>([`content-current-${edition}.json`]);
 	for (const page of Object.values(index.pages)) {
+		parses.add(parsePath(page.parseKey));
 		if (page.body) files.add(page.body);
 		for (const key of page.tikz ?? []) files.add(tikzCacheFile(key));
 		if (page.document) files.add(page.document);
 	}
+	writeOwned(cache, 'stage1-current.json', JSON.stringify([...parses].sort()));
+	writeCheckedPayload(cache, `content-current-${edition}.json`, index);
 	selectContentFiles(cache, edition, files);
 }
 
