@@ -1,5 +1,5 @@
 import type { ContentRouting } from '../../worker/content-runtime';
-import { routePathname, routingShard, routingShardFiles } from '../../worker/routing-shards';
+import { routingShard, routingShardFiles } from '../../worker/routing-shards';
 
 const minimumShardedEntries = 4096;
 
@@ -18,7 +18,7 @@ export function partitionRouting(routing: ContentRouting) {
 		if (key) (shard.htmlKeys ??= Object.create(null))[route] = key;
 	}
 	for (const [pathname, target] of Object.entries(routing.assets)) {
-		const shard = files.get(routingShard(routePathname(pathname)))!;
+		const shard = files.get(routingShard(pathname))!;
 		shard.assets[pathname] = target;
 	}
 	return { sharded: true, files };

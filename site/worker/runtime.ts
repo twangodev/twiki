@@ -151,7 +151,7 @@ export function createContentWorker(
 					env.ASSETS,
 					url.origin,
 					context,
-					routePath,
+					url.pathname,
 					endRouting
 						? (state) => {
 								routingState = state;

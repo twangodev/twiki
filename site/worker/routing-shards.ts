@@ -2,7 +2,6 @@ import { isFileBrowserPath } from './publication';
 import { shardIndex } from './shard-index';
 
 export const currentRoutingLayout = 'file-history';
-export type RoutingLayout = 'path' | typeof currentRoutingLayout;
 
 const partitions = { files: 128, listings: 32, fragments: 32, search: 1, content: 64 };
 
@@ -28,9 +27,10 @@ function fileHistoryKey(route: string) {
 	return /^\/_files\/history\/[a-f0-9]{64}(?=[.-])/.exec(route)?.[0] ?? route;
 }
 
-export function routingShard(route: string, layout: RoutingLayout = currentRoutingLayout) {
+export function routingShard(pathname: string) {
+	const route = routePathname(pathname);
 	const group = routeGroup(route);
-	const key = group === 'files' && layout === 'file-history' ? fileHistoryKey(route) : route;
+	const key = group === 'files' ? fileHistoryKey(route) : route;
 	return shardFile(group, shardIndex(key, partitions[group]));
 }
 

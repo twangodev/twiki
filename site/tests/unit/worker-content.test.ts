@@ -232,8 +232,10 @@ describe('trusted Worker content snapshots', () => {
 		expect((await contentRouting(binding, origin, publicContext, '/note')).routes).toContain(
 			'/note'
 		);
-		const sharded = contentContext({ ...descriptor, shardedRouting: ['public'] }, 'public');
-		expect(sharded.routingLayout).toBe('path');
+		pointer = { ...descriptor, shardedRouting: ['public'] };
+		await expect(contentDescriptor(binding, origin)).rejects.toThrow('Invalid content snapshot');
+		pointer = { ...pointer, routingLayout: 'file-history' };
+		const sharded = contentContext(await contentDescriptor(binding, origin), 'public');
 		failRouting = true;
 		await expect(contentRouting(binding, origin, sharded, '/note')).rejects.toThrow('unavailable');
 		failRouting = false;
