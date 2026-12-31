@@ -22,13 +22,7 @@ export interface FileNode {
 	file?: CourseFile;
 }
 
-export function fileRoute(course: string, path = '') {
-	return `/${encodeURIComponent(course)}/files${path ? '/' + path.split('/').map(encodeURIComponent).join('/') : ''}`;
-}
-
-export function fileIndexUrl(course: string) {
-	return `/_files/index/${encodeURIComponent(course)}.json`;
-}
+export { fileIndexUrl, fileRoute } from './course-paths.js';
 
 export function fileTree(files: CourseFile[]): FileNode[] {
 	const root: FileNode[] = [];

@@ -33,6 +33,7 @@ import {
 import { captureAssetHashes } from './asset-hash-cache';
 import { currentRoutingLayout } from '../../worker/routing-shards';
 import { partitionRouting } from './routing-packaging';
+import { fileCatalogPaths } from './slug';
 import { McpIndexBuilder } from './mcp-index';
 import { sha256 } from './deployment-config';
 import {
@@ -190,12 +191,7 @@ export function stageRuntimeEdition(
 			const entries = JSON.parse(readFileSync(ownedFile(catalogs, name), 'utf8')) as {
 				path: string;
 			}[];
-			routes.add(fileRoute(course, ''));
-			for (const entry of entries) {
-				const segments = entry.path.split('/');
-				for (let i = 1; i <= segments.length; i++)
-					routes.add(fileRoute(course, segments.slice(0, i).join('/')));
-			}
+			for (const file of fileCatalogPaths(entries)) routes.add(fileRoute(course, file));
 		}
 	const navHash = captureAssetHashes(site, path.join(metadata, 'nav.json')).sha256;
 	const iconHash = captureAssetHashes(site, path.join(metadata, 'file-icons.json')).sha256;

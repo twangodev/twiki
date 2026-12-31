@@ -2,10 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isCourse } from '../../src/lib/course-navigation';
 import { textExportUrl } from '../../src/lib/text-exports';
-import { fileRoute, type CourseFile } from '../../src/lib/files';
+import { courseRouteMatcher, fileIndexUrl, isCourseSegment } from '../../src/lib/course-paths.js';
+import type { CourseFile } from '../../src/lib/files';
 import type { ContentManifest, NavNode, PageDoc } from '../../src/lib/types';
 import { assetUrlPath as urlPath } from '../../worker/content-runtime';
-import { isCourseSegment, type CoursePackages } from '../../worker/course-packages';
+import type { CoursePackages } from '../../worker/course-packages';
+import { fileCatalogPaths } from './slug';
 import type { CapturedEdition } from './runtime-packaging';
 import type { SiteMetadata } from './project-schema';
 
@@ -39,13 +41,9 @@ export function captureCoursePackages(
 		const directory = path.join(full.metadata, 'courses', course);
 		const pages: Record<string, boolean> = Object.create(null);
 		const assets: Record<string, string> = Object.create(null);
-		const routes = new Set<string>(
-			routing.routes.filter(
-				(route) =>
-					route === '/' + encodeURIComponent(course) ||
-					route.startsWith('/' + encodeURIComponent(course) + '/')
-			)
-		);
+		function includeAsset(route: string | undefined) {
+			if (route && Object.hasOwn(routing.assets, route)) assets[route] = routing.assets[route];
+		}
 		const pageFiles: string[] = [];
 		for (const page of Object.values(manifest.pages)) {
 			if (!page.slug.startsWith(course + '/') || page.publication.public) continue;
@@ -59,12 +57,9 @@ export function captureCoursePackages(
 				mkdirSync(path.dirname(pageFile), { recursive: true });
 				writeFileSync(pageFile, JSON.stringify(document));
 			}
-			for (const asset of [
-				textExportUrl(page.slug),
-				textExportUrl(page.slug, 'txt'),
-				'/_og/notes' + urlPath(page.slug) + '.png'
-			])
-				if (Object.hasOwn(routing.assets, asset)) assets[asset] = routing.assets[asset];
+			includeAsset(textExportUrl(page.slug));
+			includeAsset(textExportUrl(page.slug, 'txt'));
+			includeAsset('/_og/notes' + urlPath(page.slug) + '.png');
 			if (page.slug.endsWith('/index') && Object.hasOwn(manifest.pages, page.slug.slice(0, -6)))
 				continue;
 			if (!page.locked) pageFiles.push(pageFile);
@@ -72,38 +67,28 @@ export function captureCoursePackages(
 		for (const filename of manifest.assets) {
 			if (!filename.startsWith(course + '/')) continue;
 			const route = urlPath(filename);
-			if (Object.hasOwn(routing.assets, route)) assets[route] = routing.assets[route];
-			const extension = route + '.html';
-			if (manifest.htmlAssets.includes(filename) && Object.hasOwn(routing.assets, extension))
-				assets[extension] = routing.assets[extension];
+			includeAsset(route);
+			if (manifest.htmlAssets.includes(filename)) includeAsset(route + '.html');
 		}
 		const catalogName = '_files/index/' + course + '.json';
-		const catalogPaths = new Set<string>();
+		let catalogPaths: string[] = [];
 		if (Object.hasOwn(full.sources, catalogName)) {
-			const catalogUrl = urlPath(catalogName);
-			assets[catalogUrl] = routing.assets[catalogUrl];
-			routes.add(fileRoute(course, ''));
-			catalogPaths.add('');
-			for (const file of read<CourseFile[]>(full.sources[catalogName])) {
-				for (const reference of [file.download, file.history, file.rmdPreview]) {
-					if (reference && Object.hasOwn(routing.assets, reference))
-						assets[reference] = routing.assets[reference];
-				}
-				const parts = file.path.split('/');
-				for (let depth = 1; depth <= parts.length; depth++) {
-					const child = parts.slice(0, depth).join('/');
-					catalogPaths.add(child);
-					routes.add(fileRoute(course, child));
-				}
+			includeAsset(fileIndexUrl(course));
+			const files = read<CourseFile[]>(full.sources[catalogName]);
+			catalogPaths = fileCatalogPaths(files);
+			for (const file of files) {
+				includeAsset(file.download);
+				includeAsset(file.history);
+				includeAsset(file.rmdPreview);
 			}
 		}
-		const hasSearch = pageFiles.length > 0 || catalogPaths.size > 0;
+		const hasSearch = pageFiles.length > 0 || catalogPaths.length > 0;
 		if (hasSearch) {
 			search.push({
 				course,
 				output: path.join(directory, 'pagefind'),
 				pageFiles,
-				catalogPaths: [...catalogPaths]
+				catalogPaths
 			});
 		}
 		const overview = manifest.pages[course + '/README'] ?? manifest.pages[course + '/index'];
@@ -111,7 +96,7 @@ export function captureCoursePackages(
 			title: overview?.title ?? node.title,
 			pages,
 			assets,
-			routes: [...routes],
+			routes: routing.routes.filter(courseRouteMatcher(course)),
 			search: hasSearch
 		};
 	}

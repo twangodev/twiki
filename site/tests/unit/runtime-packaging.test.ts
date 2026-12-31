@@ -82,7 +82,9 @@ function edition(site: string, selected: 'public' | 'full', body = 'Published no
 	const staticRoot = selected === 'public' ? 'build/generated/public-static' : 'static';
 	write(site, `${staticRoot}/fonts/font.woff2`, 'font');
 	write(site, `${staticRoot}/_files/index/course.json`, [
-		{ path: 'note.md', kind: 'text', locked: selected === 'public' }
+		{ path: 'note.md', kind: 'text', locked: selected === 'public' },
+		{ path: 'lab 1/a.md', kind: 'text', locked: selected === 'public' },
+		{ path: 'lab 1/b.md', kind: 'text', locked: selected === 'public' }
 	]);
 	if (selected === 'full') write(site, `${staticRoot}/_files/blobs/private.bin`, 'Secret file');
 	const content = stageRuntimeEdition(
@@ -112,6 +114,14 @@ test('course search reads the captured scoped document without copying its body 
 	expect(serialized).not.toContain('Course-only version');
 	expect(serialized).not.toContain('Secret body');
 	const [course]: CourseSearchPlan[] = JSON.parse(serialized);
+	expect(course.catalogPaths).toEqual(['', 'note.md', 'lab 1', 'lab 1/a.md', 'lab 1/b.md']);
+	expect(full.courses!.course.routes.filter((route) => route.startsWith('/course/files'))).toEqual([
+		'/course/files',
+		'/course/files/lab%201',
+		'/course/files/lab%201/a.md',
+		'/course/files/lab%201/b.md',
+		'/course/files/note.md'
+	]);
 	expect(course.pageFiles).toEqual([
 		path.join(full.metadata, 'courses/course/pages/course/private.json')
 	]);
@@ -125,7 +135,7 @@ test('course search reads the captured scoped document without copying its body 
 		{ cwd: site, timeout: 15000 }
 	);
 	const entry = JSON.parse(readFileSync(path.join(course.output, 'pagefind-entry.json'), 'utf8'));
-	expect(entry.languages.en.page_count).toBe(3);
+	expect(entry.languages.en.page_count).toBe(6);
 }, 20000);
 
 test('only deployed CSS and JS matching the compiled client can bypass content routing', () => {

@@ -10,7 +10,7 @@ import {
 	discoverSourceFiles,
 	sourceRepository
 } from './project-config';
-import { slugifyFilePath, type FilePath } from './slug';
+import { fileCatalogPaths, slugifyFilePath, type FilePath } from './slug';
 import { buildFileIcons } from './file-icons';
 import { buildHistories, type HistoryJob } from './history-pool';
 import { courseFilesDirectory } from './edition-paths.js';
@@ -233,14 +233,7 @@ export async function buildCourseFiles(
 		}
 		retain(course, path.join(output, 'index', `${course}.json`));
 		writeChanged(path.join(output, 'index', `${course}.json`), JSON.stringify(files));
-		if (publicEdition) {
-			const paths = new Set(['']);
-			for (const file of files) {
-				const segments = file.path.split('/');
-				for (let i = 1; i <= segments.length; i++) paths.add(segments.slice(0, i).join('/'));
-			}
-			entries.push(...[...paths].map((file) => ({ course, file })));
-		}
+		if (publicEdition) for (const file of fileCatalogPaths(files)) entries.push({ course, file });
 	}
 	if (deferOutputValidation && previous) {
 		// The global wanted set preserves blobs shared with unchanged courses.
