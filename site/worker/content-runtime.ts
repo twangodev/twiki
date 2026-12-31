@@ -11,12 +11,16 @@ export interface ContentContext {
 	applicationVersion: string;
 	scope?: ScopedContent;
 	shardedRouting?: boolean;
+	manifestHtmlKey?: string;
 }
+
+type EditionDigests = Record<ContentContext['edition'], string>;
 
 export interface ContentDescriptor {
 	schemaVersion: 1;
 	applicationVersion: string;
-	snapshots: Record<ContentContext['edition'], string>;
+	snapshots: EditionDigests;
+	manifestHtmlKeys?: EditionDigests;
 	coursePackages?: true | 'per-course';
 	shardedRouting?: ContentContext['edition'][];
 	publicHome?: { link: string | null };
@@ -30,11 +34,19 @@ export interface ContentRouting {
 	schemaVersion: 1;
 	routes: string[];
 	assets: Record<string, string>;
-	/** Producer hashes all HTML inputs for an exact route; omission uses the whole snapshot. */
 	htmlKeys?: Record<string, string>;
 }
 
-const digest = /^[a-f0-9]{64}$/;
+export const manifestDependency = 'manifest';
+
+function isDigest(value: unknown): value is string {
+	return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+}
+
+function isEditionDigests(value: unknown): value is EditionDigests {
+	return isSnapshotRecord(value) && isDigest(value.public) && isDigest(value.full);
+}
+
 export type RoutingLoadState = 'load' | 'pending' | 'ready';
 interface SnapshotEntry<T> {
 	result: Promise<T>;
@@ -98,12 +110,9 @@ export async function contentDescriptor(
 		(value.coursePackages !== undefined &&
 			value.coursePackages !== true &&
 			value.coursePackages !== 'per-course') ||
-		typeof value.applicationVersion !== 'string' ||
-		!digest.test(value.applicationVersion) ||
-		typeof value.snapshots?.public !== 'string' ||
-		!digest.test(value.snapshots.public) ||
-		typeof value.snapshots?.full !== 'string' ||
-		!digest.test(value.snapshots.full) ||
+		!isDigest(value.applicationVersion) ||
+		!isEditionDigests(value.snapshots) ||
+		(value.manifestHtmlKeys !== undefined && !isEditionDigests(value.manifestHtmlKeys)) ||
 		(value.publicHome !== undefined &&
 			(!value.publicHome ||
 				(value.publicHome.link !== null &&
@@ -120,6 +129,7 @@ export function contentContext(
 	return {
 		edition,
 		snapshot: descriptor.snapshots[edition],
+		...(descriptor.manifestHtmlKeys && { manifestHtmlKey: descriptor.manifestHtmlKeys[edition] }),
 		...(descriptor.shardedRouting?.includes(edition) && { shardedRouting: true }),
 		applicationVersion: descriptor.applicationVersion
 	};
@@ -233,7 +243,7 @@ function parseRouting(
 		if (
 			!isSnapshotRecord(value.htmlKeys) ||
 			!Object.entries(value.htmlKeys).every(
-				([route, hash]) => routes.has(route) && typeof hash === 'string' && digest.test(hash)
+				([route, hash]) => routes.has(route) && (hash === manifestDependency || isDigest(hash))
 			)
 		)
 			throw new Error('Invalid content routing inventory');
@@ -309,7 +319,8 @@ export async function cachedHtml(
 ) {
 	if (!cache || !htmlRequest(request, routing)) return render();
 	const url = new URL(request.url);
-	const routeKey = routing.htmlKeys?.[url.pathname];
+	const input = routing.htmlKeys?.[url.pathname];
+	const routeKey = input === manifestDependency ? context.manifestHtmlKey : input;
 	const dependency = routeKey ? `dependency/${routeKey}` : `snapshot/${context.snapshot}`;
 	url.pathname = `/_content/ssr/${context.applicationVersion}/${context.edition}/${dependency}/${encodeURIComponent(url.pathname)}`;
 	const key = new Request(url, { method: 'GET' });

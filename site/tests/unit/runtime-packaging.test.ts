@@ -176,6 +176,7 @@ test('runtime packages hidden immutable snapshots, neutral public bootstrap alia
 		schemaVersion: 1,
 		applicationVersion: appVersion,
 		snapshots: packed.snapshots,
+		manifestHtmlKeys: { public: publicEdition.manifestHtmlKey, full: fullEdition.manifestHtmlKey },
 		publicHome: { link: '</_app/immutable/main.js>; rel="modulepreload"' }
 	});
 	const home = `/_content/public/${packed.snapshots.public}/home-${appVersion}`;
@@ -370,6 +371,11 @@ test('content-only changes alter snapshot and affected HTML key without altering
 	expect(second.snapshots.full).not.toBe(first.snapshots.full);
 	expect(second.snapshots.public).toBe(first.snapshots.public);
 	expect(newRouting.htmlKeys['/course/note']).not.toBe(oldRouting.htmlKeys['/course/note']);
+	expect(changed.manifestHtmlKey).not.toBe(fullEdition.manifestHtmlKey);
+	expect(newRouting.htmlKeys['/course/files/note.md']).toBe('manifest');
+	expect(newRouting.htmlKeys['/course/files/note.md']).toBe(
+		oldRouting.htmlKeys['/course/files/note.md']
+	);
 	expect(readFileSync(path.join(output, '_app/immutable/main.js'), 'utf8')).toBe('neutral app');
 });
 
