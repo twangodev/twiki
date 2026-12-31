@@ -6,6 +6,7 @@ import { indexSearch } from './search.js';
 import { prewarmCloudflareEmulator } from './lib/cloudflare-prewarm.js';
 
 export default function () {
+	const staticExport = process.env.VITE_STATIC_EXPORT === 'true';
 	const directory = prepareWranglerPaths(path.resolve(import.meta.dirname, '..'));
 	process.env.WRANGLER_CACHE_DIR ??= path.join(directory, 'cache');
 	const adapter = cloudflare({
@@ -14,6 +15,7 @@ export default function () {
 	return {
 		...adapter,
 		async emulate() {
+			if (staticExport) return {};
 			return prewarmCloudflareEmulator((await adapter.emulate?.()) ?? {});
 		},
 		/** @param {import('@sveltejs/kit').Builder} builder */
@@ -21,7 +23,7 @@ export default function () {
 			const started = performance.now();
 			await adapter.adapt(builder);
 			console.log(`adapter: cloudflare in ${((performance.now() - started) / 1000).toFixed(2)}s`);
-			if (process.env.VITE_STATIC_EXPORT === 'true') {
+			if (staticExport) {
 				await indexSearch(builder.getBuildDirectory('cloudflare'));
 				const shell = path.join(builder.getBuildDirectory('cloudflare'), '_file-browser.html');
 				const fallbackStarted = performance.now();
