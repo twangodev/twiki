@@ -549,7 +549,7 @@ describe('trusted Worker content snapshots', () => {
 				return Response.json(
 					new URL(request.url).pathname === '/_content/current.json'
 						? pointer
-						: { ...routing, htmlKeys: { '/note': key } }
+						: { ...routing, htmlKeys: { '/note': key, '/course/files/readme': 'manifest' } }
 				);
 			}
 		};
@@ -595,6 +595,25 @@ describe('trusted Worker content snapshots', () => {
 			}
 		);
 		expect(renders).toBe(3);
+		key = 'manifest';
+		function listingPointer(snapshot: string, dependency: string) {
+			return {
+				...descriptor,
+				snapshots: { ...descriptor.snapshots, public: snapshot.repeat(64) },
+				manifestHtmlKeys: { public: dependency.repeat(64), full: fullSnapshot }
+			};
+		}
+		pointer = listingPointer('2', '6');
+		await worker.fetch(request, env, background);
+		await Promise.all(pending);
+		pointer = listingPointer('3', '6');
+		await worker.fetch(request, env, background);
+		expect(renders).toBe(4);
+		await worker.fetch(new Request(origin + '/course/files/readme'), env, background);
+		expect(renders).toBe(5);
+		pointer = listingPointer('4', '7');
+		await worker.fetch(request, env, background);
+		expect(renders).toBe(6);
 	});
 });
 

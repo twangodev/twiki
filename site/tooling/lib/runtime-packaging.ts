@@ -19,6 +19,7 @@ import { createContentModel, isLockedPageOutline } from '../../src/lib/server/co
 import {
 	assetUrlPath as urlPath,
 	isPublicApplicationAsset,
+	manifestDependency,
 	publicHomeAssetPath,
 	type ContentContext,
 	type ContentRouting
@@ -48,6 +49,7 @@ export type CapturedEdition = {
 	metadata: string;
 	staticRoot: string;
 	routing: ContentRouting;
+	manifestHtmlKey: string;
 	staticAssets: Record<string, DeploymentAsset>;
 	sources: Record<string, string>;
 	courses?: CoursePackages;
@@ -187,6 +189,7 @@ export function stageRuntimeEdition(
 	const navHash = captureAssetHashes(site, path.join(metadata, 'nav.json')).sha256;
 	const iconHash = captureAssetHashes(site, path.join(metadata, 'file-icons.json')).sha256;
 	const manifestHash = captureAssetHashes(site, path.join(metadata, 'manifest.json')).sha256;
+	const manifestHtmlKey = sha256(JSON.stringify([manifestHash, navHash, iconHash]));
 	const htmlKeys: Record<string, string> = Object.create(null);
 	for (const route of routes) {
 		const slug = model.pageSlugForRoute(route === '/' ? '' : route.slice(1));
@@ -198,7 +201,7 @@ export function stageRuntimeEdition(
 						iconHash
 					])
 				)
-			: sha256(JSON.stringify([manifestHash, navHash, iconHash, route]));
+			: manifestDependency;
 	}
 
 	function withSearch(searchDirectory: string): CapturedEdition {
@@ -221,7 +224,7 @@ export function stageRuntimeEdition(
 			assets: aliases,
 			htmlKeys
 		};
-		return { edition, metadata, staticRoot, routing, staticAssets, sources };
+		return { edition, metadata, staticRoot, routing, manifestHtmlKey, staticAssets, sources };
 	}
 
 	return { withSearch };
@@ -423,6 +426,7 @@ export async function packageRuntime(
 			schemaVersion: 1,
 			applicationVersion,
 			snapshots,
+			manifestHtmlKeys: { public: published.manifestHtmlKey, full: full.manifestHtmlKey },
 			publicHome,
 			...(shardedRouting.length && { shardedRouting }),
 			...(full.courses && { coursePackages: 'per-course' })
