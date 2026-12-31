@@ -2,8 +2,8 @@ import { Resvg } from '@resvg/resvg-js';
 import { expect, test } from 'bun:test';
 import { renderTikz, renderTikzBatch } from '../../tooling/lib/tikz';
 
-test.each([6, 12])('TikZ renders %i rows of labels across multiple pipe writes', (rows) => {
-	const svg = renderTikz(String.raw`\begin{document}
+test.each([6, 12])('TikZ renders %i rows of labels across multiple pipe writes', async (rows) => {
+	const svg = await renderTikz(String.raw`\begin{document}
 \begin{tikzpicture}
 \foreach \i in {1,...,${rows}} \node at (0,\i) {Large diagram with repeated labels};
 \end{tikzpicture}
@@ -27,5 +27,5 @@ ${drawing}`;
 		index: 1,
 		message: expect.stringContaining('Undefined control sequence')
 	});
-	expect(rendered).toEqual([renderTikz(source)]);
+	expect(rendered).toEqual([await renderTikz(source)]);
 });

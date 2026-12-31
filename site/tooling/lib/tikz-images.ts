@@ -22,23 +22,6 @@ export function tikzImages(cache: string, renderer: string, edition?: ContentEdi
 	const images = new Map<string, string>();
 	const pictures = new WeakMap<Root, Picture[]>();
 
-	async function render(batch: Diagram[], signal: AbortSignal) {
-		try {
-			await renderTikzBatch(
-				batch.map((diagram) => diagram.source),
-				(source, svg) => {
-					const key = contentHash(renderer + source);
-					writeCheckedPayload(cache, tikzCacheFile(key), { key, svg });
-					images.set(key, imageUrl(svg));
-				},
-				signal
-			);
-		} catch (error) {
-			const diagram = batch[error instanceof TikzRenderError ? error.index : 0];
-			throw new Error(`${diagram.location}: tikz: ${(error as Error).message}`, { cause: error });
-		}
-	}
-
 	async function prepare(trees: Root[], retained: string[] = []) {
 		const started = performance.now();
 		const keys = new Map<string, string>();
@@ -58,6 +41,24 @@ export function tikzImages(cache: string, renderer: string, edition?: ContentEdi
 			}
 			return key;
 		}
+
+		async function render(batch: Diagram[], signal: AbortSignal) {
+			try {
+				await renderTikzBatch(
+					batch.map((diagram) => diagram.source),
+					(source, svg) => {
+						const key = keys.get(source)!;
+						writeCheckedPayload(cache, tikzCacheFile(key), { key, svg });
+						images.set(key, imageUrl(svg));
+					},
+					{ signal }
+				);
+			} catch (error) {
+				const diagram = batch[error instanceof TikzRenderError ? error.index : 0];
+				throw new Error(`${diagram.location}: tikz: ${(error as Error).message}`, { cause: error });
+			}
+		}
+
 		for (const tree of trees) {
 			const nodes: Picture[] = [];
 			visitElements(tree, (node) => {

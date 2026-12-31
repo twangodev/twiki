@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
@@ -27,22 +27,6 @@ function parseResponse(output: string) {
 	if (!output.startsWith('<svg ') || output.indexOf('\0') !== output.length - 1)
 		throw new Error('TikZ rendering failed');
 	return output.slice(0, -1);
-}
-
-export function renderTikz(source: string): string {
-	const result = spawnSync('node', workerArgs, {
-		input: encodeSource(source),
-		encoding: 'utf8',
-		env: { PATH: process.env.PATH },
-		timeout,
-		killSignal: 'SIGKILL',
-		maxBuffer: maxResponseBytes
-	});
-	if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT')
-		throw new Error(timeoutMessage);
-	if (result.error) throw result.error;
-	if (result.status !== 0) throw new Error(result.stderr.trim() || 'TikZ rendering failed');
-	return parseResponse(result.stdout);
 }
 
 export class TikzRenderError extends Error {
@@ -75,17 +59,35 @@ async function readSvg(reader: AsyncIterator<Buffer>) {
 	}
 }
 
+export async function renderTikz(source: string) {
+	let drawing: string | undefined;
+	await renderTikzBatch(
+		[source],
+		(_, svg) => {
+			drawing = svg;
+		},
+		{ retryOnTimeout: false }
+	);
+	if (!drawing) throw new Error('TikZ rendering failed');
+	return drawing;
+}
+
+interface BatchOptions {
+	signal?: AbortSignal;
+	retryOnTimeout?: boolean;
+}
+
 export async function renderTikzBatch(
 	sources: readonly string[],
 	onRendered: (source: string, svg: string) => void,
-	signal?: AbortSignal
+	{ signal, retryOnTimeout = true }: BatchOptions = {}
 ): Promise<void> {
 	if (sources.length > maxTikzBatchSize) throw new RangeError('TikZ batch exceeds 32 sources');
 	let index = 0;
-	let retry = false;
+	let retrying = false;
 	while (index < sources.length) {
 		signal?.throwIfAborted();
-		const end = retry ? index + 1 : sources.length;
+		const end = retrying ? index + 1 : sources.length;
 		const child = startWorker(index);
 		const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
 		const stop = () => {
@@ -128,11 +130,12 @@ export async function renderTikzBatch(
 				signal?.throwIfAborted();
 				onRendered(sources[index], svg);
 			}
-			retry = false;
+			retrying = false;
 		} catch (error) {
 			signal?.throwIfAborted();
-			if (!timedOut || retry) throw new TikzRenderError(index, timedOut ? timeoutMessage : error);
-			retry = true;
+			if (!timedOut) throw new TikzRenderError(index, error);
+			if (retrying || !retryOnTimeout) throw new TikzRenderError(index, timeoutMessage);
+			retrying = true;
 		} finally {
 			clearTimeout(deadline);
 			signal?.removeEventListener('abort', stop);
