@@ -1,3 +1,4 @@
+import { routePathname, routingShard } from './routing-shards';
 import type { ScopedContent } from './course-packages';
 
 export interface AssetBinding {
@@ -9,6 +10,7 @@ export interface ContentContext {
 	snapshot: string;
 	applicationVersion: string;
 	scope?: ScopedContent;
+	shardedRouting?: boolean;
 }
 
 export interface ContentDescriptor {
@@ -16,6 +18,7 @@ export interface ContentDescriptor {
 	applicationVersion: string;
 	snapshots: Record<ContentContext['edition'], string>;
 	coursePackages?: true | 'per-course';
+	shardedRouting?: ContentContext['edition'][];
 	publicHome?: { link: string | null };
 }
 
@@ -36,6 +39,12 @@ export type RoutingLoadState = 'load' | 'pending' | 'ready';
 interface SnapshotEntry<T> {
 	result: Promise<T>;
 	ready: boolean;
+}
+
+export function isPublicApplicationAsset(pathname: string) {
+	return (
+		pathname.startsWith('/_app/') || pathname.startsWith('/fonts/') || pathname === '/favicon.ico'
+	);
 }
 
 export function assetUrlPath(file: string) {
@@ -83,6 +92,9 @@ export async function contentDescriptor(
 	if (
 		!value ||
 		value.schemaVersion !== 1 ||
+		(value.shardedRouting !== undefined &&
+			(!Array.isArray(value.shardedRouting) ||
+				!value.shardedRouting.every((edition) => edition === 'public' || edition === 'full'))) ||
 		(value.coursePackages !== undefined &&
 			value.coursePackages !== true &&
 			value.coursePackages !== 'per-course') ||
@@ -108,6 +120,7 @@ export function contentContext(
 	return {
 		edition,
 		snapshot: descriptor.snapshots[edition],
+		...(descriptor.shardedRouting?.includes(edition) && { shardedRouting: true }),
 		applicationVersion: descriptor.applicationVersion
 	};
 }
@@ -188,14 +201,31 @@ export function snapshotJsonCache<T>(capacity: number) {
 	};
 }
 
-function parseRouting(input: unknown): ContentRouting {
+function parseRouting(
+	input: unknown,
+	edition: ContentContext['edition'],
+	shard?: string
+): ContentRouting {
+	function acceptsAlias(path: string, target: string) {
+		if (shard && routingShard(routePathname(path)) !== shard) return false;
+		return (
+			edition === 'full' ||
+			target.startsWith('/_published/') ||
+			(path === target && isPublicApplicationAsset(path))
+		);
+	}
 	const value = input as Partial<ContentRouting> | null;
 	if (
 		!value ||
 		value.schemaVersion !== 1 ||
 		!Array.isArray(value.routes) ||
-		!value.routes.every((route) => safePath(route) && !isInternalContentPath(route)) ||
-		!validAssetAliases(value.assets)
+		!value.routes.every(
+			(route) =>
+				safePath(route) &&
+				!isInternalContentPath(route) &&
+				(!shard || routingShard(route) === shard)
+		) ||
+		!validAssetAliases(value.assets, acceptsAlias)
 	)
 		throw new Error('Invalid content routing inventory');
 	if (value.htmlKeys !== undefined) {
@@ -212,15 +242,25 @@ function parseRouting(input: unknown): ContentRouting {
 }
 
 const readRouting = snapshotJsonCache<ContentRouting>(4);
+const readRoutingShard = snapshotJsonCache<ContentRouting>(64);
 
 export function contentRouting(
 	binding: AssetBinding,
 	origin: string,
 	context: ContentContext,
+	route: string,
 	onLookup?: (state: RoutingLoadState) => void
 ): Promise<ContentRouting> {
-	const file = `/_content/${context.edition}/${context.snapshot}/routing.json`;
-	return readRouting(binding, origin, file, parseRouting, onLookup);
+	const root = `/_content/${context.edition}/${context.snapshot}/`;
+	const shard = context.shardedRouting ? routingShard(route) : undefined;
+	const read = shard ? readRoutingShard : readRouting;
+	return read(
+		binding,
+		origin,
+		root + (shard ?? 'routing.json'),
+		(value) => parseRouting(value, context.edition, shard),
+		onLookup
+	);
 }
 
 export interface HtmlCache {

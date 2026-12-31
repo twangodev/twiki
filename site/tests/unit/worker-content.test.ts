@@ -224,9 +224,31 @@ describe('trusted Worker content snapshots', () => {
 		pointer = { ...descriptor, snapshots: { ...descriptor.snapshots, public: 'd'.repeat(64) } };
 		expect((await contentDescriptor(binding, origin)).snapshots.public).toBe('d'.repeat(64));
 		expect(reads).toBe(2);
-		await expect(contentRouting(binding, origin, publicContext)).rejects.toThrow('unavailable');
+		await expect(contentRouting(binding, origin, publicContext, '/note')).rejects.toThrow(
+			'unavailable'
+		);
 		failRouting = false;
-		expect((await contentRouting(binding, origin, publicContext)).routes).toContain('/note');
+		expect((await contentRouting(binding, origin, publicContext, '/note')).routes).toContain(
+			'/note'
+		);
+		const sharded = { ...publicContext, shardedRouting: true };
+		failRouting = true;
+		await expect(contentRouting(binding, origin, sharded, '/note')).rejects.toThrow('unavailable');
+		failRouting = false;
+		await expect(contentRouting(binding, origin, sharded, '/note')).rejects.toThrow(
+			'Invalid content routing'
+		);
+		const index = '/_files/index/math.json';
+		const privateInventory = {
+			async fetch() {
+				return Response.json({ schemaVersion: 1, routes: [], assets: { [index]: index } });
+			}
+		};
+		await expect(contentRouting(privateInventory, origin, sharded, index)).rejects.toThrow(
+			'Invalid content routing'
+		);
+		const full = { ...sharded, edition: 'full' as const, snapshot: fullSnapshot };
+		expect((await contentRouting(privateInventory, origin, full, index)).assets[index]).toBe(index);
 		const malformed: AssetBinding = {
 			async fetch() {
 				return Response.json({
@@ -381,7 +403,7 @@ describe('trusted Worker content snapshots', () => {
 		};
 		const states: RoutingLoadState[] = [];
 		const read = () =>
-			contentRouting(binding, origin, publicContext, (state) => states.push(state));
+			contentRouting(binding, origin, publicContext, '/note', (state) => states.push(state));
 		const first = read();
 		const second = read();
 		expect(states).toEqual(['load', 'pending']);
@@ -503,7 +525,7 @@ describe('trusted Worker content snapshots', () => {
 					return Response.json({ ...routing, htmlKeys });
 				}
 			};
-			await expect(contentRouting(binding, origin, publicContext)).rejects.toThrow(
+			await expect(contentRouting(binding, origin, publicContext, '/note')).rejects.toThrow(
 				'Invalid content routing'
 			);
 		}
@@ -512,9 +534,9 @@ describe('trusted Worker content snapshots', () => {
 				return Response.json({ ...routing, htmlKeys: { '/note': 'd'.repeat(64) } });
 			}
 		};
-		expect((await contentRouting(binding, origin, publicContext)).htmlKeys?.['/note']).toBe(
-			'd'.repeat(64)
-		);
+		expect(
+			(await contentRouting(binding, origin, publicContext, '/note')).htmlKeys?.['/note']
+		).toBe('d'.repeat(64));
 	});
 	test('unchanged route dependencies reuse HTML across snapshots with fresh version headers', async () => {
 		const memory = memoryCache();
