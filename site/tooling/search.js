@@ -2,6 +2,7 @@ import * as pagefind from 'pagefind';
 import path from 'node:path';
 import { lstatSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { isCourseSegment } from '../src/lib/course-paths.js';
 import { fileSearchRecord } from './lib/file-search.js';
 import { noteSearchInput, orderedSearchPages, searchHtmlInputs } from './lib/search-inputs.js';
 import { indexDirectoryRoutes } from './lib/pagefind-directory.js';
@@ -114,10 +115,7 @@ function courseSearchInputs({ course, output, pageFiles }) {
 	const metadata = path.resolve(output, '../../..');
 	const scoped = path.join(metadata, 'courses', course);
 	if (
-		!course ||
-		course === '.' ||
-		course === '..' ||
-		/[\\/%?#]/.test(course) ||
+		!isCourseSegment(course) ||
 		!metadata.startsWith(path.resolve('build') + path.sep) ||
 		output !== path.join(scoped, 'pagefind')
 	)

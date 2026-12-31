@@ -1,4 +1,4 @@
-import { fileIndexUrl } from '../src/lib/files';
+import { courseRouteMatcher, fileIndexUrl, isCourseSegment } from '../src/lib/course-paths.js';
 import { textExportUrl } from '../src/lib/text-exports';
 import {
 	assetUrlPath,
@@ -24,10 +24,6 @@ export type CourseCatalog = Record<string, Pick<CoursePackage, 'title'>>;
 export interface ScopedContent {
 	courses: CoursePackages;
 	full: string;
-}
-
-export function isCourseSegment(course: string) {
-	return !!course && course !== '.' && course !== '..' && !/[\\/%?#]/.test(course);
 }
 
 export function coursePackageFile(course: string) {
@@ -81,7 +77,6 @@ function courseAssetAliases(course: string) {
 
 function parsePackage(course: string, input: unknown): CoursePackage {
 	const data = input as Partial<CoursePackage> | null;
-	const root = '/' + encodeURIComponent(course);
 	if (
 		!data ||
 		typeof data.title !== 'string' ||
@@ -91,9 +86,7 @@ function parsePackage(course: string, input: unknown): CoursePackage {
 			([slug, variant]) => slug.startsWith(course + '/') && typeof variant === 'boolean'
 		) ||
 		!Array.isArray(data.routes) ||
-		!data.routes.every(
-			(route) => typeof route === 'string' && (route === root || route.startsWith(root + '/'))
-		) ||
+		!data.routes.every(courseRouteMatcher(course)) ||
 		!validAssetAliases(data.assets, courseAssetAliases(course))
 	)
 		throw new Error('Invalid course package');

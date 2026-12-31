@@ -193,13 +193,20 @@ export function joinSegments(...args: string[]): string {
 	return joined;
 }
 
-export function getAllSegmentPrefixes(tags: string): string[] {
-	const segments = tags.split('/');
+export function getAllSegmentPrefixes(path: string): string[] {
+	const segments = path.split('/');
 	const results: string[] = [];
 	for (let i = 0; i < segments.length; i++) {
 		results.push(segments.slice(0, i + 1).join('/'));
 	}
 	return results;
+}
+
+export function fileCatalogPaths(files: readonly { path: string }[]) {
+	const paths = new Set(['']);
+	for (const file of files)
+		for (const prefix of getAllSegmentPrefixes(file.path)) paths.add(prefix);
+	return [...paths];
 }
 
 export interface TransformOptions {
