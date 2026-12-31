@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
 	cachedHtml,
+	contentContext,
 	contentDescriptor,
 	contentRouting,
 	isInternalContentPath,
@@ -231,7 +232,8 @@ describe('trusted Worker content snapshots', () => {
 		expect((await contentRouting(binding, origin, publicContext, '/note')).routes).toContain(
 			'/note'
 		);
-		const sharded = { ...publicContext, shardedRouting: true };
+		const sharded = contentContext({ ...descriptor, shardedRouting: ['public'] }, 'public');
+		expect(sharded.routingLayout).toBe('path');
 		failRouting = true;
 		await expect(contentRouting(binding, origin, sharded, '/note')).rejects.toThrow('unavailable');
 		failRouting = false;
