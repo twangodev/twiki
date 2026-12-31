@@ -5,6 +5,7 @@ import { serveMcp } from './mcp';
 import type { AuthEnv } from './auth';
 import { coursePackages, coursePackagePath, type ScopedContent } from './course-packages';
 import { isFileBrowserPath, publicResponse } from './publication';
+import { routePathname } from './routing-shards';
 import { createServerTiming } from './server-timing';
 import {
 	cachedHtml,
@@ -143,10 +144,12 @@ export function createContentWorker(
 				}
 				const endRouting = timing?.start('twiki-routing');
 				let routingState: RoutingLoadState | undefined;
+				const routePath = routePathname(url.pathname);
 				const routing = await contentRouting(
 					env.ASSETS,
 					url.origin,
 					context,
+					routePath,
 					endRouting
 						? (state) => {
 								routingState = state;
@@ -154,9 +157,6 @@ export function createContentWorker(
 						: undefined
 				);
 				endRouting?.(routingState);
-				const routePath = url.pathname.endsWith('/__data.json')
-					? url.pathname.slice(0, -'/__data.json'.length) || '/'
-					: url.pathname.replace(/\/$/, '') || '/';
 				let route = routing.routes.includes(routePath);
 				let target = Object.hasOwn(routing.assets, url.pathname)
 					? routing.assets[url.pathname]

@@ -15,6 +15,8 @@ import { sha256 } from '../../tooling/lib/deployment-config';
 import { captureCoursePackages, type CourseSearchPlan } from '../../tooling/lib/course-packaging';
 import { siteDefaults } from '../../tooling/lib/project-schema';
 import { courseCatalog, coursePackages } from '../../worker/course-packages';
+import { createContentWorker, type RuntimeEnv } from '../../worker/runtime';
+import { routingShard, routingShardFiles } from '../../worker/routing-shards';
 
 const roots: string[] = [];
 const appVersion = 'a'.repeat(64);
@@ -290,6 +292,54 @@ test('identical runtime files share storage without adding logical routes or exp
 		expect(existsSync(path.join(output, file))).toBe(false);
 	}
 	expect(inventory.assets[fullRoot + 'courses/third/pagefind/' + fragment]).toBeDefined();
+});
+
+test('one changed route replaces one shard and the Worker reads only the requested partition', async () => {
+	const { site, output, appInventory } = fixture();
+	const published = edition(site, 'public');
+	const full = edition(site, 'full');
+	const route = '/course/note';
+	published.routing.routes.push(...Array.from({ length: 4096 }, (_, i) => '/notes/' + i));
+	published.routing.assets['/static/__data.json'] = '/_published/pagefind/index.js';
+	const pack = () => packageRuntime(site, output, appVersion, [published, full], appInventory);
+	const first = await pack();
+	const requests: string[] = [];
+	const origin = 'https://site.test';
+	const env = {
+		ORIGIN: origin,
+		AUTH_MODE: 'none',
+		ASSETS: {
+			async fetch(request: Request) {
+				const pathname = new URL(request.url).pathname;
+				if (pathname.includes('/routing/')) requests.push(pathname);
+				return new Response(readFileSync(path.join(output, pathname)));
+			}
+		}
+	} as unknown as RuntimeEnv;
+	const worker = createContentWorker({
+		async fetch() {
+			return new Response('rendered');
+		}
+	});
+	const fetch = (pathname: string) =>
+		worker.fetch(new Request(origin + pathname), env, { waitUntil() {} });
+	const file = (snapshot: string, name: string) => `/_content/public/${snapshot}/${name}`;
+	expect(await (await fetch(route + '/__data.json')).text()).toBe('rendered');
+	expect(await (await fetch(route + '/')).text()).toBe('rendered');
+	expect(requests).toEqual([file(first.snapshots.public, routingShard(route))]);
+	expect(await (await fetch('/static/__data.json')).text()).toBe('search public');
+	expect((await fetch('/unlisted')).status).toBe(404);
+	published.routing.htmlKeys![route] = 'e'.repeat(64);
+	const second = await pack();
+	expect(second.snapshots.full).toBe(first.snapshots.full);
+	const changed = routingShardFiles().filter(
+		(name) =>
+			first.inventory.assets[file(first.snapshots.public, name)].hash !==
+			second.inventory.assets[file(second.snapshots.public, name)].hash
+	);
+	expect(changed).toEqual([routingShard(route)]);
+	expect((await fetch(route)).status).toBe(200);
+	expect(requests.at(-1)).toBe(file(second.snapshots.public, routingShard(route)));
 });
 
 test('content-only changes alter snapshot and affected HTML key without altering the application bytes', async () => {

@@ -4,7 +4,7 @@ import { isCourse } from '../../src/lib/course-navigation';
 import { textExportUrl } from '../../src/lib/text-exports';
 import { fileRoute, type CourseFile } from '../../src/lib/files';
 import type { ContentManifest, NavNode, PageDoc } from '../../src/lib/types';
-import { assetUrlPath as urlPath, type ContentRouting } from '../../worker/content-runtime';
+import { assetUrlPath as urlPath } from '../../worker/content-runtime';
 import { isCourseSegment, type CoursePackages } from '../../worker/course-packages';
 import type { CapturedEdition } from './runtime-packaging';
 import type { SiteMetadata } from './project-schema';
@@ -28,7 +28,7 @@ export function captureCoursePackages(
 	navigation: SiteMetadata['navigation']
 ) {
 	const manifest = read<ContentManifest>(path.join(full.metadata, 'manifest.json'));
-	const routing = read<ContentRouting>(path.join(full.metadata, 'routing.json'));
+	const { routing } = full;
 	const nav = read<NavNode[]>(path.join(full.metadata, 'nav.json'));
 	const variants = new Set(read<string[]>(path.join(scopedBodies, 'variants.json')));
 	const packages: CoursePackages = Object.create(null);

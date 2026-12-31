@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { PageDoc } from '../../src/lib/types';
-import { searchTerms, termShard, type NoteIndex, type TermIndex } from '../../worker/mcp-search';
+import { searchTerms, type NoteIndex, type TermIndex } from '../../worker/mcp-search';
+import { shardIndex } from '../../worker/shard-index';
 
 const targetMatchesPerShard = 100_000;
 
@@ -29,7 +30,7 @@ export class McpIndexBuilder {
 		const index: NoteIndex = { slugs: this.slugs, shards };
 		writeFileSync(path.join(directory, 'index.json'), JSON.stringify(index));
 		const files: TermIndex[] = Array.from({ length: shards }, () => Object.create(null));
-		for (const [term, ids] of this.terms) files[termShard(term, shards)][term] = ids;
+		for (const [term, ids] of this.terms) files[shardIndex(term, shards)][term] = ids;
 		for (const [shard, terms] of files.entries())
 			writeFileSync(path.join(directory, shard + '.json'), JSON.stringify(terms));
 	}

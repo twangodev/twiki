@@ -18,6 +18,7 @@ import { fileRoute } from '../../src/lib/files';
 import { createContentModel, isLockedPageOutline } from '../../src/lib/server/content-model';
 import {
 	assetUrlPath as urlPath,
+	isPublicApplicationAsset,
 	publicHomeAssetPath,
 	type ContentContext,
 	type ContentRouting
@@ -29,6 +30,7 @@ import {
 	type CoursePackages
 } from '../../worker/course-packages';
 import { captureAssetHashes } from './asset-hash-cache';
+import { partitionRouting } from './routing-packaging';
 import { McpIndexBuilder } from './mcp-index';
 import { sha256 } from './deployment-config';
 import {
@@ -45,7 +47,7 @@ export type CapturedEdition = {
 	edition: RuntimeEdition;
 	metadata: string;
 	staticRoot: string;
-	routes: string[];
+	routing: ContentRouting;
 	staticAssets: Record<string, DeploymentAsset>;
 	sources: Record<string, string>;
 	courses?: CoursePackages;
@@ -213,12 +215,13 @@ export function stageRuntimeEdition(
 			if (!target) throw new Error('Runtime HTML asset is missing');
 			aliases[urlPath(name)] = target;
 		}
-		const sortedRoutes = [...routes].sort();
-		writeFileSync(
-			path.join(metadata, 'routing.json'),
-			JSON.stringify({ schemaVersion: 1, routes: sortedRoutes, assets: aliases, htmlKeys })
-		);
-		return { edition, metadata, staticRoot, routes: sortedRoutes, staticAssets, sources };
+		const routing: ContentRouting = {
+			schemaVersion: 1,
+			routes: [...routes].sort(),
+			assets: aliases,
+			htmlKeys
+		};
+		return { edition, metadata, staticRoot, routing, staticAssets, sources };
 	}
 
 	return { withSearch };
@@ -334,15 +337,14 @@ export async function packageRuntime(
 	for (const [name, value] of Object.entries(appInventory.assets))
 		ownership[name] = { owner: 'application', sha256: value.sha256, size: value.size };
 	const snapshots = { public: '', full: '' };
+	const shardedRouting: RuntimeEdition[] = [];
 	const stored = new Map<string, string>();
 	for (const edition of [published, full]) {
-		const routeFile = ownedFile(edition.metadata, 'routing.json');
-		const routing: ContentRouting = JSON.parse(readFileSync(routeFile, 'utf8'));
+		const routing = { ...edition.routing, assets: { ...edition.routing.assets } };
 		const staticAssets = routeStaticAssets(edition, routing, stored);
 		if (edition.edition === 'public') {
 			for (const [name, value] of Object.entries(appInventory.assets)) {
-				if (!name.startsWith('/_app/') && !name.startsWith('/fonts/') && name !== '/favicon.ico')
-					continue;
+				if (!isPublicApplicationAsset(name)) continue;
 				const key = urlPath(name.slice(1));
 				const inherited = edition.staticAssets[name.slice(1)];
 				if (inherited && (inherited.sha256 !== value.sha256 || inherited.size !== value.size))
@@ -350,8 +352,10 @@ export async function packageRuntime(
 				routing.assets[key] = key;
 			}
 		}
-		writeFileSync(routeFile, JSON.stringify(routing));
 		const metadata = snapshotMetadata(site, edition.metadata);
+		const partitions = partitionRouting(routing);
+		if (partitions.sharded) shardedRouting.push(edition.edition);
+		for (const [name, partition] of partitions.files) metadata.addJson(name, partition);
 		let sharedSearch: Set<string> | undefined;
 		if (edition === full && full.courses) {
 			sharedSearch = routeCourseAssets(full.courses, metadata.assets, routing, stored);
@@ -420,6 +424,7 @@ export async function packageRuntime(
 			applicationVersion,
 			snapshots,
 			publicHome,
+			...(shardedRouting.length && { shardedRouting }),
 			...(full.courses && { coursePackages: 'per-course' })
 		})
 	);
@@ -448,7 +453,7 @@ export async function packageRuntime(
 		snapshots,
 		provenance,
 		inventory,
-		publicRoutes: published.routes.length
+		publicRoutes: published.routing.routes.length
 	};
 }
 

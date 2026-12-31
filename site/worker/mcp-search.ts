@@ -1,3 +1,4 @@
+import { shardIndex } from './shard-index';
 import type { AssetBinding } from './content-runtime';
 
 export interface NoteIndex {
@@ -19,16 +20,10 @@ export function searchTerms(text: string) {
 	return terms;
 }
 
-export function termShard(word: string, shards: number) {
-	let hash = 0;
-	for (let i = 0; i < word.length; i++) hash = (Math.imul(hash, 31) + word.charCodeAt(i)) >>> 0;
-	return hash % shards;
-}
-
 function queryByShard(query: string, shards: number) {
 	const groups = new Map<number, string[]>();
 	for (const term of [...searchTerms(query)].slice(0, maxQueryTerms)) {
-		const shard = termShard(term, shards);
+		const shard = shardIndex(term, shards);
 		const group = groups.get(shard) ?? [];
 		group.push(term);
 		groups.set(shard, group);
