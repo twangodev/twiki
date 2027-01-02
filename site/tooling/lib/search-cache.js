@@ -5,7 +5,6 @@ import {
 	mkdtempSync,
 	readFileSync,
 	readdirSync,
-	realpathSync,
 	renameSync,
 	rmSync,
 	writeFileSync
@@ -19,11 +18,12 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
  * identify the complete index. Neither checkout paths nor filesystem timestamps
  * participate. Edition is explicit even when two tiny fixtures happen to match.
  * Hash each submission separately so the entire index never has to fit in one string.
- * @param {{html: Iterable<import('pagefind').HTMLFile>; records: Iterable<import('pagefind').CustomRecord>; pagefindVersion: string; edition: string}} input
+ * @param {{html: Iterable<import('pagefind').HTMLFile>; records: Iterable<import('pagefind').CustomRecord>; pagefindVersion: string; edition: string; course?: string}} input
  */
-export function searchInputKey({ html, records, pagefindVersion, edition }) {
+export function searchInputKey({ html, records, pagefindVersion, edition, course }) {
 	const hash = createHash('sha256');
 	hash.update(JSON.stringify(['pagefind-inputs-v2', edition, pagefindVersion]));
+	if (course !== undefined) hash.update(JSON.stringify(['course', course]));
 	for (const page of html) hash.update(JSON.stringify(['html', page]));
 	for (const record of records) hash.update(JSON.stringify(['record', record]));
 	return hash.digest('hex');
@@ -36,6 +36,19 @@ function safePath(file) {
 		/^[\w.-]+(?:\/[\w.-]+)*$/.test(file) &&
 		file.split('/').every((segment) => segment !== '.' && segment !== '..')
 	);
+}
+
+/** @param {string} directory */
+function ownedDirectory(directory) {
+	const absolute = path.resolve(directory);
+	let current = path.parse(absolute).root;
+	for (const part of absolute.slice(current.length).split(path.sep)) {
+		current = path.join(current, part);
+		const info = lstatSync(current, { throwIfNoEntry: false });
+		if (!info) break;
+		if (!info.isDirectory()) throw new Error('Redirected search directory');
+	}
+	return absolute;
 }
 
 /** @param {string} root */
@@ -56,18 +69,12 @@ function filesIn(root) {
 	return files.sort();
 }
 
-/** Copy a fully validated generation into a clean directory. Validate before
- * replacing any output so a corrupt/missing cache cannot leave a partial index.
- * @param {string} cache @param {string} output @param {string} key @param {string} edition
- */
-export function restoreSearchCache(cache, output, key, edition) {
-	/** @type {string | undefined} */
-	let temporary;
+/** @param {string} cache @param {string} key @param {string} edition */
+function readSearchCache(cache, key, edition) {
 	try {
-		const root = realpathSync(cache);
+		const root = ownedDirectory(cache);
 		const manifestPath = path.join(root, 'manifest.json');
-		if (!lstatSync(manifestPath).isFile() || realpathSync(manifestPath) !== manifestPath)
-			return false;
+		if (!lstatSync(manifestPath).isFile()) return false;
 		const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 		if (
 			manifest.version !== 1 ||
@@ -81,6 +88,7 @@ export function restoreSearchCache(cache, output, key, edition) {
 			return false;
 		/** @type {Map<string, Buffer>} */
 		const verified = new Map();
+		const directories = new Set();
 		let total = 0;
 		for (const file of manifest.files) {
 			if (
@@ -95,14 +103,51 @@ export function restoreSearchCache(cache, output, key, edition) {
 			total += file.bytes;
 			if (total > 512 * 1024 * 1024) return false;
 			const source = path.join(root, 'files', file.path);
+			const directory = path.dirname(source);
+			if (!directories.has(directory)) directories.add(ownedDirectory(directory));
 			const stat = lstatSync(source);
-			if (!stat.isFile() || stat.size !== file.bytes || realpathSync(source) !== source)
-				return false;
+			if (!stat.isFile() || stat.size !== file.bytes) return false;
 			const bytes = readFileSync(source);
 			if (digest(bytes) !== file.sha256) return false;
 			verified.set(file.path, bytes);
 		}
 		if (!verified.has('pagefind.js') || !verified.has('pagefind-entry.json')) return false;
+		return verified;
+	} catch {
+		return false;
+	}
+}
+
+/** @param {string} edition @param {string} key @param {Iterable<string>} files */
+function generationFiles(edition, key, files) {
+	const relative = `search/${edition}/${key}`;
+	return [`${relative}/manifest.json`, ...Array.from(files, (file) => `${relative}/files/${file}`)];
+}
+
+/** @param {string} cacheRoot @param {unknown} keys */
+export function courseSearchCacheFiles(cacheRoot, keys) {
+	if (!Array.isArray(keys)) return;
+	return keys.flatMap((key) => {
+		if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key))
+			throw new Error('Invalid course search cache key');
+		const files = readSearchCache(path.join(cacheRoot, 'search/courses', key), key, 'courses');
+		return files ? generationFiles('courses', key, files.keys()) : [];
+	});
+}
+
+/** Copy a fully validated generation into a clean directory. Validate before
+ * replacing any output so a corrupt/missing cache cannot leave a partial index.
+ * @param {string | undefined} cache @param {string} output @param {string} key @param {string} edition
+ * @param {string[]} [selected]
+ */
+export function restoreSearchCache(cache, output, key, edition, selected) {
+	output = ownedDirectory(output);
+	if (!cache) return false;
+	const verified = readSearchCache(cache, key, edition);
+	if (!verified) return false;
+	/** @type {string | undefined} */
+	let temporary;
+	try {
 		mkdirSync(path.dirname(output), { recursive: true });
 		temporary = mkdtempSync(`${output}.tmp-`);
 		for (const [file, bytes] of verified) {
@@ -112,6 +157,7 @@ export function restoreSearchCache(cache, output, key, edition) {
 		rmSync(output, { recursive: true, force: true });
 		renameSync(temporary, output);
 		temporary = undefined;
+		if (selected) selected.push(...generationFiles(edition, key, verified.keys()));
 		return true;
 	} catch {
 		return false;
@@ -125,11 +171,13 @@ export function restoreSearchCache(cache, output, key, edition) {
  * @param {string} cacheRoot @param {string} output @param {string} key @param {string} edition
  */
 export function saveSearchCache(cacheRoot, output, key, edition) {
-	const relative = `search/${edition}/${key}`;
-	const cache = path.join(cacheRoot, relative);
+	if (!/^[\w-]+$/.test(edition) || !/^[a-f0-9]{64}$/.test(key))
+		throw new Error('Invalid search cache path');
+	output = ownedDirectory(output);
 	const files = filesIn(output);
 	if (!files.includes('pagefind.js') || !files.includes('pagefind-entry.json'))
 		throw new Error('Incomplete Pagefind output');
+	const cache = ownedDirectory(path.join(cacheRoot, 'search', edition, key));
 	mkdirSync(path.dirname(cache), { recursive: true });
 	const temporary = mkdtempSync(`${cache}.tmp-`);
 	try {
@@ -150,7 +198,7 @@ export function saveSearchCache(cacheRoot, output, key, edition) {
 		);
 		rmSync(cache, { recursive: true, force: true });
 		renameSync(temporary, cache);
-		return [`${relative}/manifest.json`, ...files.map((file) => `${relative}/files/${file}`)];
+		return generationFiles(edition, key, files);
 	} finally {
 		rmSync(temporary, { recursive: true, force: true });
 	}
@@ -158,13 +206,27 @@ export function saveSearchCache(cacheRoot, output, key, edition) {
 
 /** @param {string} cacheRoot @param {string} edition @param {string[]} files */
 export function selectSearchCache(cacheRoot, edition, files) {
-	mkdirSync(cacheRoot, { recursive: true });
-	const target = path.join(cacheRoot, `search-current-${edition}.json`);
-	const temporary = `${target}.tmp-${process.pid}`;
+	if (!/^[\w-]+$/.test(edition)) return;
+	const selection = JSON.stringify(files);
 	try {
-		writeFileSync(temporary, JSON.stringify(files));
-		renameSync(temporary, target);
-	} finally {
-		rmSync(temporary, { force: true });
+		const root = ownedDirectory(cacheRoot);
+		mkdirSync(root, { recursive: true });
+		const target = path.join(root, `search-current-${edition}.json`);
+		const existing = lstatSync(target, { throwIfNoEntry: false });
+		if (existing && !existing.isFile()) return;
+		/** @type {string | undefined} */
+		let temporary;
+		try {
+			temporary = mkdtempSync(`${target}.tmp-`);
+			const file = path.join(temporary, 'current.json');
+			writeFileSync(file, selection, { flag: 'wx' });
+			renameSync(file, target);
+		} catch {
+			if (existing) rmSync(target, { force: true });
+		} finally {
+			if (temporary) rmSync(temporary, { recursive: true, force: true });
+		}
+	} catch {
+		return;
 	}
 }
