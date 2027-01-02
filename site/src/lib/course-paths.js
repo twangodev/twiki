@@ -25,6 +25,10 @@ export function courseRouteMatcher(course) {
 		roots.some((root) => route === root || route.startsWith(root + '/'));
 }
 
+export function isFileBrowserPath(pathname) {
+	return /^\/[^/]+\/files(?:\/|$)/.test(pathname);
+}
+
 export function fileRoute(course, path = '') {
 	const root = '/' + encodeURIComponent(course) + '/files';
 	return path ? root + encodedPath(path) : root;

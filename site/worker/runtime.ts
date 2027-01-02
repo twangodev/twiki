@@ -4,7 +4,8 @@ import { mcpPath } from './mcp-config';
 import { serveMcp } from './mcp';
 import type { AuthEnv } from './auth';
 import { coursePackages, coursePackagePath, type ScopedContent } from './course-packages';
-import { isFileBrowserPath, publicResponse } from './publication';
+import { isFileBrowserPath } from '../src/lib/course-paths.js';
+import { publicResponse } from './publication';
 import { routePathname } from './routing-shards';
 import { createServerTiming } from './server-timing';
 import {
