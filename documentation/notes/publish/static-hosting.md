@@ -44,8 +44,13 @@ Upload the contents of `build/twiki/output/` to the root of your host.
 The `twiki deploy` command only uploads [[publish/cloudflare|Cloudflare builds]].
 
 Configure your host to serve HTML pages without the `.html` extension.
-If you use **Files**, rewrite `/<section>/files` and `/<section>/files/*` to `/_file-browser.html`.
+If you use **Files**, serve existing files first. Then apply these rewrites in order.
+
+1. Rewrite `/<section>/files/*/__data.json` and `/<section>/files/*.html__data.json` to `/<section>/files/__data.json`. Match nested paths in both rules so the browser can load the section’s navigation data.
+2. Rewrite `/<section>/files` and `/<section>/files/*` to `/_file-browser.html`.
+
 Keep the requested URL in the browser. The file browser uses it to select the file.
+Open a nested file directly to check that it loads.
 
 Open a nested page such as `/publish/release` directly.
 Check that an unknown path returns HTTP 404.

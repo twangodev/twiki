@@ -2,8 +2,6 @@ import { error } from '@sveltejs/kit';
 import { directoryEntries, fileIndexUrl, fileTree, type CourseFile } from '$lib/files';
 import type { PageLoad } from './$types';
 
-// File routes share a static shell; only their catalog and selected assets are loaded.
-export const prerender = false;
 export const ssr = false;
 
 export const load: PageLoad = async ({ params, fetch, depends }) => {

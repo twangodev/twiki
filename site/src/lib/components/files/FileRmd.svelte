@@ -24,19 +24,19 @@
 	let loaded = $state(false);
 	let runtime: WebR | undefined;
 	let runtimeReady = false;
-	let generation = 0;
-	const abort = new AbortController();
+	let session = new AbortController();
+	const worksheet = new AbortController();
 	const button =
 		'rounded border border-border px-3 py-1.5 text-xs hover:bg-surface disabled:opacity-50';
 
 	onMount(() => {
 		void (async () => {
 			try {
-				const response = await fetch(url, { signal: abort.signal });
+				const response = await fetch(url, { signal: worksheet.signal });
 				if (!response.ok) throw new Error(`Worksheet unavailable (${response.status})`);
 				const source = await response.text();
 				const parsed = await parseRmd(source, course, path, files);
-				if (abort.signal.aborted) return;
+				if (worksheet.signal.aborted) return;
 				onload(source);
 				title = parsed.title;
 				blocks = parsed.blocks;
@@ -44,21 +44,18 @@
 				status =
 					'Run chunks in order, or run the whole worksheet. Edits last until you leave this view.';
 			} catch (error) {
-				if (!abort.signal.aborted) status = String(error);
+				if (!worksheet.signal.aborted) status = String(error);
 			}
 		})();
 		return () => {
-			abort.abort();
-			generation++;
-			runtime?.close();
+			worksheet.abort();
+			stopSession();
 		};
 	});
 
 	function reset() {
-		generation++;
-		runtime?.close();
-		runtime = undefined;
-		runtimeReady = false;
+		stopSession();
+		session = new AbortController();
 		busy = false;
 		for (const block of blocks) {
 			block.output = '';
@@ -68,37 +65,50 @@
 		status = 'R session reset. Run the worksheet to start again.';
 	}
 
-	async function start(ticket: number) {
+	function stopSession() {
+		session.abort();
+		runtime?.close();
+		runtime = undefined;
+		runtimeReady = false;
+	}
+
+	async function loadWorksheetData(r: WebR, signal: AbortSignal) {
+		const directory = path.slice(0, path.lastIndexOf('/') + 1);
+		for (const file of files) {
+			if (file.locked || !file.download || !file.path.startsWith(directory)) continue;
+			const name = file.path.slice(directory.length);
+			if (!/^[^/]+\.(csv|tsv|txt|rds|rda|rdata)$/i.test(name)) continue;
+			const response = await fetch(file.download, { signal });
+			if (!response.ok) throw new Error(`Could not load ${file.path} (${response.status})`);
+			const bytes = new Uint8Array(await response.arrayBuffer());
+			signal.throwIfAborted();
+			await r.FS.writeFile(`/home/web_user/${name}`, bytes);
+		}
+	}
+
+	async function getOrStartRuntime(signal: AbortSignal) {
 		if (runtime) return runtime;
 		status = 'Loading R… The first run downloads the runtime.';
 		const { WebR, ChannelType } = await import('webr');
-		if (ticket !== generation) throw new Error('Session reset');
+		signal.throwIfAborted();
 		const r = new WebR({
-			baseUrl: 'https://webr.r-wasm.org/v0.5.8/',
 			channelType: ChannelType.PostMessage
 		});
 		runtime = r;
-		await r.init();
+		try {
+			await r.init();
+		} finally {
+			if (signal.aborted) r.close();
+		}
+		signal.throwIfAborted();
 		await r.evalRVoid('options(max.print=1000)');
+		signal.throwIfAborted();
 		if (blocks.some((b) => b.kind === 'r' && /\bknitr::/.test(b.code))) {
 			status = 'Loading knitr…';
 			await r.installPackages(['knitr']);
 		}
-		const directory = path.split('/').slice(0, -1).join('/');
-		for (const file of files.filter(
-			(f) =>
-				!f.locked &&
-				f.download &&
-				/\.(csv|tsv|txt|rds|rda|rdata)$/i.test(f.path) &&
-				f.path.split('/').slice(0, -1).join('/') === directory
-		)) {
-			const response = await fetch(file.download!, { signal: abort.signal });
-			if (!response.ok) throw new Error(`Could not load ${file.path} (${response.status})`);
-			await r.FS.writeFile(
-				`/home/web_user/${file.path.split('/').at(-1)}`,
-				new Uint8Array(await response.arrayBuffer())
-			);
-		}
+		await loadWorksheetData(r, signal);
+		signal.throwIfAborted();
 		runtimeReady = true;
 		return r;
 	}
@@ -106,14 +116,14 @@
 	async function run(selected?: Block) {
 		if (busy) return;
 		busy = true;
-		const ticket = generation;
+		const { signal } = session;
 		try {
-			const r = await start(ticket);
-			if (ticket !== generation) return;
+			const r = await getOrStartRuntime(signal);
+			if (signal.aborted) return;
 			const shelter = await new r.Shelter();
 			try {
 				for (const block of selected ? [selected] : blocks) {
-					if (ticket !== generation) return;
+					if (signal.aborted) return;
 					if (block.kind !== 'r' || (!selected && !block.evaluate)) continue;
 					status = `Running ${block.label}…`;
 					block.done = false;
@@ -124,7 +134,7 @@
 						captureGraphics: true
 					});
 					try {
-						if (ticket !== generation) return;
+						if (signal.aborted) return;
 						block.output = result.output
 							.map((o) =>
 								typeof o.data === 'string' ? o.data : (o.data?.message ?? String(o.data))
@@ -145,12 +155,12 @@
 					}
 					await shelter.purge();
 				}
-				status = 'Finished. R runs locally in your browser.';
+				if (!signal.aborted) status = 'Finished. R runs locally in your browser.';
 			} finally {
-				if (ticket === generation) await shelter.purge();
+				if (!signal.aborted) await shelter.purge();
 			}
 		} catch (error) {
-			if (ticket === generation) {
+			if (!signal.aborted) {
 				status = String(error);
 				if (!runtimeReady) {
 					runtime?.close();
@@ -158,7 +168,7 @@
 				}
 			}
 		} finally {
-			if (ticket === generation) busy = false;
+			if (!signal.aborted) busy = false;
 		}
 	}
 </script>
@@ -167,9 +177,9 @@
 	<div class="mx-auto max-w-3xl">
 		<div class="mb-5 flex flex-wrap gap-2">
 			<button class={button} disabled={!loaded || busy} onclick={() => run()}>Run all</button>
-			<button class={button} disabled={!loaded} onclick={reset}
-				>{busy ? 'Stop and reset' : 'Reset session'}</button
-			>
+			<button class={button} disabled={!loaded} onclick={reset}>
+				{busy ? 'Stop and reset' : 'Reset session'}
+			</button>
 		</div>
 		<p class="mb-6 text-sm text-muted" role="status">{status}</p>
 		<h1 class="mb-6 text-2xl font-semibold">{title}</h1>
@@ -179,17 +189,16 @@
 			{:else}
 				<section class="my-5 min-w-0 rounded border border-border" aria-label={block.label}>
 					<details open={block.show}>
-						<summary class="cursor-pointer px-3 py-2 text-xs text-muted"
-							>{block.label}{!block.evaluate ? ' · skipped by Run all' : ''}</summary
-						>
+						<summary class="cursor-pointer px-3 py-2 text-xs text-muted">
+							{block.label}{!block.evaluate ? ' · skipped by Run all' : ''}
+						</summary>
 						<textarea
 							class="block w-full resize-y bg-surface p-3 font-mono text-sm"
 							aria-label={`R code ${index}`}
 							bind:value={block.code}
 							rows={Math.min(18, Math.max(3, block.code.split('\n').length))}
 							spellcheck="false"
-							disabled={busy}
-						></textarea>
+							disabled={busy}></textarea>
 					</details>
 					<div class="flex items-center gap-3 px-3 py-2">
 						<button class={button} disabled={busy} onclick={() => run(block)}>Run chunk</button>
