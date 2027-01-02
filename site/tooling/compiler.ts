@@ -32,12 +32,6 @@ import { toString as mdastToString } from 'mdast-util-to-string';
 import { toString as hastToString } from 'hast-util-to-string';
 import { toHtml } from 'hast-util-to-html';
 import Slugger from 'github-slugger';
-import {
-	bundledLanguagesInfo,
-	createHighlighter,
-	type BundledLanguage,
-	type Highlighter
-} from 'shiki';
 import type { Code, Root as MdRoot } from 'mdast';
 import type { Element, ElementContent, Root as HtmlRoot, RootContent } from 'hast';
 
@@ -86,6 +80,7 @@ import {
 import { contentSourceReader } from './lib/content-source';
 import { renderTikz } from './lib/tikz';
 import { renderClipboardMarkdown } from './lib/clipboard-markdown';
+import { createCodeHighlightSession, resolveFenceLanguage } from './lib/code-highlight.ts';
 import {
 	cachedTikz,
 	contentHash,
@@ -100,11 +95,10 @@ import {
 	type ContentBody,
 	type ContentCacheIndex,
 	type ContentCachePage,
-	type ContentSummary
+	type ContentSummary,
+	type ParseDiagnostics,
+	validParseDiagnostics
 } from './lib/content-cache';
-
-// A dev worker owns this for its lifetime; production builds dispose their own instance.
-let developmentHighlighter: Promise<Highlighter> | undefined;
 
 interface SourceFile {
 	rel: string; // path relative to content/
@@ -264,97 +258,14 @@ export async function compileContent(
 		tree: HtmlRoot;
 	}
 
-	let highlighter: Highlighter | undefined;
-	const SHIKI_LANGS = [
-		'asm',
-		'bash',
-		'c',
-		'console',
-		'cpp',
-		'csharp',
-		'css',
-		'csv',
-		'diff',
-		'dockerfile',
-		'go',
-		'html',
-		'ini',
-		'java',
-		'javascript',
-		'json',
-		'jsx',
-		'kotlin',
-		'latex',
-		'lua',
-		'makefile',
-		'markdown',
-		'nginx',
-		'perl',
-		'php',
-		'python',
-		'r',
-		'regex',
-		'ruby',
-		'rust',
-		'scss',
-		'shell',
-		'sql',
-		'text',
-		'toml',
-		'tsx',
-		'typescript',
-		'verilog',
-		'xml',
-		'yaml'
-	];
-	const shikiLangAliases: Record<string, string> = {
-		// languages seen in the corpus that shiki has no grammar for / different name
-		'c++': 'cpp',
-		sh: 'bash',
-		zsh: 'bash',
-		shellsession: 'console',
-		plaintext: 'text',
-		txt: 'text',
-		gitignore: 'ini',
-		mysql: 'sql'
-	};
-	const unknownLangs = new Map<string, number>();
+	const highlighting = createCodeHighlightSession(options.development);
 
-	const configuredLanguages = new Set(
-		SHIKI_LANGS.flatMap((language) => {
-			const info = bundledLanguagesInfo.find(
-				(info) => info.id === language || info.aliases?.includes(language)
-			);
-			return info ? [info.id, ...(info.aliases ?? [])] : [language];
-		})
-	);
-
-	async function getHighlighter(languages: string[]): Promise<Highlighter> {
-		let hl: Highlighter;
-		if (options.development) {
-			developmentHighlighter ??= createHighlighter({
-				themes: ['github-light', 'github-dark'],
-				langs: languages
-			}).catch((error) => {
-				developmentHighlighter = undefined;
-				throw error;
-			});
-			hl = await developmentHighlighter;
-		} else {
-			highlighter ??= await createHighlighter({
-				themes: ['github-light', 'github-dark'],
-				langs: languages
-			});
-			hl = highlighter;
-		}
-		const loaded = new Set(hl.getLoadedLanguages());
-		const missing = languages.filter((language) => language !== 'text' && !loaded.has(language));
-		if (missing.length) await hl.loadLanguage(...(missing as BundledLanguage[]));
-		return hl;
-	}
-
-	/** Load only grammars needed by this page before highlighting its code blocks. */
-	function rehypeShiki(tikz: Map<number, Code>, file: string, lineOffset: number) {
+	function rehypeShiki(
+		tikz: Map<number, Code>,
+		file: string,
+		lineOffset: number,
+		unknownLanguages: Map<string, number>
+	) {
 		return async (tree: HtmlRoot) => {
 			const blocks: {
 				pre: Element;
@@ -391,36 +302,18 @@ export async function compileContent(
 				// $$ math blocks: remark-math emits <pre><code class="language-math math-display">,
 				// consumed by the math renderer downstream — leave untouched
 				if (classNames.includes('math-display') || classNames.includes('math-inline')) return;
-				let lang =
+				const label =
 					classNames
 						.find((c) => c.startsWith('language-'))
 						?.slice('language-'.length)
 						.toLowerCase() ?? 'text';
-				lang = shikiLangAliases[lang] ?? lang;
-				blocks.push({ pre: node, code, classNames, lang });
+				const lang = resolveFenceLanguage(label);
+				if (!lang) unknownLanguages.set(label, (unknownLanguages.get(label) ?? 0) + 1);
+				blocks.push({ pre: node, code, classNames, lang: lang ?? 'text' });
 			});
-			if (!blocks.length) return;
-			const requested = [...new Set(blocks.map((block) => block.lang))];
-			// Some supported grammars were previously loaded as dependencies of the
-			// configured set. Resolve uncommon languages through that same set so
-			// their highlighting and unknown-language warnings stay compatible.
-			const languages = requested.some((lang) => !configuredLanguages.has(lang))
-				? SHIKI_LANGS
-				: requested;
-			const hl = await getHighlighter(languages);
-			const loaded = new Set(hl.getLoadedLanguages());
-			for (const { pre, code, classNames, lang: requestedLanguage } of blocks) {
-				let lang = requestedLanguage;
-				if (lang !== 'text' && !loaded.has(lang)) {
-					unknownLangs.set(lang, (unknownLangs.get(lang) ?? 0) + 1);
-					lang = 'text';
-				}
+			for (const { pre, code, classNames, lang } of blocks) {
 				const source = hastToString(code).replace(/\n$/, '');
-				const highlighted = hl.codeToHast(source, {
-					lang,
-					themes: { light: 'github-light', dark: 'github-dark' },
-					defaultColor: false
-				});
+				const highlighted = await highlighting.highlight(source, lang);
 				const highlightedPre = highlighted.children[0] as Element;
 				const newCode = highlightedPre.children[0] as Element;
 				newCode.properties = { ...newCode.properties, className: classNames };
@@ -501,23 +394,28 @@ export async function compileContent(
 		return crypto.createHash('sha256').update(s).digest('hex');
 	}
 
+	interface ParsedNote extends ParseDiagnostics {
+		content: PageParse;
+	}
+
 	let parseHits = 0;
 	const parseCacheFiles = new Set<string>();
 	async function parsePage(
 		file: SourceFile,
 		raw = fs.readFileSync(file.abs, 'utf8')
-	): Promise<PageParse> {
+	): Promise<ParsedNote> {
 		const cacheKey = sha256(`${PIPELINE_VERSION}|${file.rel}|${raw}`);
 		const cacheFile = path.join(CACHE_DIR, 'stage1', cacheKey.slice(0, 2), cacheKey + '.json');
 		parseCacheFiles.add(path.relative(CACHE_DIR, cacheFile).split(path.sep).join('/'));
 		if (fs.existsSync(cacheFile)) {
 			try {
-				const saved = readContentParse(CACHE_DIR, cacheKey) as PageParse | undefined;
+				const saved = readContentParse(CACHE_DIR, cacheKey) as ParsedNote | undefined;
 				if (
 					!saved ||
-					saved.slug !== file.slug ||
-					saved.tree?.type !== 'root' ||
-					!Array.isArray(saved.tags)
+					saved.content?.slug !== file.slug ||
+					saved.content.tree?.type !== 'root' ||
+					!Array.isArray(saved.content.tags) ||
+					!validParseDiagnostics(saved)
 				)
 					throw new Error('Invalid parse cache');
 				parseHits++;
@@ -548,9 +446,11 @@ export async function compileContent(
 		// AutoTag (fork ran it right after FrontMatter, before OFM appends inline tags)
 		if (project.discovery === 'git') tags = applyAutoTags(tags, file.rel);
 
+		const parseWarnings: string[] = [];
+		const unknownLanguages = new Map<string, number>();
 		const aliases = coerceToArray(coalesceAliases(data, ['aliases', 'alias']));
 		if (aliases && aliases.length > 0) {
-			warn(
+			parseWarnings.push(
 				`${file.rel}: frontmatter aliases present but alias redirects are not emitted: ${aliases.join(', ')}`
 			);
 		}
@@ -609,7 +509,7 @@ export async function compileContent(
 			.use(() => ofmYouTubeEmbed())
 			.use(rehypeSlug)
 			.use(collectToc)
-			.use(() => rehypeShiki(tikz, file.rel, lineOffset))
+			.use(() => rehypeShiki(tikz, file.rel, lineOffset, unknownLanguages))
 			.use(captureDescription)
 			.use(rehypeMath, {
 				output: 'htmlAndMathml',
@@ -656,8 +556,13 @@ export async function compileContent(
 			tree
 		};
 
-		writeContentParse(CACHE_DIR, cacheKey, page);
-		return page;
+		const parsed = {
+			content: page,
+			parseWarnings,
+			unknownLanguages: Object.fromEntries(unknownLanguages)
+		};
+		writeContentParse(CACHE_DIR, cacheKey, parsed);
+		return parsed;
 	}
 
 	function summary(page: PageParse): ContentSummary {
@@ -1085,6 +990,7 @@ export async function compileContent(
 				? undefined
 				: (previous?.index ?? readContentIndex(CACHE_DIR, edition, PIPELINE_VERSION));
 		const currentRecords: Record<string, ContentCachePage> = {};
+		const unknownLangs = new Map<string, number>();
 		const loaded = new Set<string>();
 		const changedSlugs = new Set<string>();
 		const sourceByRel = new Map(pagesSrc.map((file) => [file.rel, file]));
@@ -1109,15 +1015,10 @@ export async function compileContent(
 						tree: { type: 'root', children: [] }
 					});
 					currentRecords[f.rel] = { ...saved };
-					warnings.push(...saved.parseWarnings);
-					for (const [language, count] of Object.entries(saved.unknownLanguages ?? {}))
-						unknownLangs.set(language, (unknownLangs.get(language) ?? 0) + count);
 					parseHits++;
 					compactHits++;
 				} else {
-					const warningStart = warnings.length;
-					const previousLanguages = new Map(unknownLangs);
-					const page = await parsePage(f, raw);
+					const { content: page, parseWarnings, unknownLanguages } = await parsePage(f, raw);
 					parses.push(page);
 					loaded.add(f.rel);
 					changedSlugs.add(f.slug);
@@ -1126,18 +1027,16 @@ export async function compileContent(
 						summary: summary(page),
 						outgoing: [],
 						transcludes: [],
-						parseWarnings: warnings.slice(warningStart),
-						unknownLanguages: Object.fromEntries(
-							[...unknownLangs].flatMap(([language, count]) =>
-								count > (previousLanguages.get(language) ?? 0)
-									? [[language, count - (previousLanguages.get(language) ?? 0)]]
-									: []
-							)
-						),
+						parseWarnings,
+						unknownLanguages,
 						linkWarnings: [],
 						transclusionWarnings: []
 					};
 				}
+				const { parseWarnings, unknownLanguages } = currentRecords[f.rel];
+				warnings.push(...parseWarnings);
+				for (const [language, count] of Object.entries(unknownLanguages ?? {}))
+					unknownLangs.set(language, (unknownLangs.get(language) ?? 0) + count);
 			} catch (e) {
 				console.error(`PARSE FAILED: ${f.rel}`);
 				throw e;
@@ -1151,13 +1050,8 @@ export async function compileContent(
 			if (!sourceByRel.has(relative)) changedSlugs.add(saved.summary.slug);
 		const hydrate = async (page: PageParse) => {
 			if (loaded.has(page.rel)) return;
-			// Existing diagnostics are replayed from the compact record, not duplicated during hydration.
-			const start = warnings.length;
-			const previousLanguages = new Map(unknownLangs);
-			Object.assign(page, await parsePage(sourceByRel.get(page.rel)!));
-			warnings.length = start;
-			unknownLangs.clear();
-			for (const [language, count] of previousLanguages) unknownLangs.set(language, count);
+			const { content } = await parsePage(sourceByRel.get(page.rel)!);
+			Object.assign(page, content);
 			loaded.add(page.rel);
 		};
 
@@ -1711,6 +1605,6 @@ export async function compileContent(
 		writeContentIndex(CACHE_DIR, edition, compilation.index);
 		return compilation;
 	} finally {
-		highlighter?.dispose();
+		highlighting.dispose();
 	}
 }

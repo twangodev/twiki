@@ -18,14 +18,16 @@ export interface ContentSummary {
 	hasMermaid: boolean;
 	wordCount: number;
 }
-export interface ContentCachePage {
+export interface ParseDiagnostics {
+	parseWarnings: string[];
+	unknownLanguages?: Record<string, number>;
+}
+export interface ContentCachePage extends ParseDiagnostics {
 	parseKey: string;
 	summary: ContentSummary;
 	outgoing: string[];
 	guideLinks?: string[];
 	transcludes: { target: string; selector?: string }[];
-	parseWarnings: string[];
-	unknownLanguages?: Record<string, number>;
 	linkWarnings: string[];
 	transclusionWarnings: string[];
 	body?: string;
@@ -318,6 +320,19 @@ export function readContentBodies(
 	return readers;
 }
 
+export function validParseDiagnostics(page: ParseDiagnostics) {
+	return (
+		strings(page.parseWarnings) &&
+		(page.unknownLanguages === undefined ||
+			(!!page.unknownLanguages &&
+				typeof page.unknownLanguages === 'object' &&
+				!Array.isArray(page.unknownLanguages) &&
+				Object.values(page.unknownLanguages).every(
+					(count) => Number.isInteger(count) && count > 0
+				)))
+	);
+}
+
 function validPage(value: unknown, edition: ContentEdition): value is ContentCachePage {
 	if (!value || typeof value !== 'object') return false;
 	const page = value as ContentCachePage;
@@ -347,16 +362,9 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 		) &&
 		strings(page.outgoing) &&
 		(page.guideLinks === undefined || strings(page.guideLinks)) &&
-		strings(page.parseWarnings) &&
+		validParseDiagnostics(page) &&
 		strings(page.linkWarnings) &&
 		strings(page.transclusionWarnings) &&
-		(page.unknownLanguages === undefined ||
-			(!!page.unknownLanguages &&
-				typeof page.unknownLanguages === 'object' &&
-				!Array.isArray(page.unknownLanguages) &&
-				Object.values(page.unknownLanguages).every(
-					(count) => Number.isInteger(count) && count > 0
-				))) &&
 		Array.isArray(page.transcludes) &&
 		page.transcludes.every(
 			(entry) =>
