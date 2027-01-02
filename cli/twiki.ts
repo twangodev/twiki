@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { prepareProject, publishOutput, type PreparedProject } from "./runtime";
+import { openProject, publishOutput, type PreparedProject } from "./runtime";
 import { resolveProject } from "../site/tooling/lib/project-config";
 import { createLogoWarningReporter } from "../site/tooling/lib/logo-warnings";
 
@@ -192,7 +192,8 @@ export async function main(argv = process.argv.slice(2)) {
     console.log("Created twiki.config.json");
     return;
   }
-  const project = prepareProject(options);
+  using session = openProject(options);
+  const { project } = session;
   if (options.command === "prepare") {
     console.log(
       options.json

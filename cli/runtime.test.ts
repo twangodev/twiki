@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { prepareProject, publishOutput } from "./runtime";
+import { openProject, prepareProject, publishOutput } from "./runtime";
 import { argumentsFor, invocation, main } from "./twiki";
 const fixtures: string[] = [];
 function fixture() {
@@ -242,6 +242,20 @@ test("invalid configuration fails before staging; a partial failure releases its
     }),
   ).toThrow();
   expect(existsSync(path.join(f.vault, "build/twiki/prepare.lock"))).toBe(false);
+  expect(prepareProject(f.options).workDir).toContain("build/twiki/site");
+});
+test("a project stays exclusive until its command finishes", async () => {
+  const f = fixture();
+  {
+    using session = openProject(f.options);
+    await Promise.resolve();
+    expect(() => prepareProject(f.options)).toThrow("using this project");
+    mkdirSync(path.join(session.project.workDir, "build/.svelte-kit"), {
+      recursive: true,
+    });
+    publishOutput(session.project, "cloudflare");
+    expect(() => openProject(f.options)).toThrow("using this project");
+  }
   expect(prepareProject(f.options).workDir).toContain("build/twiki/site");
 });
 test("output is published only from a completed runtime and never replaces an arbitrary directory", () => {
