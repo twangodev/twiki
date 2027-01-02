@@ -111,7 +111,7 @@ export async function renderTikzBatch(
 			child.stdout.once('error', fail);
 			child.stderr.once('error', fail);
 			child.stderr.setEncoding('utf8').on('data', (chunk) => {
-				diagnostic = (diagnostic + chunk).slice(0, 4096);
+				diagnostic = (diagnostic + chunk).slice(-4096);
 			});
 			const reader = child.stdout[Symbol.asyncIterator]();
 			for (; index < end; index++) {
@@ -119,6 +119,7 @@ export async function renderTikzBatch(
 				deadline.refresh();
 				const last = index + 1 === end;
 				const input = encodeSource(sources[index]);
+				diagnostic = '';
 				if (last) child.stdin.end(input);
 				else child.stdin.write(input);
 				const svg = await readSvg(reader);

@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
@@ -6,6 +7,17 @@ import { load, tex, dvi2svg } from 'node-tikzjax';
 
 const fonts = fileURLToPath(new URL('../css/bakoma/ttf/', import.meta.resolve('node-tikzjax')));
 const maxOutputBytes = 2 * 1024 * 1024;
+
+const tikzDependencies = createRequire(import.meta.resolve('node-tikzjax'));
+const { default: PostScriptInterpreter } = tikzDependencies(
+	'@prinsss/dvi2html/lib/specials/psinterpreter.js'
+);
+
+function resetDiagramGraphics() {
+	const stack = PostScriptInterpreter.stateQueue;
+	if (!Array.isArray(stack)) throw new Error('Unsupported TikZ graphics interpreter');
+	stack.length = 0;
+}
 
 const darkPalette = {
 	'#000000': '#e8e5df',
@@ -38,6 +50,7 @@ try {
 		});
 		if (diagnostic) throw new Error(diagnostic);
 		if (dvi.length > maxOutputBytes) throw new Error('TikZ intermediate output exceeds 2 MiB');
+		resetDiagramGraphics();
 		const svg = await dvi2svg(dvi);
 		if (Buffer.byteLength(svg) > maxOutputBytes) throw new Error('TikZ output exceeds 2 MiB');
 		if (/<(?:[\w.-]+:)?(?:fe)?image\b/i.test(svg))
