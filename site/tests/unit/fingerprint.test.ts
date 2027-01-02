@@ -150,6 +150,14 @@ test('production parser depends on file policy without depending on R rendering'
 		const parser = await fingerprint('parser');
 		const files = await fingerprint('files');
 		const source = (file: string) => readFileSync(path.join(root, file), 'utf8');
+		const text = await fingerprint('text');
+		const pipeline = await fingerprint('pipeline');
+		const configFile = 'src/lib/site-config.json';
+		const config = JSON.parse(source(configFile));
+		write(configFile, JSON.stringify({ ...config, navigation: { order: 'index' } }));
+		expect(await fingerprint('parser')).toBe(parser);
+		expect(await fingerprint('text')).toBe(text);
+		expect(await fingerprint('pipeline')).not.toBe(pipeline);
 		write(
 			'tooling/lib/rmd-previews.ts',
 			source('tooling/lib/rmd-previews.ts') + '\n// renderer change\n'

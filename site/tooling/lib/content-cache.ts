@@ -378,7 +378,7 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 	);
 }
 
-function readCheckedPayload(cache: string, relative: string) {
+export function readCheckedPayload(cache: string, relative: string) {
 	try {
 		const bytes = readRegular(cache, relative);
 		if (!bytes) return;
@@ -396,7 +396,7 @@ function readCheckedPayload(cache: string, relative: string) {
 	}
 }
 
-function writeCheckedPayload(cache: string, relative: string, value: object) {
+export function writeCheckedPayload(cache: string, relative: string, value: object) {
 	const payload = JSON.stringify(value);
 	writeOwned(cache, relative, `${payload.slice(0, -1)},"checksum":"${contentHash(payload)}"}`);
 }

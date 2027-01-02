@@ -1,3 +1,4 @@
+import { contentHash, readCheckedPayload, writeCheckedPayload } from './content-cache';
 import { copyChanged, restoreCopy, writeChanged } from './output';
 import { readFileSync, type BigIntStats } from 'node:fs';
 import path from 'node:path';
@@ -12,16 +13,41 @@ import { textExportUrl } from '../../src/lib/text-exports';
 
 const markdownParser = unified().use(remarkParse).use(remarkGfm).use(remarkMath);
 
+function parseTitleHeading(markdown: string) {
+	return markdownParser
+		.parse(markdown)
+		.children.some((node) => node.type === 'heading' && node.depth === 1);
+}
+
+interface HeadingCache {
+	directory: string;
+	parser: string;
+}
+
+function cachedTextExports({ directory, parser }: HeadingCache) {
+	const edition = process.env.VITE_PUBLIC_EDITION === 'true' ? 'public' : 'full';
+	const file = `text-headings-current-${edition}.json`;
+	const saved = readCheckedPayload(directory, file);
+	const previous = saved?.schema === 1 && saved.parser === parser ? saved.headings : undefined;
+	const headings: Record<string, boolean> = {};
+	function hasTitleHeading(markdown: string) {
+		const key = contentHash(markdown);
+		const cached = previous?.[key];
+		return (headings[key] ??= typeof cached === 'boolean' ? cached : parseTitleHeading(markdown));
+	}
+	return {
+		read: (source: string) => textExportBytes(source, hasTitleHeading),
+		save: () => writeCheckedPayload(directory, file, { schema: 1, parser, headings })
+	};
+}
+
 /** Transform a generated document only when its source or exported output changes. */
-function textExportBytes(file: string) {
+function textExportBytes(file: string, hasTitleHeading = parseTitleHeading) {
 	const page = JSON.parse(readFileSync(file, 'utf8')) as PageDoc;
 	if (page.locked || page.markdown === undefined) return;
 	const route = page.slug === 'index' ? '' : page.slug.replace(/\/index$/, '');
 	const source = `${site.url}/${route.split('/').map(encodeURIComponent).join('/')}`;
-	const hasTitleHeading = markdownParser
-		.parse(page.markdown)
-		.children.some((node) => node.type === 'heading' && node.depth === 1);
-	const title = hasTitleHeading ? '' : `# ${page.title}\n\n`;
+	const title = hasTitleHeading(page.markdown) ? '' : `# ${page.title}\n\n`;
 	const provenance = [`${title}Source: ${source}`, markdownLicenseNotice(page.license)]
 		.filter(Boolean)
 		.join('\n\n');
@@ -65,8 +91,11 @@ export function writeTextExports(
 	pages: Pick<ManifestPage, 'slug' | 'title' | 'locked'>[],
 	assets = new Set<string>(),
 	development = false,
-	changedPages?: ReadonlySet<string>
+	changedPages?: ReadonlySet<string>,
+	headingCache?: HeadingCache
 ) {
+	const cache =
+		headingCache && !development && !changedPages ? cachedTextExports(headingCache) : undefined;
 	const written = new Set<string>();
 	const index = [
 		`# ${site.title}`,
@@ -96,7 +125,7 @@ export function writeTextExports(
 		const source = path.join(pageDirectory, `${page.slug}.json`);
 		if (
 			(!changedPages || changedPages.has(source)) &&
-			copyChanged(source, destinations, development, textExportBytes) === undefined
+			copyChanged(source, destinations, development, cache?.read ?? textExportBytes) === undefined
 		)
 			throw new Error(`Missing Markdown for text export: ${page.slug}`);
 		const title = page.title.replace(/[\r\n]/g, ' ').replace(/[\\[\]]/g, '\\$&');
@@ -105,5 +134,6 @@ export function writeTextExports(
 	if (assets.has('llms.txt')) throw new Error('Text export conflicts with llms.txt');
 	writeChanged(path.join(directory, 'llms.txt'), index.join('\n') + '\n');
 	written.add('llms.txt');
+	cache?.save();
 	return written;
 }

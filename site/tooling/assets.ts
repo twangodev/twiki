@@ -13,6 +13,7 @@ import {
 	unlinkSync
 } from 'node:fs';
 import path from 'node:path';
+import { stageFingerprint } from './fingerprint';
 import {
 	staticDirectory,
 	courseFilesDirectory,
@@ -188,7 +189,10 @@ export async function prepareAssets(
 		Object.values(manifest.pages),
 		wanted,
 		development,
-		changedOutputs
+		changedOutputs,
+		development
+			? undefined
+			: { directory: path.join(GENERATED, 'cache'), parser: await stageFingerprint('text') }
 	))
 		wanted.add(file);
 
