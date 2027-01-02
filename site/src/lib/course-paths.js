@@ -1,3 +1,13 @@
+export function encodedPath(path) {
+	return '/' + path.split('/').map(encodeURIComponent).join('/');
+}
+
+export function contentRoutePaths(route) {
+	const encoded = encodedPath(route);
+	const display = encodeURI('/' + route);
+	return encoded === display ? [encoded] : [encoded, display];
+}
+
 export function isCourseSegment(course) {
 	return (
 		typeof course === 'string' &&
@@ -9,13 +19,15 @@ export function isCourseSegment(course) {
 }
 
 export function courseRouteMatcher(course) {
-	const root = '/' + encodeURIComponent(course);
-	return (route) => typeof route === 'string' && (route === root || route.startsWith(root + '/'));
+	const roots = contentRoutePaths(course);
+	return (route) =>
+		typeof route === 'string' &&
+		roots.some((root) => route === root || route.startsWith(root + '/'));
 }
 
 export function fileRoute(course, path = '') {
 	const root = '/' + encodeURIComponent(course) + '/files';
-	return path ? root + '/' + path.split('/').map(encodeURIComponent).join('/') : root;
+	return path ? root + encodedPath(path) : root;
 }
 
 export function fileIndexUrl(course) {

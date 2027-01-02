@@ -43,7 +43,12 @@ function fixture() {
 	);
 	return { site, output, appInventory };
 }
-function edition(site: string, selected: 'public' | 'full', body = 'Published note') {
+function edition(
+	site: string,
+	selected: 'public' | 'full',
+	body = 'Published note',
+	privateSlug = 'course/private'
+) {
 	const note = {
 		slug: 'course/note',
 		title: 'Note',
@@ -54,7 +59,7 @@ function edition(site: string, selected: 'public' | 'full', body = 'Published no
 		description: 'Published note'
 	};
 	const privateNote = {
-		slug: 'course/private',
+		slug: privateSlug,
 		title: 'Private note',
 		publication: { public: false },
 		tags: [],
@@ -65,7 +70,7 @@ function edition(site: string, selected: 'public' | 'full', body = 'Published no
 		toc: []
 	};
 	const manifest = {
-		pages: { 'course/note': note, 'course/private': privateNote },
+		pages: { 'course/note': note, [privateSlug]: privateNote },
 		folders: ['course'],
 		tags: {},
 		tree: { name: '', slug: '', title: '', children: [], pages: [] },
@@ -74,7 +79,7 @@ function edition(site: string, selected: 'public' | 'full', body = 'Published no
 	};
 	write(site, 'build/generated/content-manifest.json', manifest);
 	write(site, 'build/generated/pages/course/note.json', note);
-	write(site, 'build/generated/pages/course/private.json', privateNote);
+	write(site, `build/generated/pages/${privateSlug}.json`, privateNote);
 	write(site, 'src/lib/generated/nav.json', [
 		{ title: 'Note', route: '/course/note', segment: 'note', children: [] }
 	]);
@@ -111,6 +116,23 @@ test('a grant cannot combine distinct source folders in a course or its search i
 	);
 	expect(existsSync(plan)).toBe(false);
 	expect(full.courses).toBeUndefined();
+});
+
+test('a course grant includes encoded and display paths for its own notes and files', () => {
+	const { site } = fixture();
+	write(site, 'static/_files/index/C++.json', [{ path: 'lab.md' }]);
+	const full = edition(site, 'full', undefined, 'C++/tutoriel-é');
+	full.routing.routes.push('/C++extra/private', '/C%2B%2Bextra/private');
+	write(full.metadata, 'nav.json', [{ segment: 'C++', title: 'C++', children: [{}] }]);
+	write(site, 'variants.json', []);
+	captureCoursePackages(full, site, path.join(site, 'search.json'), siteDefaults.navigation);
+	expect(full.courses!['C++'].routes).toEqual([
+		'/C%2B%2B/files',
+		'/C%2B%2B/files/lab.md',
+		'/C%2B%2B/tutoriel-%C3%A9',
+		'/C++/tutoriel-%C3%A9'
+	]);
+	expect(full.routing.htmlKeys!['/C++/tutoriel-%C3%A9']).toMatch(/^[a-f0-9]{64}$/);
 });
 
 test('course search reads the captured scoped document without copying its body into the plan', () => {

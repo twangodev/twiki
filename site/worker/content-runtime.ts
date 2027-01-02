@@ -69,9 +69,7 @@ export function isPublicApplicationAsset(pathname: string) {
 	);
 }
 
-export function assetUrlPath(file: string) {
-	return '/' + file.split('/').map(encodeURIComponent).join('/');
-}
+export { encodedPath as assetUrlPath } from '../src/lib/course-paths.js';
 
 /** Internal content is accessible only through the trusted ASSETS binding. */
 export function isInternalContentPath(pathname: string) {
