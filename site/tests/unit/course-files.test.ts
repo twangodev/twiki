@@ -150,6 +150,15 @@ describe('course file discovery', () => {
 });
 
 describe('file navigation', () => {
+	test('literal files cannot become SvelteKit data or route requests', () => {
+		for (const name of ['__data.json', 'report.html__data.json', '__route.js']) {
+			const route = fileRoute('course', 'nested/' + name);
+			expect(route).not.toEndWith(name);
+			expect(decodeURIComponent(route)).toBe('/course/files/nested/' + name);
+		}
+		expect(fileRoute('course', 'ordinary__data.json')).toBe('/course/files/ordinary__data.json');
+	});
+
 	test('preserves filenames, sorts directories first and traverses exact paths', () => {
 		const files: CourseFile[] = ['z.txt', 'src/Test10.java', 'src/Test2.java', 'README.md'].map(
 			(path) => ({ path, size: 10, kind: 'text' })
