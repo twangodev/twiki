@@ -1,5 +1,7 @@
-/** Convert Pagefind HTML paths to extensionless routes, preserving anchors. */
+import { isFileBrowserPath } from '../../course-paths.js';
+
 export function cleanResultUrl(raw: string): string {
+	if (isFileBrowserPath(raw)) return raw;
 	const hashIdx = raw.indexOf('#');
 	const anchor = hashIdx === -1 ? '' : raw.slice(hashIdx);
 	let path = hashIdx === -1 ? raw : raw.slice(0, hashIdx);

@@ -7,6 +7,15 @@ describe('cleanResultUrl', () => {
 		expect(cleanResultUrl('/sp26-cs537/p2.html')).toBe('/sp26-cs537/p2');
 	});
 
+	test('file results keep the exact catalog path including literal HTML filenames', () => {
+		for (const url of [
+			'/alpha/files/report.html',
+			'/alpha/files/project/index.html',
+			'/alpha/files/index#part'
+		])
+			expect(cleanResultUrl(url)).toBe(url);
+	});
+
 	test('preserves section anchors', () => {
 		expect(cleanResultUrl('/sp26-cs537/p2.html#grading')).toBe('/sp26-cs537/p2#grading');
 	});

@@ -1,9 +1,5 @@
 import { frameOptions } from './framing';
 
-export function isFileBrowserPath(pathname: string) {
-	return /^\/[^/]+\/files(?:\/|$)/.test(pathname);
-}
-
 export function publicResponse(response: Response, request: Request) {
 	const result = new Response(request.method === 'HEAD' ? null : response.body, response);
 	result.headers.set('Cache-Control', 'no-store');

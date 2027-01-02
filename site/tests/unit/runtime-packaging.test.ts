@@ -351,7 +351,8 @@ test('one changed route replaces one shard and the Worker reads only the request
 	const route = '/course/note';
 	published.routing.routes.push(...Array.from({ length: 4096 }, (_, i) => '/notes/' + i));
 	const literalFilename = '/course/files/__data.json';
-	published.routing.routes.push(literalFilename);
+	const htmlFilename = '/course/files/project/index.html';
+	published.routing.routes.push(literalFilename, htmlFilename);
 	published.routing.assets['/static/__data.json'] = '/_published/pagefind/index.js';
 	const history = '/_files/history/' + 'a'.repeat(64);
 	const revisions = [
@@ -390,6 +391,7 @@ test('one changed route replaces one shard and the Worker reads only the request
 	expect(await (await fetch(literalFilename + '/')).text()).toBe('rendered');
 	expect(await (await fetch(literalFilename + '/__data.json')).text()).toBe('rendered');
 	expect(requests.slice(1)).toEqual([file(first.snapshots.public, 'routing/listings-15.json')]);
+	expect(await (await fetch(htmlFilename + '__data.json')).text()).toBe('rendered');
 	expect(await (await fetch('/static/__data.json')).text()).toBe('search public');
 	expect((await fetch('/unlisted')).status).toBe(404);
 	const beforeHistory = requests.length;

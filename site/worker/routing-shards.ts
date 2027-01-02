@@ -1,4 +1,4 @@
-import { isFileBrowserPath } from './publication';
+import { isFileBrowserPath } from '../src/lib/course-paths.js';
 import { shardIndex } from './shard-index';
 
 export const currentRoutingLayout = 'file-history';
@@ -6,6 +6,8 @@ export const currentRoutingLayout = 'file-history';
 const partitions = { files: 128, listings: 32, fragments: 32, search: 1, content: 64 };
 
 export function routePathname(pathname: string) {
+	if (pathname.endsWith('.html__data.json') && isFileBrowserPath(pathname))
+		return pathname.slice(0, -'__data.json'.length);
 	return pathname.endsWith('/__data.json')
 		? pathname.slice(0, -'/__data.json'.length) || '/'
 		: pathname.replace(/\/$/, '') || '/';
