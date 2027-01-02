@@ -233,7 +233,7 @@ export async function buildCourseFiles(
 		}
 		retain(course, path.join(output, 'index', `${course}.json`));
 		writeChanged(path.join(output, 'index', `${course}.json`), JSON.stringify(files));
-		if (publicEdition) for (const file of fileCatalogPaths(files)) entries.push({ course, file });
+		for (const file of fileCatalogPaths(files)) entries.push({ course, file });
 	}
 	if (deferOutputValidation && previous) {
 		// The global wanted set preserves blobs shared with unchanged courses.
