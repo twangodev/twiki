@@ -27,8 +27,7 @@ function fileHistoryKey(route: string) {
 	return /^\/_files\/history\/[a-f0-9]{64}(?=[.-])/.exec(route)?.[0] ?? route;
 }
 
-export function routingShard(pathname: string) {
-	const route = routePathname(pathname);
+export function routingShard(route: string) {
 	const group = routeGroup(route);
 	const key = group === 'files' ? fileHistoryKey(route) : route;
 	return shardFile(group, shardIndex(key, partitions[group]));
