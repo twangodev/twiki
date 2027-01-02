@@ -529,29 +529,18 @@ export function ofmYouTubeEmbed() {
 				const match = node.properties.src.match(ytLinkRegex);
 				const videoId = match && match[2].length == 11 ? match[2] : null;
 				const playlistId = node.properties.src.match(ytPlaylistLinkRegex)?.[1];
-				if (videoId) {
-					// YouTube video (with optional playlist)
-					node.tagName = 'iframe';
-					node.properties = {
-						class: 'external-embed youtube',
-						allow: 'fullscreen',
-						frameborder: 0,
-						width: '600px',
-						src: playlistId
-							? `https://www.youtube.com/embed/${videoId}?list=${playlistId}`
-							: `https://www.youtube.com/embed/${videoId}`
-					};
-				} else if (playlistId) {
-					// YouTube playlist only.
-					node.tagName = 'iframe';
-					node.properties = {
-						class: 'external-embed youtube',
-						allow: 'fullscreen',
-						frameborder: 0,
-						width: '600px',
-						src: `https://www.youtube.com/embed/videoseries?list=${playlistId}`
-					};
-				}
+				if (!videoId && !playlistId) return;
+				const target = videoId ?? 'videoseries';
+				const query = playlistId ? `?list=${playlistId}` : '';
+				node.tagName = 'iframe';
+				node.properties = {
+					id: node.properties.id,
+					class: 'external-embed youtube',
+					allow: 'fullscreen',
+					frameborder: 0,
+					width: '600px',
+					src: `https://www.youtube.com/embed/${target}${query}`
+				};
 			}
 		});
 	};
