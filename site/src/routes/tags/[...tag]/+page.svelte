@@ -2,6 +2,7 @@
 	import PageLabel from '$lib/components/doc/PageLabel.svelte';
 	import SEO from '$lib/components/SEO.svelte';
 	import Breadcrumbs from '$lib/components/doc/Breadcrumbs.svelte';
+	import { formatPageDate } from '$lib/page-listings.js';
 	import type { PageData } from './$types';
 
 	interface Props {
@@ -9,15 +10,6 @@
 	}
 
 	const { data }: Props = $props();
-
-	function shortDate(iso: string): string {
-		if (!iso) return '';
-		return new Date(iso).toLocaleDateString('en-US', {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric'
-		});
-	}
 </script>
 
 <SEO
@@ -44,7 +36,7 @@
 					<span class="min-w-0 truncate text-sm font-medium text-text">
 						<PageLabel {page} />
 					</span>
-					<span class="shrink-0 text-xs text-muted">{shortDate(page.modified)}</span>
+					<span class="shrink-0 text-xs text-muted">{formatPageDate(page.modified)}</span>
 				</span>
 				{#if page.description}
 					<span class="mt-0.5 line-clamp-1 block text-xs text-muted">{page.description}</span>

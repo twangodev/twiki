@@ -17,6 +17,7 @@
 	import { enhanceArticle, tikzTheme } from '$lib/components/doc/enhancements';
 	import { linkPopovers } from '$lib/components/popover';
 	import type { PageData } from './$types';
+	import { formatPageDate } from '$lib/page-listings.js';
 	import { canonicalUrl, curator, noteSchema, pageAuthor } from '$lib/metadata';
 	import { socialImageUrl } from '$lib/social-image';
 
@@ -43,16 +44,6 @@
 		if (data.route === '') return undefined;
 		return data.route.split('/')[0];
 	});
-
-	function shortDate(iso?: string): string {
-		return iso
-			? new Date(iso).toLocaleDateString('en-US', {
-					year: 'numeric',
-					month: 'short',
-					day: 'numeric'
-				})
-			: '';
-	}
 </script>
 
 <svelte:head>
@@ -224,7 +215,7 @@
 					<span class="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
 					{#if entry.locked}<LinkLock />{/if}
 					{#if entry.modified}
-						<span class="shrink-0 text-xs text-muted">{shortDate(entry.modified)}</span>
+						<span class="shrink-0 text-xs text-muted">{formatPageDate(entry.modified)}</span>
 					{/if}
 				</a>
 			</li>
