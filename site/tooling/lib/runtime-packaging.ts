@@ -54,6 +54,7 @@ export type CapturedEdition = {
 	manifestHtmlKey: string;
 	staticAssets: Record<string, DeploymentAsset>;
 	sources: Record<string, string>;
+	fileCatalogs: ReadonlyMap<string, string>;
 	courses?: CoursePackages;
 };
 const copyOptions = { recursive: true, mode: constants.COPYFILE_FICLONE, preserveTimestamps: true };
@@ -183,12 +184,15 @@ export function stageRuntimeEdition(
 		...model.contentEntries().map((route) => (route ? '/' + route : '/')),
 		...Object.keys(manifest.tags).map((tag) => `/tags/${tag}`)
 	]);
+	const fileCatalogs = new Map<string, string>();
 	const catalogs = path.join(staticRoot, '_files/index');
 	if (existsSync(catalogs))
 		for (const name of readdirSync(catalogs)) {
 			if (!name.endsWith('.json')) continue;
 			const course = name.slice(0, -5);
-			const entries = JSON.parse(readFileSync(ownedFile(catalogs, name), 'utf8')) as {
+			const catalog = ownedFile(catalogs, name);
+			fileCatalogs.set(course, catalog);
+			const entries = JSON.parse(readFileSync(catalog, 'utf8')) as {
 				path: string;
 			}[];
 			for (const file of fileCatalogPaths(entries)) routes.add(fileRoute(course, file));
@@ -231,7 +235,16 @@ export function stageRuntimeEdition(
 			assets: aliases,
 			htmlKeys
 		};
-		return { edition, metadata, staticRoot, routing, manifestHtmlKey, staticAssets, sources };
+		return {
+			edition,
+			metadata,
+			staticRoot,
+			routing,
+			manifestHtmlKey,
+			staticAssets,
+			sources,
+			fileCatalogs
+		};
 	}
 
 	return { withSearch };

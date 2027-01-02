@@ -100,6 +100,19 @@ afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
+test('a grant cannot combine distinct source folders in a course or its search index', () => {
+	const { site } = fixture();
+	write(site, 'static/_files/index/Lab A.json', [{ path: 'report.md' }]);
+	write(site, 'static/_files/index/Lab-A.json', [{ path: 'task.md' }]);
+	const full = edition(site, 'full');
+	const plan = path.join(site, 'search.json');
+	expect(() => captureCoursePackages(full, site, plan, siteDefaults.navigation)).toThrow(
+		/Course folders "Lab A" and "Lab-A" share the grant "Lab-A"/
+	);
+	expect(existsSync(plan)).toBe(false);
+	expect(full.courses).toBeUndefined();
+});
+
 test('course search reads the captured scoped document without copying its body into the plan', () => {
 	const { site } = fixture();
 	const full = edition(site, 'full');

@@ -7,7 +7,7 @@ import type { CourseFile } from '../../src/lib/files';
 import type { ContentManifest, NavNode, PageDoc } from '../../src/lib/types';
 import { assetUrlPath as urlPath } from '../../worker/content-runtime';
 import type { CoursePackages } from '../../worker/course-packages';
-import { fileCatalogPaths } from './slug';
+import { fileCatalogPaths, sluggify } from './slug';
 import type { CapturedEdition } from './runtime-packaging';
 import type { SiteMetadata } from './project-schema';
 
@@ -22,6 +22,23 @@ function read<T>(file: string): T {
 	return JSON.parse(readFileSync(file, 'utf8')) as T;
 }
 
+function requireDistinctCourseSlugs(
+	manifest: ContentManifest,
+	catalogs: ReadonlyMap<string, string>
+) {
+	const folders = new Set(catalogs.keys());
+	for (const { relativePath } of Object.values(manifest.pages))
+		if (relativePath?.includes('/')) folders.add(relativePath.split('/')[0]);
+	const owners = new Map<string, string>();
+	for (const folder of [...folders].sort()) {
+		const slug = sluggify(folder);
+		const owner = owners.get(slug);
+		if (owner !== undefined)
+			throw new Error(`Course folders "${owner}" and "${folder}" share the grant "${slug}"`);
+		owners.set(slug, folder);
+	}
+}
+
 /** Course packages point to immutable assets already captured by the full edition. */
 export function captureCoursePackages(
 	full: CapturedEdition,
@@ -30,6 +47,7 @@ export function captureCoursePackages(
 	navigation: SiteMetadata['navigation']
 ) {
 	const manifest = read<ContentManifest>(path.join(full.metadata, 'manifest.json'));
+	requireDistinctCourseSlugs(manifest, full.fileCatalogs);
 	const { routing } = full;
 	const nav = read<NavNode[]>(path.join(full.metadata, 'nav.json'));
 	const variants = new Set(read<string[]>(path.join(scopedBodies, 'variants.json')));
@@ -70,11 +88,11 @@ export function captureCoursePackages(
 			includeAsset(route);
 			if (manifest.htmlAssets.includes(filename)) includeAsset(route + '.html');
 		}
-		const catalogName = '_files/index/' + course + '.json';
+		const catalog = full.fileCatalogs.get(course);
 		let catalogPaths: string[] = [];
-		if (Object.hasOwn(full.sources, catalogName)) {
+		if (catalog) {
 			includeAsset(fileIndexUrl(course));
-			const files = read<CourseFile[]>(full.sources[catalogName]);
+			const files = read<CourseFile[]>(catalog);
 			catalogPaths = fileCatalogPaths(files);
 			for (const file of files) {
 				includeAsset(file.download);
