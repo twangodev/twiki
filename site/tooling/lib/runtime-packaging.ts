@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import type { ContentManifest, PageDoc } from '../../src/lib/types';
-import { fileRoute } from '../../src/lib/files';
+import { contentRoutePaths, fileRoute } from '../../src/lib/course-paths.js';
 import { createContentModel, isLockedPageOutline } from '../../src/lib/server/content-model';
 import {
 	assetUrlPath as urlPath,
@@ -172,6 +172,11 @@ export function stageRuntimeEdition(
 		captureAsset(staticRoot, name);
 	}
 	const model = createContentModel(manifest);
+	const pageSlugs = new Map<string, string | undefined>();
+	for (const entry of model.contentEntries()) {
+		const slug = model.pageSlugForRoute(entry);
+		for (const pathname of contentRoutePaths(entry)) pageSlugs.set(pathname, slug);
+	}
 	const routes = new Set([
 		'/',
 		'/tags',
@@ -181,7 +186,7 @@ export function stageRuntimeEdition(
 		'/file-icons.json',
 		'/robots.txt',
 		'/404',
-		...model.contentEntries().map((route) => (route ? '/' + route : '/')),
+		...pageSlugs.keys(),
 		...Object.keys(manifest.tags).map((tag) => `/tags/${tag}`)
 	]);
 	const fileCatalogs = new Map<string, string>();
@@ -203,7 +208,7 @@ export function stageRuntimeEdition(
 	const manifestHtmlKey = sha256(JSON.stringify([manifestHash, navHash, iconHash]));
 	const htmlKeys: Record<string, string> = Object.create(null);
 	for (const route of routes) {
-		const slug = model.pageSlugForRoute(route === '/' ? '' : route.slice(1));
+		const slug = pageSlugs.get(route);
 		htmlKeys[route] = slug
 			? sha256(
 					JSON.stringify([
