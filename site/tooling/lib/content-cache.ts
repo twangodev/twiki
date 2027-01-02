@@ -33,14 +33,16 @@ export interface TransclusionDependency {
 	selector?: string;
 	fingerprint?: string;
 }
-export interface ContentCachePage {
+export interface ParseDiagnostics {
+	parseWarnings: string[];
+	unknownLanguages?: Record<string, number>;
+}
+export interface ContentCachePage extends ParseDiagnostics {
 	parseKey: string;
 	summary: ContentSummary;
 	outgoing: string[];
 	guideLinks?: string[];
 	transcludes: TransclusionDependency[];
-	parseWarnings: string[];
-	unknownLanguages?: Record<string, number>;
 	linkWarnings: string[];
 	lookups?: LinkLookup[];
 	transclusionWarnings: string[];
@@ -366,6 +368,19 @@ export function readContentBodies(
 	return readers;
 }
 
+export function validParseDiagnostics(value: unknown): value is ParseDiagnostics {
+	if (!value || typeof value !== 'object') return false;
+	const { parseWarnings, unknownLanguages } = value as ParseDiagnostics;
+	return (
+		strings(parseWarnings) &&
+		(unknownLanguages === undefined ||
+			(!!unknownLanguages &&
+				typeof unknownLanguages === 'object' &&
+				!Array.isArray(unknownLanguages) &&
+				Object.values(unknownLanguages).every((count) => Number.isInteger(count) && count > 0)))
+	);
+}
+
 function validPage(value: unknown, edition: ContentEdition): value is ContentCachePage {
 	if (!value || typeof value !== 'object') return false;
 	const page = value as ContentCachePage;
@@ -395,17 +410,10 @@ function validPage(value: unknown, edition: ContentEdition): value is ContentCac
 		) &&
 		strings(page.outgoing) &&
 		(page.guideLinks === undefined || strings(page.guideLinks)) &&
-		strings(page.parseWarnings) &&
+		validParseDiagnostics(page) &&
 		strings(page.linkWarnings) &&
 		(page.lookups === undefined || validLookups(page.lookups)) &&
 		strings(page.transclusionWarnings) &&
-		(page.unknownLanguages === undefined ||
-			(!!page.unknownLanguages &&
-				typeof page.unknownLanguages === 'object' &&
-				!Array.isArray(page.unknownLanguages) &&
-				Object.values(page.unknownLanguages).every(
-					(count) => Number.isInteger(count) && count > 0
-				))) &&
 		Array.isArray(page.transcludes) &&
 		page.transcludes.every(
 			(entry) =>
@@ -486,11 +494,11 @@ export function readContentParse(cache: string, key: string): unknown {
 	const relative = parsePath(key);
 	if (!existsSync(path.join(cache, relative))) return;
 	const saved = readCheckedPayload(cache, relative);
-	return saved?.schema === 1 && saved.key === key ? saved.page : undefined;
+	return saved?.schema === 2 && saved.key === key ? saved.note : undefined;
 }
 
-export function writeContentParse(cache: string, key: string, page: object) {
-	writeCheckedPayload(cache, parsePath(key), { schema: 1, key, page });
+export function writeContentParse(cache: string, key: string, note: object) {
+	writeCheckedPayload(cache, parsePath(key), { schema: 2, key, note });
 }
 
 export function readContentIndex(cache: string, edition: ContentEdition, renderer: string) {

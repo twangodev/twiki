@@ -129,7 +129,7 @@ test('a corrupted parsed tree is reparsed when an unchanged note needs resolutio
 		const key = first.index.pages['course/source.md'].parseKey;
 		const file = path.join(f.site, 'build/generated/cache/stage1', key.slice(0, 2), key + '.json');
 		const stored = JSON.parse(readFileSync(file, 'utf8'));
-		const page = stored.page ?? stored;
+		const { page } = stored.note;
 		page.tree = { type: 'root', children: [{ type: 'text', value: 'CORRUPTED_PARSE_BODY' }] };
 		writeFileSync(file, JSON.stringify(stored));
 		f.write('target.md', '---\ntags: [context-change]\n---\n# Target\n\nTarget content.\n');
@@ -673,6 +673,13 @@ test('portable compact cache restores into a fresh site and reconstructs corrupt
 		expect(await f.run()).toContain('full resolution fallback');
 		expect(f.pages()).toEqual(f.pages(restored));
 		expect(f.manifest()).toEqual(originalManifest);
+		expect(await f.run(true, true)).toContain('4 cached, 0 parsed');
+		await f.reference(true);
+		const warnings = (site: string) =>
+			readFileSync(path.join(site, 'build/generated/warnings.txt'), 'utf8');
+		expect(warnings(f.site)).toBe(warnings(path.join(f.root, 'reference')));
+		expect(warnings(f.site)).toContain('unrecognized-fixture-language (1)');
+		expect(warnings(f.site)).toContain('unused-alias');
 	} finally {
 		f.cleanup();
 	}

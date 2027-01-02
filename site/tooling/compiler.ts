@@ -102,12 +102,14 @@ import {
 	emitContentDocument,
 	emitContentManifest,
 	transclusionClosure,
+	validParseDiagnostics,
 	writeContentIndex,
 	writeContentObject,
 	writeContentParse,
 	type ContentBody,
 	type ContentCacheIndex,
 	type ContentCachePage,
+	type ParseDiagnostics,
 	type TransclusionDependency,
 	type ContentSummary
 } from './lib/content-cache';
@@ -331,7 +333,6 @@ export async function compileContent(
 		gitignore: 'ini',
 		mysql: 'sql'
 	};
-	const unknownLangs = new Map<string, number>();
 
 	const configuredLanguages = new Set(
 		SHIKI_LANGS.flatMap((language) => {
@@ -367,7 +368,12 @@ export async function compileContent(
 	}
 
 	/** Load only grammars needed by this page before highlighting its code blocks. */
-	function rehypeShiki(tikz: Map<number, Code>, file: string, lineOffset: number) {
+	function rehypeShiki(
+		tikz: Map<number, Code>,
+		file: string,
+		lineOffset: number,
+		unknownLanguages: Map<string, number>
+	) {
 		return async (tree: HtmlRoot) => {
 			const blocks: {
 				pre: Element;
@@ -426,7 +432,7 @@ export async function compileContent(
 			for (const { pre, code, classNames, lang: requestedLanguage } of blocks) {
 				let lang = requestedLanguage;
 				if (lang !== 'text' && !loaded.has(lang)) {
-					unknownLangs.set(lang, (unknownLangs.get(lang) ?? 0) + 1);
+					unknownLanguages.set(lang, (unknownLanguages.get(lang) ?? 0) + 1);
 					lang = 'text';
 				}
 				const source = hastToString(code).replace(/\n$/, '');
@@ -511,20 +517,31 @@ export async function compileContent(
 			.map((tag) => String(tag));
 	}
 
+	interface ParsedNote {
+		page: PageParse;
+		diagnostics: ParseDiagnostics;
+	}
 	let parseHits = 0;
 	async function parsePage(
 		file: SourceFile,
 		{ raw, parseKey } = readContentSource(file, PIPELINE_VERSION)
-	): Promise<PageParse> {
-		const saved = readContentParse(CACHE_DIR, parseKey) as PageParse | undefined;
-		if (saved?.slug === file.slug && saved.tree?.type === 'root' && Array.isArray(saved.tags)) {
+	): Promise<ParsedNote> {
+		const saved = readContentParse(CACHE_DIR, parseKey) as ParsedNote | undefined;
+		if (
+			saved?.page?.slug === file.slug &&
+			saved.page.tree?.type === 'root' &&
+			Array.isArray(saved.page.tags) &&
+			validParseDiagnostics(saved.diagnostics)
+		) {
 			try {
-				rebindBlockReferences(saved.tree, saved.blocks);
+				rebindBlockReferences(saved.page.tree, saved.page.blocks);
 				parseHits++;
 				return saved;
 			} catch {}
 		}
 
+		const parseWarnings: string[] = [];
+		const unknownLanguages = new Map<string, number>();
 		const { data: fmRaw, content } = matter(raw, {
 			engines: {
 				yaml: (s) => yaml.load(s, { schema: yaml.JSON_SCHEMA }) as object
@@ -548,7 +565,7 @@ export async function compileContent(
 
 		const aliases = coerceToArray(coalesceAliases(data, ['aliases', 'alias']));
 		if (aliases && aliases.length > 0) {
-			warn(
+			parseWarnings.push(
 				`${file.rel}: frontmatter aliases present but alias redirects are not emitted: ${aliases.join(', ')}`
 			);
 		}
@@ -607,7 +624,7 @@ export async function compileContent(
 			.use(() => ofmYouTubeEmbed())
 			.use(rehypeSlug)
 			.use(collectToc)
-			.use(() => rehypeShiki(tikz, file.rel, lineOffset))
+			.use(() => rehypeShiki(tikz, file.rel, lineOffset, unknownLanguages))
 			.use(captureDescription)
 			.use(rehypeMath, {
 				output: 'htmlAndMathml',
@@ -654,8 +671,12 @@ export async function compileContent(
 			tree
 		};
 
-		writeContentParse(CACHE_DIR, parseKey, page);
-		return page;
+		const parsed = {
+			page,
+			diagnostics: { parseWarnings, unknownLanguages: Object.fromEntries(unknownLanguages) }
+		};
+		writeContentParse(CACHE_DIR, parseKey, parsed);
+		return parsed;
 	}
 
 	function summary(page: PageParse): ContentSummary {
@@ -962,6 +983,7 @@ export async function compileContent(
 		const sourceByRel = new Map(pagesSrc.map((file) => [file.rel, file]));
 		let compactHits = 0;
 		const parses: PageParse[] = [];
+		const unknownLangs = new Map<string, number>();
 		const readSource = contentSourceReader(
 			pagesSrc,
 			PIPELINE_VERSION,
@@ -980,17 +1002,12 @@ export async function compileContent(
 						tree: { type: 'root', children: [] }
 					});
 					currentRecords[f.rel] = { ...saved };
-					warnings.push(...saved.parseWarnings);
-					for (const [language, count] of Object.entries(saved.unknownLanguages ?? {}))
-						unknownLangs.set(language, (unknownLangs.get(language) ?? 0) + count);
 					parseHits++;
 					compactHits++;
 				} else {
-					const warningStart = warnings.length;
-					const previousLanguages = new Map(unknownLangs);
 					const content =
 						source.raw === undefined ? readContentSource(f, PIPELINE_VERSION) : source;
-					const page = await parsePage(f, content);
+					const { page, diagnostics } = await parsePage(f, content);
 					parses.push(page);
 					loaded.add(f.rel);
 					changedSlugs.add(f.slug);
@@ -999,18 +1016,15 @@ export async function compileContent(
 						summary: summary(page),
 						outgoing: [],
 						transcludes: [],
-						parseWarnings: warnings.slice(warningStart),
-						unknownLanguages: Object.fromEntries(
-							[...unknownLangs].flatMap(([language, count]) =>
-								count > (previousLanguages.get(language) ?? 0)
-									? [[language, count - (previousLanguages.get(language) ?? 0)]]
-									: []
-							)
-						),
+						...diagnostics,
 						linkWarnings: [],
 						transclusionWarnings: []
 					};
 				}
+				const record = currentRecords[f.rel];
+				warnings.push(...record.parseWarnings);
+				for (const [language, count] of Object.entries(record.unknownLanguages ?? {}))
+					unknownLangs.set(language, (unknownLangs.get(language) ?? 0) + count);
 			} catch (e) {
 				console.error(`PARSE FAILED: ${f.rel}`);
 				throw e;
@@ -1024,13 +1038,8 @@ export async function compileContent(
 			if (!sourceByRel.has(relative)) changedSlugs.add(saved.summary.slug);
 		const hydrate = async (page: PageParse) => {
 			if (loaded.has(page.rel)) return;
-			// Existing diagnostics are replayed from the compact record, not duplicated during hydration.
-			const start = warnings.length;
-			const previousLanguages = new Map(unknownLangs);
-			Object.assign(page, await parsePage(sourceByRel.get(page.rel)!));
-			warnings.length = start;
-			unknownLangs.clear();
-			for (const [language, count] of previousLanguages) unknownLangs.set(language, count);
+			const parsed = await parsePage(sourceByRel.get(page.rel)!);
+			Object.assign(page, parsed.page);
 			loaded.add(page.rel);
 		};
 
