@@ -1,4 +1,4 @@
-import { currentRoutingLayout, routingShard } from './routing-shards';
+import { currentRoutingLayout, routePathname, routingShard } from './routing-shards';
 import type { ScopedContent } from './course-packages';
 
 export interface AssetBinding {
@@ -224,11 +224,11 @@ function parseRouting(
 	edition: ContentContext['edition'],
 	shard?: string
 ): ContentRouting {
-	function belongsToShard(pathname: string) {
-		return !shard || routingShard(pathname) === shard;
+	function belongsToShard(route: string) {
+		return !shard || routingShard(route) === shard;
 	}
 	function acceptsAlias(path: string, target: string) {
-		if (!belongsToShard(path)) return false;
+		if (!belongsToShard(routePathname(path))) return false;
 		return (
 			edition === 'full' ||
 			target.startsWith('/_published/') ||
@@ -266,11 +266,11 @@ export function contentRouting(
 	binding: AssetBinding,
 	origin: string,
 	context: ContentContext,
-	pathname: string,
+	route: string,
 	onLookup?: (state: RoutingLoadState) => void
 ): Promise<ContentRouting> {
 	const root = `/_content/${context.edition}/${context.snapshot}/`;
-	const shard = context.shardedRouting ? routingShard(pathname) : undefined;
+	const shard = context.shardedRouting ? routingShard(route) : undefined;
 	const read = shard ? readRoutingShard : readRouting;
 	return read(
 		binding,
