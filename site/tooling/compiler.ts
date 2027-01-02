@@ -1135,18 +1135,14 @@ export async function compileContent(
 				discovery.locale
 			])
 		);
-		// Ordering of shortest-link candidates is semantic; do not reduce allSlugs to a set.
+		const linkContext = { transformOptions, linkAuditSlugs, droppedSlugs, fileRoutes, assetPaths };
 		const context = contentHash(
 			JSON.stringify([
-				'content-resolution-v1',
+				'content-resolution-v2',
 				bodyContext,
-				allSlugs,
+				PageResolution.fingerprintInputs(linkContext),
 				[...emittedSlugs],
-				[...catalogSlugs],
-				publicEdition ? [...linkAuditSlugs] : undefined,
-				[...droppedSlugs],
-				[...fileRoutes],
-				[...assetPaths],
+				publicEdition ? [...catalogSlugs] : undefined,
 				catalog.map((page) => [page.rel, publicationFor(page.rel)])
 			])
 		);
@@ -1169,7 +1165,6 @@ export async function compileContent(
 			else dirtySlugs.add(page.slug);
 		}
 		const pagesBySlug = new Map<string, PageParse>(pages.map((page) => [page.slug, page]));
-		const linkContext = { transformOptions, linkAuditSlugs, droppedSlugs, fileRoutes, assetPaths };
 		const resolutions = new Map<PageParse, PageResolution>();
 		function resolveLinks(page: PageParse) {
 			if (resolutions.has(page)) return;

@@ -701,6 +701,11 @@ test('HTML asset universe changes invalidate bodies and failed public validation
 		f.git(f.course, 'rm', '-f', 'demo.html');
 		expect(await f.run()).toContain('replayed link lookups, 1 dirty bodies, 1 ASTs loaded');
 		await f.reference();
+		f.write('demo.html', '<p>Restored demo</p>');
+		f.git(f.course, 'add', 'demo.html');
+		expect(await f.run()).toContain('replayed link lookups, 1 dirty bodies, 1 ASTs loaded');
+		expect(JSON.parse(f.pages()['course/source.json']).html).toContain('/course/demo.html');
+		await f.reference();
 		await f.run(true, true);
 		const selection = path.join(f.site, 'build/generated/cache/content-current-public.json');
 		const previous = readFileSync(selection, 'utf8');
