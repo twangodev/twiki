@@ -29,9 +29,15 @@ export function isFileBrowserPath(pathname) {
 	return /^\/[^/]+\/files(?:\/|$)/.test(pathname);
 }
 
+const svelteKitEndpoint = /(?:\/__data\.json|\.html__data\.json|\/__route\.js)$/;
+
 export function fileRoute(course, path = '') {
 	const root = '/' + encodeURIComponent(course) + '/files';
-	return path ? root + encodedPath(path) : root;
+	if (!path) return root;
+	const filename = encodedPath(path).replace(svelteKitEndpoint, (suffix) =>
+		suffix.replace('_', '%5F')
+	);
+	return root + filename;
 }
 
 export function fileIndexUrl(course) {
