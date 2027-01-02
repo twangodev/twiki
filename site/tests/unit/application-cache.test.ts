@@ -179,9 +179,14 @@ test('neutral app static assets contain maintained files without generated cours
 	execFileSync('git', ['-C', site, 'add', '.']);
 	write(site, 'static/course/private.bin', 'private data');
 	write(site, 'static/fonts/new.woff2', 'new maintained font');
+	execFileSync('git', ['-C', site, 'add', 'static/fonts/new.woff2']);
+	const identity = applicationCacheIdentity(site, {});
+	write(site, 'static/fonts/handout.pdf', 'private handout');
+	expect(applicationCacheIdentity(site, {})).toEqual(identity);
 	const destination = path.join(site, 'build/app-static');
 	prepareApplicationStatic(site, destination);
 	expect(existsSync(path.join(destination, 'course'))).toBe(false);
+	expect(existsSync(path.join(destination, 'fonts/handout.pdf'))).toBe(false);
 	expect(readFileSync(path.join(destination, 'fonts/new.woff2'), 'utf8')).toBe(
 		'new maintained font'
 	);

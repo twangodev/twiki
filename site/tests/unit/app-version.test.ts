@@ -73,6 +73,7 @@ test('Git-maintained additional static assets are included without synced course
 	execFileSync('git', ['init', '-q', site]);
 	write(site, 'static/.gitignore', '*\n!.gitignore\n!favicon.ico\n!custom.svg\n');
 	write(site, 'static/custom.svg', '<svg/>');
+	execFileSync('git', ['-C', site, 'add', 'static/custom.svg']);
 	const initial = applicationVersion(site, {});
 	write(site, 'static/course/note.png', 'synced content');
 	expect(applicationVersion(site, {})).toBe(initial);
@@ -86,6 +87,7 @@ test('isolated snapshots preserve the canonical maintained static inventory vers
 	execFileSync('git', ['init', '-q', canonical]);
 	write(canonical, 'static/.gitignore', '*\n!.gitignore\n!favicon.ico\n!custom.svg\n');
 	write(canonical, 'static/custom.svg', '<svg/>');
+	execFileSync('git', ['-C', canonical, 'add', 'static/custom.svg']);
 	const version = applicationVersion(canonical, { NODE_ENV: 'production' });
 	expect(applicationVersion(snapshot, { NODE_ENV: 'production' })).not.toBe(version);
 	expect(applicationVersion(snapshot, { APPLICATION_VERSION: version })).toBe(version);

@@ -7,7 +7,6 @@ import {
 	linkSync,
 	lstatSync,
 	mkdirSync,
-	readdirSync,
 	readFileSync,
 	statSync,
 	unlinkSync
@@ -23,6 +22,7 @@ import { pruneOutputs, recordOutput, removeOutput, writeChanged } from './lib/ou
 import { writeTextExports } from './lib/text-exports';
 import { buildCourseFiles } from './lib/course-files';
 import { assetSources } from './lib/asset-sources';
+import { maintainedStaticFiles } from './lib/maintained-static.js';
 import { site } from '../src/lib/config';
 import {
 	collectionGroups,
@@ -46,22 +46,13 @@ export async function prepareAssets(
 	const GENERATED = path.join(SITE_DIR, 'build/generated');
 	const STATIC_DIR = staticDirectory(SITE_DIR);
 	mkdirSync(STATIC_DIR, { recursive: true });
+	const maintained = maintainedStaticFiles(SITE_DIR);
 	if (process.env.VITE_PUBLIC_EDITION === 'true') {
-		for (const name of ['fonts', 'favicon.ico']) {
-			const source = path.join(SITE_DIR, 'static', name);
-			if (existsSync(source)) {
-				const destination = path.join(STATIC_DIR, name);
-				cpSync(source, destination, { recursive: true });
-				if (development) {
-					const observe = (file: string) => {
-						const info = lstatSync(file, { bigint: true });
-						if (info.isDirectory())
-							for (const child of readdirSync(file)) observe(path.join(file, child));
-						else recordOutput(file, info);
-					};
-					observe(destination);
-				}
-			}
+		for (const [name, source] of maintained) {
+			if (name.startsWith('.')) continue;
+			const destination = path.join(STATIC_DIR, name);
+			cpSync(source, destination);
+			if (development) recordOutput(destination, lstatSync(destination, { bigint: true }));
 		}
 	}
 
@@ -136,6 +127,7 @@ export async function prepareAssets(
 	for (const { src, rel: relative } of sources) {
 		const rel = relative.split(path.sep).join('/');
 		const out = destRel(rel);
+		if (maintained.has(out)) throw new Error(`Content conflicts with application asset: ${out}`);
 		wanted.add(out);
 		const dest = path.join(STATIC_DIR, out);
 		const srcStat = statSync(src);
@@ -189,13 +181,16 @@ export async function prepareAssets(
 		wanted.add(file);
 
 	// Prune stale synced files (never touch the hand-placed statics).
-	const KEEP = new Set(['.gitignore', 'favicon.ico']);
 	const wantedPaths = new Set([...wanted].map((file) => path.join(STATIC_DIR, file)));
 	const pruned = changedOutputs
 		? 0
 		: pruneOutputs(STATIC_DIR, wantedPaths, (file) => {
 				const rel = path.relative(STATIC_DIR, file).split(path.sep).join('/');
-				return KEEP.has(rel) || rel === 'fonts' || rel === '_og';
+				return (
+					maintained.has(rel) ||
+					rel === '_og' ||
+					(rel === 'fonts' && STATIC_DIR === path.join(SITE_DIR, 'static'))
+				);
 			});
 	if (changedOutputs) console.log(`assets: ${copied} changed files synced`);
 	else {
