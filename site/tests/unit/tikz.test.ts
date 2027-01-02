@@ -2,6 +2,29 @@ import { Resvg } from '@resvg/resvg-js';
 import { expect, test } from 'bun:test';
 import { renderTikz, renderTikzBatch } from '../../tooling/lib/tikz';
 
+function diagram(body: string) {
+	return String.raw`\begin{document}
+\begin{tikzpicture}
+${body}
+\end{tikzpicture}
+\end{document}`;
+}
+
+test('a diagram cannot restore graphics saved by its batch neighbor', async () => {
+	const save = diagram(String.raw`\special{ps: 2 2 scale gsave}\node {A};`);
+	const restore = diagram(String.raw`\special{ps: grestore}\node {A};`);
+	await expect(renderTikzBatch([save, restore], () => {})).rejects.toMatchObject({ index: 1 });
+});
+
+test('earlier font warnings cannot mask a later TeX error', async () => {
+	const noisy = diagram(String.raw`\node {${String.raw`\char127`.repeat(140)}};`);
+	const invalid = diagram(String.raw`\node {\undefinedMacro};`);
+	await expect(renderTikzBatch([noisy, invalid], () => {})).rejects.toMatchObject({
+		index: 1,
+		message: expect.stringContaining('Undefined control sequence')
+	});
+});
+
 test.each([6, 12])('TikZ renders %i rows of labels across multiple pipe writes', async (rows) => {
 	const svg = await renderTikz(String.raw`\begin{document}
 \begin{tikzpicture}
