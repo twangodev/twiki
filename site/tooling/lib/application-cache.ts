@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { maintainedStaticFiles } from './maintained-static.js';
 import { createHash } from 'node:crypto';
 import {
 	constants,
@@ -42,7 +42,6 @@ type Manifest = ApplicationIdentity & { schema: number; files: FileRecord[] };
 export type CachedApplication = { directory: string; manifest: Manifest };
 const copyOptions = { recursive: true, mode: constants.COPYFILE_FICLONE, preserveTimestamps: true };
 const digest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
-const within = (root: string, file: string) => file === root || file.startsWith(root + path.sep);
 
 export function applicationEnvironment(
 	environment: NodeJS.ProcessEnv = process.env
@@ -230,40 +229,8 @@ export function prepareApplicationStatic(site: string, destination: string) {
 	if (existsSync(destination))
 		throw new Error('Application static staging destination already exists');
 	mkdirSync(destination, { recursive: true });
-	let files: string[];
-	try {
-		files = execFileSync(
-			'git',
-			['-C', site, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'static'],
-			{ encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
-		)
-			.split('\0')
-			.filter(Boolean);
-	} catch {
-		files = ['static/.gitignore', 'static/favicon.ico'];
-		const fonts = path.join(site, 'static/fonts');
-		if (existsSync(fonts))
-			for (const entry of readdirSync(fonts, { recursive: true, withFileTypes: true }))
-				if (entry.isFile())
-					files.push(path.relative(site, path.join(entry.parentPath, entry.name)));
-	}
-	// Packaged runtimes often live under a Git-ignored build/twiki directory; an empty
-	// git inventory there does not mean the engine's maintained fonts disappeared.
-	files.push('static/.gitignore', 'static/favicon.ico');
-	const fonts = path.join(site, 'static/fonts');
-	if (existsSync(fonts))
-		for (const entry of readdirSync(fonts, { recursive: true, withFileTypes: true }))
-			if (entry.isFile()) files.push(path.relative(site, path.join(entry.parentPath, entry.name)));
-	const root = realpathSync(site);
-	for (const file of new Set(files)) {
-		const source = path.resolve(site, file);
-		if (!file.startsWith('static/') || !within(root, source))
-			throw new Error('Invalid maintained static path');
-		const info = lstatSync(source, { throwIfNoEntry: false });
-		if (!info) continue;
-		if (!info.isFile() || !within(root, realpathSync(source)))
-			throw new Error('Maintained static asset must be an owned regular file');
-		const target = path.join(destination, file.slice('static/'.length));
+	for (const [name, source] of maintainedStaticFiles(site)) {
+		const target = path.join(destination, name);
 		mkdirSync(path.dirname(target), { recursive: true });
 		cpSync(source, target, copyOptions);
 	}

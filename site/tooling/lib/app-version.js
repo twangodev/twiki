@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { maintainedStaticFiles } from './maintained-static.js';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -56,23 +56,7 @@ export function applicationVersion(site, environment = process.env) {
 		}
 	}
 	for (const directory of directories) walk(directory);
-	// These maintained assets are also present in Git-free content-test copies.
-	files.add('static/.gitignore');
-	files.add('static/favicon.ico');
-	walk('static/fonts');
-	try {
-		// Respect static/.gitignore: synced course blobs must not change the app
-		// version, while any additional maintained static asset should change it.
-		for (const file of execFileSync(
-			'git',
-			['-C', site, 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', 'static'],
-			{ encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
-		).split('\0')) {
-			if (file) files.add(file);
-		}
-	} catch {
-		// Scratch copies intentionally have no Git metadata.
-	}
+	for (const name of maintainedStaticFiles(site).keys()) files.add(`static/${name}`);
 	for (const file of environmentFiles) if (existsSync(path.join(site, file))) files.add(file);
 	const compileEnvironment = Object.entries(environment)
 		.filter(
