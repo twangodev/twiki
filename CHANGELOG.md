@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.24.0](https://github.com/twangodev/twiki/compare/v0.23.1...v0.24.0) (2027-01-02)
+
+
+### Features
+
+* **highlighting:** load Shiki grammars on demand for code fences ([#69](https://github.com/twangodev/twiki/issues/69)) ([58b7e08](https://github.com/twangodev/twiki/commit/58b7e08297ae3177f3dd781bc5064676a145f0e4))
+
+
+### Bug Fixes
+
+* **markdown:** resolve wiki links and attachments consistently across renderers ([#70](https://github.com/twangodev/twiki/issues/70)) ([70d6d6b](https://github.com/twangodev/twiki/commit/70d6d6b80e76fa977db6dc11fa8ceb00d63bf297))
+* **worksheets:** isolate R sessions and preserve static file navigation ([#71](https://github.com/twangodev/twiki/issues/71)) ([faa797d](https://github.com/twangodev/twiki/commit/faa797d7f7ec576430eaa9e6306a14ecd88b6c17))
+
 ## [0.23.1](https://github.com/twangodev/twiki/compare/v0.23.0...v0.23.1) (2026-12-29)
 
 
