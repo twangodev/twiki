@@ -130,17 +130,13 @@ export function resetIndex(): void {
 const PAGE_LIMIT = 10;
 const SECTIONS_PER_PAGE = 4;
 
-/**
- * Run a debounced Pagefind query. Returns `null` when this call was
- * superseded by a newer keystroke (Pagefind's debouncedSearch contract) —
- * callers must keep previous results in that case.
- */
 export async function searchPagefind(
 	query: string | null,
-	filters: Record<string, string[]>
+	filters: Record<string, string[]>,
+	signal: AbortSignal
 ): Promise<SearchGroup[] | null> {
 	const selected = pagefind;
-	const isCurrent = () => pagefind === selected && currentKey === searchKey();
+	const isCurrent = () => !signal.aborted && pagefind === selected && currentKey === searchKey();
 	if (!selected || !isCurrent()) return [];
 	const opts = Object.keys(filters).length > 0 ? { filters } : undefined;
 	const res =
