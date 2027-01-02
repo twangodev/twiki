@@ -1,10 +1,14 @@
 import { spawnSync } from 'node:child_process';
 
-export function nodeRuntimeVersion(searchPath = process.env.PATH, cwd?: string) {
-	if (!searchPath) return 'missing';
+export function isolatedNodeEnvironment() {
+	return { PATH: process.env.PATH };
+}
+
+export function nodeRuntimeVersion(env: NodeJS.ProcessEnv, cwd?: string) {
+	if (!env.PATH) return 'missing';
 	const node = spawnSync('node', ['--version'], {
 		cwd,
-		env: { PATH: searchPath },
+		env,
 		encoding: 'utf8',
 		timeout: 5000
 	});

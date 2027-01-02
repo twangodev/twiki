@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
+import { isolatedNodeEnvironment } from './node-runtime';
 
 declare module 'hast' {
 	interface Data {
@@ -40,7 +41,7 @@ export class TikzRenderError extends Error {
 
 function startWorker(index: number) {
 	try {
-		return spawn('node', workerArgs, { env: { PATH: process.env.PATH } });
+		return spawn('node', workerArgs, { env: isolatedNodeEnvironment() });
 	} catch (error) {
 		throw new TikzRenderError(index, error);
 	}
