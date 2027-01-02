@@ -462,6 +462,10 @@ export function checkpointTikz(cache: string, edition: ContentEdition, keys: Ite
 	writeCheckedPayload(cache, `tikz-checkpoint-${edition}.json`, { keys: [...keys] });
 }
 
+export function resetTikzCheckpoints(cache: string) {
+	for (const edition of ['public', 'full'] as const) checkpointTikz(cache, edition, []);
+}
+
 export function completedTikzFiles(cache: string) {
 	const files = new Set<string>();
 	for (const edition of ['public', 'full']) {

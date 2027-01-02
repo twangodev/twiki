@@ -1,5 +1,5 @@
 import { resolveProject, writeProjectSiteConfig } from './lib/project-config';
-import { checkpointTikz, selectContentFiles } from './lib/content-cache';
+import { resetTikzCheckpoints, selectContentFiles } from './lib/content-cache';
 import { mcpEnabled } from '../worker/mcp-config';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -9,8 +9,7 @@ const site = path.resolve(import.meta.dir, '..');
 const options = process.argv.slice(2);
 if (options.length > 1 || options.some((value) => !['--app', '--static'].includes(value)))
 	throw new Error('Use --app, --static, or no option for the complete SSR build');
-for (const edition of ['public', 'full'] as const)
-	checkpointTikz(path.join(site, 'build/generated/cache'), edition, []);
+resetTikzCheckpoints(path.join(site, 'build/generated/cache'));
 if (options[0] === '--static') {
 	process.env.VITE_STATIC_EXPORT = 'true';
 	delete process.env.TWIKI_APP_STATIC_DIR;

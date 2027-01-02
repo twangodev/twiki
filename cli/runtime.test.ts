@@ -15,6 +15,12 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { openProject, prepareProject, publishOutput } from "./runtime";
+import {
+  checkpointTikz,
+  completedTikzFiles,
+  tikzCacheFile,
+  writeCheckedPayload,
+} from "../site/tooling/lib/content-cache";
 import { argumentsFor, invocation, main } from "./twiki";
 const fixtures: string[] = [];
 function fixture() {
@@ -257,6 +263,20 @@ test("a project stays exclusive until its command finishes", async () => {
     expect(() => openProject(f.options)).toThrow("using this project");
   }
   expect(prepareProject(f.options).workDir).toContain("build/twiki/site");
+});
+test("a rejected build cannot recover diagrams from an earlier attempt", () => {
+  const f = fixture();
+  const { workDir } = prepareProject(f.options);
+  const cache = path.join(workDir, "build/generated/cache");
+  const key = "a".repeat(64);
+  const file = tikzCacheFile(key);
+  writeCheckedPayload(cache, file, { key, svg: "<svg />" });
+  checkpointTikz(cache, "full", [key]);
+  expect(completedTikzFiles(cache)).toEqual([file]);
+  writeFileSync(path.join(f.vault, "twiki.config.json"), '{"version":2}');
+  expect(() => openProject({ ...f.options, command: "build" })).toThrow();
+  expect(completedTikzFiles(cache)).toEqual([]);
+  expect(existsSync(path.join(cache, file))).toBe(true);
 });
 test("output is published only from a completed runtime and never replaces an arbitrary directory", () => {
   const f = fixture();

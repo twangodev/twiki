@@ -14,6 +14,7 @@ import {
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { resetTikzCheckpoints } from "../site/tooling/lib/content-cache";
 import {
   parseProjectConfig,
   resolveProject,
@@ -228,7 +229,7 @@ export function prepareProject(options: PrepareOptions = {}): PreparedProject {
   using session = openProject(options);
   return session.project;
 }
-export function openProject(options: PrepareOptions = {}) {
+export function openProject(options: PrepareOptions & { command?: string } = {}) {
   const environment = options.environment ?? process.env;
   const projectRoot = realpathSync(
     path.resolve(
@@ -237,26 +238,30 @@ export function openProject(options: PrepareOptions = {}) {
   );
   const state = path.join(projectRoot, "build", "twiki");
   const workDir = path.join(state, "site");
-  const requested = options.configFile ?? environment.TWIKI_CONFIG_FILE;
-  const configFile = requested
-    ? path.resolve(projectRoot, requested)
-    : path.join(projectRoot, "twiki.config.json");
-  const raw = existsSync(configFile)
-    ? parseProjectConfig(JSON.parse(readFileSync(configFile, "utf8")))
-    : { version: 1 as const };
-  if (requested && !existsSync(configFile))
-    throw new Error("The requested Twiki config does not exist");
-  const inputEnvironment = {
-    ...environment,
-    TWIKI_PROJECT_ROOT: projectRoot,
-    TWIKI_CONFIG_FILE: existsSync(configFile) ? configFile : undefined,
-  };
-  const project = resolveProject(workDir, projectRoot, inputEnvironment);
-  if (
-    !existsSync(project.contentDir) ||
-    !lstatSync(project.contentDir).isDirectory()
-  )
-    throw new Error("The content directory does not exist");
+  function readProject() {
+    const requested = options.configFile ?? environment.TWIKI_CONFIG_FILE;
+    const configFile = requested
+      ? path.resolve(projectRoot, requested)
+      : path.join(projectRoot, "twiki.config.json");
+    const raw = existsSync(configFile)
+      ? parseProjectConfig(JSON.parse(readFileSync(configFile, "utf8")))
+      : { version: 1 as const };
+    if (requested && !existsSync(configFile))
+      throw new Error("The requested Twiki config does not exist");
+    const inputEnvironment = {
+      ...environment,
+      TWIKI_PROJECT_ROOT: projectRoot,
+      TWIKI_CONFIG_FILE: existsSync(configFile) ? configFile : undefined,
+    };
+    const project = resolveProject(workDir, projectRoot, inputEnvironment);
+    if (
+      !existsSync(project.contentDir) ||
+      !lstatSync(project.contentDir).isDirectory()
+    )
+      throw new Error("The content directory does not exist");
+    return { project, raw };
+  }
+  const initial = existsSync(state) ? undefined : readProject();
   directory(projectRoot, state);
   const lock = path.join(state, "prepare.lock");
   try {
@@ -270,6 +275,14 @@ export function openProject(options: PrepareOptions = {}) {
   }
   const release = () => rmdirSync(lock);
   try {
+    if (options.command === "build") {
+      const cache = path.join(workDir, "build/generated/cache");
+      if (existsSync(cache)) {
+        directory(projectRoot, cache);
+        resetTikzCheckpoints(cache);
+      }
+    }
+    const { project, raw } = initial ?? readProject();
     const source = realpathSync(
       options.engineDirectory ?? path.join(packageRoot, "site"),
     );
