@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, existsSync, readFileSync, statSync, rmSync, utimesSync } from 'node:fs';
+import {
+	mkdtempSync,
+	existsSync,
+	readFileSync,
+	statSync,
+	rmSync,
+	utimesSync,
+	readdirSync,
+	truncateSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildSocialImages, socialCard } from '../../tooling/lib/social-images';
@@ -54,6 +63,7 @@ test('title-only share cards cover locked notes without exposing their content',
 		expect(readFileSync(filename)).toEqual(png);
 		expect(statSync(filename).mtimeMs).toBe(1000);
 		expect(statSync(cache).mtimeMs).toBe(timestamp);
+		for (const file of readdirSync(cache)) truncateSync(path.join(cache, file), 32);
 		await buildSocialImages(directory, {
 			pages: { [note.slug]: { ...note, publication: { public: false } } }
 		});
