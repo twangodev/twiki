@@ -247,6 +247,10 @@ async function runtimeBuild(appOnly: boolean) {
 		);
 		const worker = await loadPreparedWorker(path.join(product, 'prepared-worker'), config);
 		writeFileSync(
+			path.join(product, 'worker.js'),
+			`export { default } from ${JSON.stringify('./prepared-worker/wrangler/' + worker.metadata.main_module)};\n`
+		);
+		writeFileSync(
 			path.join(product, 'deployment.json'),
 			JSON.stringify(buildDeploymentSnapshot(worker, packed.inventory, config, packed.provenance))
 		);

@@ -21,6 +21,7 @@ import {
 	buildDeploymentSnapshot,
 	capturePreparedWorker,
 	loadPreparedWorker,
+	previewEntryPoint,
 	workerDigest,
 	type PreparedWorker
 } from '../../tooling/lib/deployment-prepare';
@@ -186,6 +187,32 @@ test('verified merge drops revoked output and rejects stale, missing, or wrong-o
 			ownership: { '/missing.html': input.ownership['/public.html'] }
 		})
 	).toThrow('cover');
+});
+
+test('preview uses the matching built Worker and refuses a changed bundle', async () => {
+	const site = await mkdtemp(path.join(os.tmpdir(), 'twiki-preview-'));
+	try {
+		const { snapshot, body } = fixture();
+		const descriptor = JSON.stringify({
+			schemaVersion: 1,
+			applicationVersion: provenance,
+			snapshots: { public: provenance, full: provenance }
+		});
+		const entry = path.join(site, 'build/prepared-worker/wrangler/worker.js');
+		await mkdir(path.join(site, 'build/assets/_content'), { recursive: true });
+		await mkdir(path.dirname(entry), { recursive: true });
+		await writeFile(path.join(site, 'build/assets/_content/current.json'), descriptor);
+		await writeFile(
+			path.join(site, 'build/deployment.json'),
+			JSON.stringify({ ...snapshot, provenance: sha256(descriptor) })
+		);
+		await writeFile(entry, body);
+		expect(await previewEntryPoint(site, config)).toBe(entry);
+		await writeFile(entry, 'different build');
+		await expect(previewEntryPoint(site, config)).rejects.toThrow('integrity');
+	} finally {
+		await rm(site, { recursive: true, force: true });
+	}
 });
 
 test('exact Wrangler multipart capture retains imported modules and verifies every restored dependency', async () => {

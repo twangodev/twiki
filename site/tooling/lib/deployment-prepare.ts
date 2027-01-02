@@ -14,6 +14,7 @@ import {
 import {
 	SHA256,
 	assetPath,
+	readCurrentDescriptorProvenance,
 	validateAssetInventory,
 	type AssetInventory
 } from './deployment-manifest';
@@ -237,6 +238,24 @@ export async function capturePreparedWorker(
 export function verifyModuleBytes(module: PreparedModule, bytes: Uint8Array): void {
 	if (bytes.byteLength !== module.size || sha256(bytes) !== module.sha256)
 		deploymentError('prepared Worker module integrity failed');
+}
+
+export async function previewEntryPoint(site: string, config = readDeploymentConfig(site)) {
+	const kit = path.dirname(path.resolve(site, config.main));
+	const snapshot: DeploymentSnapshot = JSON.parse(
+		await readFile(path.join(kit, 'deployment.json'), 'utf8')
+	);
+	const current = await readCurrentDescriptorProvenance(
+		path.resolve(site, config.assets.directory)
+	);
+	if (snapshot.provenance !== current)
+		deploymentError('preview requires a matching content snapshot');
+	const worker = validatePreparedWorker(snapshot.worker, config);
+	const bundle = path.join(kit, 'prepared-worker/wrangler');
+	for (const module of worker.modules) {
+		verifyModuleBytes(module, await readFile(path.join(bundle, module.name)));
+	}
+	return path.join(bundle, String(worker.metadata.main_module));
 }
 
 export async function loadPreparedWorker(
