@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Command, Dialog } from 'bits-ui';
+	import { getAbortSignal } from 'svelte';
 	import { site } from '$lib/config';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -47,9 +48,9 @@
 			groups = [];
 			return;
 		}
-		void searchPagefind(parsed.term, filters).then((out) => {
-			// null = superseded by a newer keystroke; keep current results.
-			if (out !== null) groups = out;
+		const signal = getAbortSignal();
+		void searchPagefind(parsed.term, filters, signal).then((results) => {
+			if (!signal.aborted && results !== null) groups = results;
 		});
 	});
 
