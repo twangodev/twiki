@@ -1,4 +1,5 @@
 import type { Element, ElementContent, Root } from 'hast';
+import { SKIP } from 'unist-util-visit';
 import type { TransclusionDependency } from './content-cache';
 import { renderedContentHash } from './content-hash';
 import { visitElements } from './visit-elements';
@@ -20,6 +21,41 @@ type TransclusionContent =
 export function isTransclusion(node: Element) {
 	const classes = node.properties.className;
 	return node.tagName === 'blockquote' && Array.isArray(classes) && classes.includes('transclude');
+}
+
+export function isolateTransclusionAnchors(tree: Root) {
+	const claimed = new Set<string>();
+	let sequence = 0;
+
+	function assignAnchors(scope: Root) {
+		const embeds: Element[] = [];
+		const links: Element[] = [];
+		const renamed = new Map<string, string>();
+		visitElements(scope, (node) => {
+			if (isTransclusion(node)) {
+				embeds.push(node);
+				return SKIP;
+			}
+			const { id, href } = node.properties;
+			if (typeof href === 'string' && href.startsWith('#')) links.push(node);
+			if (typeof id !== 'string') return;
+			let anchor = id;
+			if (scope !== tree && claimed.has(id)) {
+				do anchor = `embed-${++sequence}-${id}`;
+				while (claimed.has(anchor));
+				renamed.set(id, anchor);
+				node.properties.id = anchor;
+			}
+			claimed.add(anchor);
+		});
+		for (const link of links) {
+			const anchor = renamed.get(String(link.properties.href).slice(1));
+			if (anchor) link.properties.href = '#' + anchor;
+		}
+		for (const embed of embeds) assignAnchors({ type: 'root', children: embed.children });
+	}
+
+	assignAnchors(tree);
 }
 
 export function directTranscludes(tree: Root) {

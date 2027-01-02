@@ -78,6 +78,7 @@ import { protectPublicLinks } from './lib/public-links';
 import {
 	directTranscludes,
 	hasTranscludes,
+	isolateTransclusionAnchors,
 	isTransclusion,
 	selectTransclusion,
 	transclusionFingerprints
@@ -849,6 +850,7 @@ export async function compileContent(
 	}
 
 	function renderBody(page: PageParse, tree: HtmlRoot, record?: ContentCachePage): ContentBody {
+		if (!record || record.transcludes.length) isolateTransclusionAnchors(tree);
 		ofmCheckboxes()(tree);
 		const noteRoute = stripSlashes(simplifySlug(page.slug), true);
 		const sourceUrl = new URL(
