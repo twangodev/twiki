@@ -18,6 +18,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setImmediate as processPendingSignals } from 'node:timers/promises';
 import { compilerCacheFiles, portableCachePath } from './lib/cache-selection';
 import { completedTikzFiles, readTikz } from './lib/content-cache';
 
@@ -42,6 +43,14 @@ if (mode === 'restore' && !existsSync(encrypted)) {
 	console.log('No compatible cache archive was restored; building cold');
 	process.exit(0);
 }
+
+let interrupted = false;
+function finishAfterCleanup(signal: NodeJS.Signals) {
+	interrupted = true;
+	process.exitCode = signal === 'SIGINT' ? 130 : 143;
+}
+process.on('SIGINT', finishAfterCleanup);
+process.on('SIGTERM', finishAfterCleanup);
 
 const temporary = mkdtempSync(path.join(tmpdir(), 'twiki-cache-'));
 const archive = path.join(temporary, 'cache.tar');
@@ -154,6 +163,8 @@ async function restoreCompilerCache(staged: string) {
 		if (scope === 'tikz' && !readTikz(staged, diagramPath.exec(member)![1]))
 			throw new Error('Invalid TikZ object');
 	}
+	await processPendingSignals();
+	if (interrupted) return;
 	activateCompilerCache(staged, members);
 	console.log('Compiler cache archive restored; each stage validates its own inputs');
 }
@@ -209,4 +220,7 @@ try {
 	} catch {}
 	rmSync(temporary, { recursive: true, force: true });
 	if (staged) rmSync(staged, { recursive: true, force: true });
+	await processPendingSignals();
+	process.off('SIGINT', finishAfterCleanup);
+	process.off('SIGTERM', finishAfterCleanup);
 }
