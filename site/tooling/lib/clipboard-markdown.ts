@@ -1,4 +1,4 @@
-import type { Root as HtmlRoot } from 'hast';
+import type { Element, Root as HtmlRoot } from 'hast';
 import type { Root as MarkdownRoot } from 'mdast';
 import { defaultHandlers, toMdast } from 'hast-util-to-mdast';
 import { toString as hastToString } from 'hast-util-to-string';
@@ -6,14 +6,51 @@ import { gfmToMarkdown } from 'mdast-util-gfm';
 import { mathToMarkdown } from 'mdast-util-math';
 import { toMarkdown } from 'mdast-util-to-markdown';
 
+const literalContainers = new Set([
+	'code',
+	'datalist',
+	'kbd',
+	'listing',
+	'plaintext',
+	'pre',
+	'samp',
+	'select',
+	'textarea',
+	'tt',
+	'var',
+	'xmp'
+]);
+
+function clipboardElement(element: Element, inTable = false): Element {
+	if (
+		element.tagName === 'span' &&
+		element.data?.texSource &&
+		!element.properties.className?.includes('katex-error')
+	)
+		return { ...element, children: [{ type: 'text', value: '$' }] };
+	if (literalContainers.has(element.tagName) || (inTable && element.tagName === 'table'))
+		return element;
+
+	let children: Element['children'] | undefined;
+	for (let i = 0; i < element.children.length; i++) {
+		const child = element.children[i];
+		if (child.type !== 'element') continue;
+		const projected = clipboardElement(child, inTable || element.tagName === 'table');
+		if (projected === child) continue;
+		children ??= element.children.slice();
+		children[i] = projected;
+	}
+	return children ? { ...element, children } : element;
+}
+
 export function renderClipboardMarkdown(tree: HtmlRoot, title: string, sourceUrl: string) {
 	const treeWithBaseUrl: HtmlRoot = {
 		type: 'root',
-		children: [
-			{ type: 'element', tagName: 'base', properties: { href: sourceUrl }, children: [] },
-			...tree.children
-		]
+		children: [{ type: 'element', tagName: 'base', properties: { href: sourceUrl }, children: [] }]
 	};
+	for (const child of tree.children)
+		treeWithBaseUrl.children.push(child.type === 'element' ? clipboardElement(child) : child);
+
 	const markdownTree = toMdast(treeWithBaseUrl, {
 		nodeHandlers: { comment: () => undefined },
 		handlers: {
