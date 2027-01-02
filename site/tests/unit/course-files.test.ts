@@ -105,6 +105,9 @@ describe('course file discovery', () => {
 				readFileSync(path.join(output, '_files/index/test-course.json'), 'utf8')
 			);
 			expect(emitted.courses.get('test-course')).toEqual(files);
+			expect(emitted.entries).toEqual(
+				['', ...files.map((file) => file.path)].map((file) => ({ course: 'test-course', file }))
+			);
 			expect(files.map((file) => file.path)).toEqual([
 				'Main.java',
 				'README.md',
