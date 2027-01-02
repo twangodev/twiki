@@ -12,6 +12,10 @@ interface LinkContext {
 	assetPaths: ReadonlyMap<string, string>;
 }
 
+type FingerprintValue =
+	string | boolean | readonly FingerprintValue[] | { [key: string]: FingerprintValue };
+type FingerprintInputs<T> = Record<keyof T, FingerprintValue>;
+
 const auditQueries = {
 	emitted: (context: LinkContext, target: string) => context.linkAuditSlugs.has(target),
 	dropped: (context: LinkContext, target: string) => context.droppedSlugs.has(target)
@@ -55,6 +59,21 @@ export class PageResolution {
 		record.linkWarnings = [];
 		this.#context = context;
 		this.#lookups = edition === 'full' ? [] : undefined;
+	}
+
+	static fingerprintInputs(context: LinkContext) {
+		const { strategy, allSlugs, slugIndex } = context.transformOptions;
+		return {
+			transformOptions: {
+				strategy,
+				allSlugs,
+				slugIndex: slugIndex !== undefined
+			} satisfies FingerprintInputs<TransformOptions>,
+			linkAuditSlugs: [...context.linkAuditSlugs],
+			droppedSlugs: [...context.droppedSlugs],
+			fileRoutes: [...context.fileRoutes],
+			assetPaths: [...context.assetPaths]
+		} satisfies FingerprintInputs<LinkContext>;
 	}
 
 	static canReplay(record: ContentCachePage, context: LinkContext) {
