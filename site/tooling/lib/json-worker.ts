@@ -4,11 +4,11 @@ interface WorkerCommand {
 	binary: string;
 	args: string[];
 	env?: NodeJS.ProcessEnv;
-	signal: AbortSignal;
+	signal?: AbortSignal;
 }
 
 export function runJsonWorker({ binary, args, env, signal }: WorkerCommand, input: unknown) {
-	signal.throwIfAborted();
+	signal?.throwIfAborted();
 	const data = JSON.stringify(input);
 	return new Promise<string>((resolve, reject) => {
 		const child = spawn(binary, args, { env, signal, killSignal: 'SIGKILL' });

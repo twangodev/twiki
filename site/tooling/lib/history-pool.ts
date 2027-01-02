@@ -11,9 +11,9 @@ export type HistoryJob = {
 	files: { file: CourseFile; source: string }[];
 };
 
-async function runHistoryWorker(job: HistoryJob, signal: AbortSignal) {
+async function runHistoryWorker(job: HistoryJob) {
 	const output = await runJsonWorker(
-		{ binary: 'bun', args: [path.join(import.meta.dirname, 'history-worker.ts')], signal },
+		{ binary: 'bun', args: [path.join(import.meta.dirname, 'history-worker.ts')] },
 		job
 	);
 	return JSON.parse(output) as { histories: (string | null)[]; outputs: string[] };
@@ -32,7 +32,8 @@ export async function buildHistories(
 	await runConcurrently(
 		jobs,
 		async (job, signal) => {
-			const result = await runHistoryWorker(job, signal);
+			const result = await runHistoryWorker(job);
+			signal.throwIfAborted();
 			job.files.forEach(({ file }, i) => {
 				file.history = result.histories[i] ?? undefined;
 			});

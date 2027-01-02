@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 
 const detached = process.platform !== 'win32';
+const activeGroups = new Set<number>();
 
 export function signalDevWorkerGroup(pid: number | undefined, signal: NodeJS.Signals) {
 	if (!detached || !pid || pid <= 1) return false;
@@ -13,12 +14,39 @@ export function signalDevWorkerGroup(pid: number | undefined, signal: NodeJS.Sig
 	}
 }
 
+function terminateGroups() {
+	for (const pid of activeGroups) signalDevWorkerGroup(pid, 'SIGKILL');
+}
+
+function interrupt(signal: NodeJS.Signals) {
+	terminateGroups();
+	if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
+}
+
+function trackGroup(pid: number) {
+	if (!activeGroups.size) {
+		process.once('exit', terminateGroups);
+		process.prependOnceListener('SIGINT', interrupt);
+		process.prependOnceListener('SIGTERM', interrupt);
+	}
+	activeGroups.add(pid);
+	return () => {
+		activeGroups.delete(pid);
+		signalDevWorkerGroup(pid, 'SIGKILL');
+		if (activeGroups.size) return;
+		process.off('exit', terminateGroups);
+		process.off('SIGINT', interrupt);
+		process.off('SIGTERM', interrupt);
+	};
+}
+
 export function spawnDevWorker(site: string, script: string, ...args: string[]) {
 	const child = spawn('bun', [path.join(site, 'tooling', script), ...args], {
 		cwd: site,
 		detached,
 		stdio: ['ignore', 'inherit', 'inherit', 'ipc']
 	});
+	const releaseGroup = detached && child.pid ? trackGroup(child.pid) : undefined;
 	let stopped = false;
 	let timeout: ReturnType<typeof setTimeout> | undefined;
 	function signal(kind: NodeJS.Signals) {
@@ -27,7 +55,7 @@ export function spawnDevWorker(site: string, script: string, ...args: string[]) 
 	child.once('exit', () => {
 		stopped = true;
 		clearTimeout(timeout);
-		signalDevWorkerGroup(child.pid, 'SIGKILL');
+		releaseGroup?.();
 	});
 	return {
 		child,
