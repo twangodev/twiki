@@ -1,9 +1,7 @@
-import wikiLink from '@flowershow/remark-wiki-link';
+import { isWikiLinkNode, prepareWikiLinks, remarkWikiLinks, wikiAlias } from './wikilink';
 import { slug } from 'github-slugger';
 import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
+import { markdownParser } from './markdown.ts';
 import remarkRehype from 'remark-rehype';
 import { toHtml } from 'hast-util-to-html';
 import { SKIP, visit } from 'unist-util-visit';
@@ -43,57 +41,45 @@ export async function parseRmd(source: string, course: string, path: string, fil
 		if (typeof metadata?.title === 'string') title = metadata.title;
 		source = source.slice(frontmatter[0].length);
 	}
-	const parser = unified()
-		.use(remarkParse)
-		.use(remarkGfm)
-		.use(remarkMath)
-		.use(wikiLink, {
-			urlResolver: ({ filePath: target, heading, isEmbed }) => {
-				// Flowershow 3.x retains the backslash before table alias separators.
-				target = target.replace(/\\$/, '').trim();
-				heading = heading.replace(/\\$/, '').trim();
-				if (/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(target)) return '';
-				if (!target) return heading ? `#${slug(heading)}` : '';
-				const qualified = target.startsWith(`${course}/`);
-				const local = qualified ? target.slice(course.length + 1) : target;
-				const relative = qualified ? local : relativeFile(path, local);
-				const candidates = files.filter((file) =>
-					[file.path, file.path.replace(/\.md$/i, '')].some(
-						(name) =>
-							name === local ||
-							name === relative ||
-							(!local.includes('/') && name.split('/').at(-1) === local)
-					)
-				);
-				const file =
-					candidates.find((file) => file.path === local || file.path === relative) ??
-					(candidates.length === 1 ? candidates[0] : undefined);
-				if (isEmbed && file?.kind === 'image' && !file.locked && file.download)
-					return file.download;
-				const destination = file
-					? file.note
-						? `/${file.note.replace(/^[/\\\u0000-\u0020\u007f]+/, '')}`
-						: fileRoute(course, file.path)
-					: `/${course}/${(qualified ? local : (relative ?? local)).replace(/\.md$/i, '')}`;
-				return destination + (heading ? `#${slug(heading)}` : '');
-			}
-		});
+	const parser = markdownParser().use(remarkWikiLinks, {
+		urlResolver: ({ filePath: target, heading, isEmbed }) => {
+			if (/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(target)) return '';
+			if (!target) return heading ? `#${slug(heading)}` : '';
+			const qualified = target.startsWith(`${course}/`);
+			const local = qualified ? target.slice(course.length + 1) : target;
+			const relative = qualified ? local : relativeFile(path, local);
+			const candidates = files.filter((file) =>
+				[file.path, file.path.replace(/\.md$/i, '')].some(
+					(name) =>
+						name === local ||
+						name === relative ||
+						(!local.includes('/') && name.split('/').at(-1) === local)
+				)
+			);
+			const file =
+				candidates.find((file) => file.path === local || file.path === relative) ??
+				(candidates.length === 1 ? candidates[0] : undefined);
+			if (isEmbed && file?.kind === 'image' && !file.locked && file.download) return file.download;
+			const destination = file
+				? file.note
+					? `/${file.note.replace(/^[/\\\u0000-\u0020\u007f]+/, '')}`
+					: fileRoute(course, file.path)
+				: `/${course}/${(qualified ? local : (relative ?? local)).replace(/\.md$/i, '')}`;
+			return destination + (heading ? `#${slug(heading)}` : '');
+		}
+	});
 	const renderer = unified().use(remarkRehype).use(rehypeMath);
-	const tree = parser.parse(source);
+	const tree = parser.parse(prepareWikiLinks(source));
 	// Keep our authorization and safe-HTML policy around the library's parsed nodes.
 	visit(tree, (node, index, parent) => {
-		if (!parent || index === undefined || !['wikiLink', 'embed'].includes(node.type)) return;
-		const wiki = node as unknown as {
-			type: string;
-			value: string;
-			data: { path: string; alias?: string };
-		};
-		const url = wiki.data.path;
+		if (!parent || index === undefined || !isWikiLinkNode(node)) return;
+		const url = node.data.path;
+		const label = wikiAlias(node) ?? node.value;
 		parent.children[index] =
-			wiki.type === 'embed' &&
+			node.type === 'embed' &&
 			files.some((file) => file.kind === 'image' && !file.locked && file.download === url)
-				? { type: 'image', url, alt: wiki.data.alias ?? wiki.value }
-				: { type: 'link', url, children: [{ type: 'text', value: wiki.data.alias ?? wiki.value }] };
+				? { type: 'image', url, alt: label }
+				: { type: 'link', url, children: [{ type: 'text', value: label }] };
 	});
 
 	// PDF layout directives have no notebook equivalent. Match whole prose

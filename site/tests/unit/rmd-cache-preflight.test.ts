@@ -150,6 +150,13 @@ test('restored previews pass exact public/full preflight and build without any R
 		await withEnvironment(environment, async () => {
 			await buildRmdPreviews(site, 'test-course', files, output, () => {});
 			await buildRmdPreviews(site, 'test-course', publicFiles(), output, () => {});
+			await buildRmdPreviews(
+				site,
+				'test-course',
+				publicFiles().filter((file) => !file.locked),
+				output,
+				() => {}
+			);
 		});
 		const restored = path.join(repo, 'fresh-site');
 		cpSync(path.join(site, 'build/generated/cache'), path.join(restored, 'build/generated/cache'), {
@@ -163,6 +170,15 @@ test('restored previews pass exact public/full preflight and build without any R
 			verified: 2,
 			worksheets: 2,
 			reason: 'verified'
+		});
+		fixtureData.write(
+			'twiki.config.json',
+			JSON.stringify({ version: 1, showLockedOutlines: false })
+		);
+		expect(await preflightRmdPreviews(restored, repo, environment)).toMatchObject({
+			requiresR: false,
+			verified: 2,
+			worksheets: 2
 		});
 		await withEnvironment({ ...environment, R_CACHE_ONLY: '1' }, async () => {
 			const retained: string[] = [];

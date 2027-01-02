@@ -3,15 +3,6 @@ import { diagramSource, stripObsidianComments } from './comments';
  * Vendored from the wisconsin Quartz fork's `quartz/plugins/transformers/ofm.ts`,
  * reshaped as plain unified plugins for the standalone prebuild.
  *
- * Grammar kept verbatim: comments `%%..%%`, wikilink-in-table escapes, external-URL
- * wikilinks (text phase); wikilinks `[[x]]` / `[[x|alias]]` / `[[x#h]]`, embeds
- * `![[img|WxH]]` / `![[doc.pdf]]` / `![[note]]` (note transclusion emits the fork's
- * `<blockquote class="transclude">` placeholder, inlined in pass 2 of the prebuild),
- * callouts incl. collapsed `[!type]-` with the fork's `callout-content` /
- * `callout-content-inner` div structure, `==highlights==`, arrows, inline `#tags`
- * with the fork's numeric-tag filtering, mermaid fence marking, block references,
- * and the YouTube-image-to-iframe html-phase rewrite.
- *
  * Intentional divergences (noted inline too):
  *  - The Quartz plugin-wrapper machinery (QuartzTransformerPlugin, externalResources,
  *    inline browser scripts) is dropped; this module exports the raw plugin fns.
@@ -26,10 +17,11 @@ import { diagramSource, stripObsidianComments } from './comments';
  *    empty `> ` continuation line that renders identically. We run everything once.
  */
 import type {
+	Image,
+	Link,
 	Root,
 	Html,
 	BlockContent,
-	PhrasingContent,
 	DefinitionContent,
 	Paragraph,
 	Code
@@ -43,6 +35,8 @@ import { SKIP, visit } from 'unist-util-visit';
 import path from 'node:path';
 import { toHast } from 'mdast-util-to-hast';
 import { toHtml } from 'hast-util-to-html';
+import { h } from 'hastscript';
+import { imageExtensions } from './file-policy.ts';
 import {
 	type FilePath,
 	type FullSlug,
@@ -51,6 +45,12 @@ import {
 	slugifyFilePath,
 	splitAnchor
 } from './slug';
+import {
+	isWikiLinkNode,
+	wikiAlias,
+	prepareWikiLinks,
+	type WikiLinkNode
+} from '../../src/lib/wikilink.ts';
 
 const calloutMapping = {
 	note: 'note',
@@ -83,14 +83,14 @@ const calloutMapping = {
 } as const;
 
 const arrowMapping: Record<string, string> = {
-	'->': '&rarr;',
-	'-->': '&rArr;',
-	'=>': '&rArr;',
-	'==>': '&rArr;',
-	'<-': '&larr;',
-	'<--': '&lArr;',
-	'<=': '&lArr;',
-	'<==': '&lArr;'
+	'->': '→',
+	'-->': '⇒',
+	'=>': '⇒',
+	'==>': '⇒',
+	'<-': '←',
+	'<--': '⇐',
+	'<=': '⇐',
+	'<==': '⇐'
 };
 
 // from quartz/util/lang.ts
@@ -107,23 +107,6 @@ function canonicalizeCallout(calloutName: string): keyof typeof calloutMapping {
 export const externalLinkRegex = /^https?:\/\//i;
 
 export const arrowRegex = new RegExp(/(-{1,2}>|={1,2}>|<-{1,2}|<={1,2})/g);
-
-// !?                 -> optional embedding
-// \[\[               -> open brace
-// ([^\[\]\|\#]+)     -> one or more non-special characters ([,],|, or #) (name)
-// (#[^\[\]\|\#]+)?   -> # then one or more non-special characters (heading link)
-// (\\?\|[^\[\]\#]+)? -> optional escape \ then | then zero or more non-special characters (alias)
-export const wikilinkRegex = new RegExp(
-	/!?\[\[([^\[\]\|\#\\]+)?(#+[^\[\]\|\#\\]+)?(\\?\|[^\[\]\#]*)?\]\]/g
-);
-
-// ^\|([^\n])+\|\n(\|) -> matches the header row
-// ( ?:?-{3,}:? ?\|)+  -> matches the header row separator
-// (\|([^\n])+\|\n)+   -> matches the body rows
-export const tableRegex = new RegExp(/^\|([^\n])+\|\n(\|)( ?:?-{3,}:? ?\|)+\n(\|([^\n])+\|\n?)+/gm);
-
-// matches any wikilink, only used for escaping wikilinks inside tables
-export const tableWikilinkRegex = new RegExp(/(!?\[\[[^\]]*?\]\]|\[\^[^\]]*?\])/g);
 
 const highlightRegex = new RegExp(/==([^=]+)==/g);
 // from https://github.com/escwxyz/remark-obsidian-callout/blob/main/src/index.ts
@@ -142,10 +125,31 @@ const ytPlaylistLinkRegex = /[?&]list=([^#?&]*)/;
 const videoExtensionRegex = new RegExp(/\.(mp4|webm|ogg|avi|mov|flv|wmv|mkv|mpg|mpeg|3gp|m4v)$/);
 const imageSizeRegex = /(?:^|\|)\s*(?<width>\d+)(?:x(?<height>\d+))?$/;
 
-const mdastToHtml = (ast: PhrasingContent | Paragraph) => {
-	const hast = toHast(ast, { allowDangerousHtml: true })!;
-	return toHtml(hast, { allowDangerousHtml: true });
-};
+function htmlFragment(element: Element): Html {
+	return { type: 'html', value: toHtml(element, { allowDangerousHtml: true }) };
+}
+
+function calloutTitleHtml(title: Paragraph, collapsible: boolean) {
+	return htmlFragment(
+		h(
+			'.callout-title',
+			h('.callout-icon'),
+			h('.callout-title-inner', toHast(title, { allowDangerousHtml: true }) as Element),
+			collapsible ? h('.fold-callout-icon') : null
+		)
+	);
+}
+
+function transclusion(url: string, anchor: string, alias?: string) {
+	const href = url + anchor;
+	return htmlFragment(
+		h(
+			'blockquote.transclude',
+			{ dataUrl: url, dataBlock: anchor, dataEmbedAlias: alias },
+			h('a.transclude-inner', { href }, `Transclude of ${href}`)
+		)
+	);
+}
 
 /** Per-file context threaded through the mdast plugins (replaces vfile.data). */
 export interface OfmFileData {
@@ -172,62 +176,27 @@ export function ofmCheckboxes() {
 // ---------------------------------------------------------------------------
 // text phase (fork's textTransform, applied to raw markdown after frontmatter)
 // ---------------------------------------------------------------------------
-export function ofmTextTransform(src: string, tikz?: Map<number, Code>): string {
-	if (!tikz || !/(?:`{3,}|~{3,})[ \t]*tikz\b/.test(src))
-		return transformProse(stripObsidianComments(src));
-	const { source, tree, originalPosition } = diagramSource(src);
+function separateCalloutTitles(source: string) {
+	return source.replace(calloutLineRegex, '$&\n> ');
+}
+
+export function ofmTextTransform(input: string, tikz?: Map<number, Code>): string {
+	const markdown = prepareWikiLinks(input);
+	const hasDiagrams = tikz && /(?:`{3,}|~{3,})[ \t]*tikz\b/.test(markdown);
+	if (!hasDiagrams) return separateCalloutTitles(stripObsidianComments(markdown));
+
+	const { source, tree, originalPosition } = diagramSource(markdown);
 	let text = '';
 	let cursor = 0;
 	visit(tree, 'code', (node) => {
-		if (node.lang !== 'tikz') return;
 		const { start, end } = node.position!;
-		text += transformProse(source.slice(cursor, start.offset));
-		tikz.set(text.length, { ...node, position: { start: originalPosition(start), end } });
+		text += separateCalloutTitles(source.slice(cursor, start.offset));
+		if (node.lang === 'tikz')
+			tikz.set(text.length, { ...node, position: { start: originalPosition(start), end } });
 		text += source.slice(start.offset, end.offset);
 		cursor = end.offset!;
 	});
-	return text + transformProse(source.slice(cursor));
-}
-
-function transformProse(src: string) {
-	// pre-transform blockquotes
-	src = src.replace(calloutLineRegex, (value) => {
-		// force newline after title of callout
-		return value + '\n> ';
-	});
-
-	// pre-transform wikilinks (fix anchors to things that may contain illegal syntax e.g. codeblocks, latex)
-	// replace all wikilinks inside a table first
-	src = src.replace(tableRegex, (value) => {
-		// escape all aliases and headers in wikilinks inside a table
-		return value.replace(tableWikilinkRegex, (_value, raw) => {
-			let escaped = raw ?? '';
-			escaped = escaped.replace('#', '\\#');
-			// escape pipe characters if they are not already escaped
-			escaped = escaped.replace(/((^|[^\\])(\\\\)*)\|/g, '$1\\|');
-
-			return escaped;
-		});
-	});
-
-	// replace all other wikilinks
-	src = src.replace(wikilinkRegex, (value, ...capture) => {
-		const [rawFp, rawHeader, rawAlias]: (string | undefined)[] = capture;
-
-		const [fp, anchor] = splitAnchor(`${rawFp ?? ''}${rawHeader ?? ''}`);
-		const blockRef = Boolean(rawHeader?.startsWith('#^')) ? '^' : '';
-		const displayAnchor = anchor ? `#${blockRef}${anchor.trim().replace(/^#+/, '')}` : '';
-		const displayAlias = rawAlias ?? rawHeader?.replace('#', '|') ?? '';
-		const embedDisplay = value.startsWith('!') ? '!' : '';
-
-		if (rawFp?.match(externalLinkRegex)) {
-			return `${embedDisplay}[${displayAlias.replace(/^\|/, '')}](${rawFp})`;
-		}
-
-		return `${embedDisplay}[[${fp}${displayAnchor}${displayAlias}]]`;
-	});
-
-	return src;
+	return text + separateCalloutTitles(source.slice(cursor));
 }
 
 // ---------------------------------------------------------------------------
@@ -240,91 +209,12 @@ export function ofmReplacements(data: OfmFileData) {
 		const replacements: [RegExp, string | ReplaceFunction][] = [];
 		const base = pathToRoot(data.slug);
 
-		// wikilinks
-		replacements.push([
-			wikilinkRegex,
-			(value: string, ...capture: string[]) => {
-				let [rawFp, rawHeader, rawAlias] = capture;
-				const fp = rawFp?.trim() ?? '';
-				const anchor = rawHeader?.trim() ?? '';
-				const alias: string | undefined = rawAlias?.slice(1).trim();
-
-				// embed cases
-				if (value.startsWith('!')) {
-					const ext: string = path.extname(fp).toLowerCase();
-					const url = slugifyFilePath(fp as FilePath);
-					if (['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg', '.webp'].includes(ext)) {
-						const size = imageSizeRegex.exec(alias ?? '');
-						const alt = alias?.slice(0, size?.index).trimEnd() ?? '';
-						const width = size?.groups?.width ?? 'auto';
-						const height = size?.groups?.height ?? 'auto';
-						return {
-							type: 'image',
-							url,
-							data: {
-								hProperties: {
-									width,
-									height,
-									alt
-								}
-							}
-						};
-					} else if (['.mp4', '.webm', '.ogv', '.mov', '.mkv'].includes(ext)) {
-						return {
-							type: 'html',
-							value: `<video src="${url}" controls></video>`
-						};
-					} else if (['.mp3', '.webm', '.wav', '.m4a', '.ogg', '.3gp', '.flac'].includes(ext)) {
-						return {
-							type: 'html',
-							value: `<audio src="${url}" controls></audio>`
-						};
-					} else if (['.pdf'].includes(ext)) {
-						return {
-							type: 'html',
-							value: `<iframe src="${url}" class="pdf"></iframe>`
-						};
-					} else {
-						// note transclusion: emit the fork's placeholder blockquote; the
-						// prebuild's pass 2 inlines it (replaces Quartz's renderPage hack)
-						const block = anchor;
-						return {
-							type: 'html',
-							data: { hProperties: { transclude: true } },
-							value: `<blockquote class="transclude" data-url="${url}" data-block="${block}" data-embed-alias="${alias}"><a href="${
-								url + anchor
-							}" class="transclude-inner">Transclude of ${url}${block}</a></blockquote>`
-						};
-					}
-
-					// otherwise, fall through to regular link
-				}
-
-				// internal link
-				const url = fp + anchor;
-
-				return {
-					type: 'link',
-					url,
-					children: [
-						{
-							type: 'text',
-							value: alias ?? fp
-						}
-					]
-				};
-			}
-		]);
-
 		// ==highlights==
 		replacements.push([
 			highlightRegex,
 			(_value: string, ...capture: string[]) => {
 				const [inner] = capture;
-				return {
-					type: 'html',
-					value: `<span class="text-highlight">${inner}</span>`
-				};
+				return htmlFragment(h('span.text-highlight', inner));
 			}
 		]);
 
@@ -334,10 +224,7 @@ export function ofmReplacements(data: OfmFileData) {
 			(value: string, ..._capture: string[]) => {
 				const maybeArrow = arrowMapping[value];
 				if (maybeArrow === undefined) return SKIP;
-				return {
-					type: 'html',
-					value: `<span>${maybeArrow}</span>`
-				};
+				return htmlFragment(h('span', maybeArrow));
 			}
 		]);
 
@@ -374,7 +261,50 @@ export function ofmReplacements(data: OfmFileData) {
 		]);
 
 		mdastFindReplace(tree, replacements);
+
+		visit(tree, (node, index, parent) => {
+			if (!parent || index == null || !isWikiLinkNode(node)) return;
+			parent.children[index] = renderWikiLink(node);
+		});
 	};
+}
+
+function renderWikiLink(node: WikiLinkNode): Html | Image | Link {
+	const target = node.data.path;
+	const alias = wikiAlias(node);
+	const [file, hashedAnchor] = splitAnchor(target);
+	const heading = target.slice(file.length + 1);
+	const external = externalLinkRegex.test(target);
+	if (node.type === 'wikiLink') {
+		return {
+			type: 'link',
+			url: external ? target : file + hashedAnchor,
+			children: [{ type: 'text', value: alias ?? (heading || file) }]
+		};
+	}
+	if (external) return { type: 'image', url: target, alt: alias ?? '' };
+
+	const ext = path.extname(file).toLowerCase();
+	const url = slugifyFilePath(file as FilePath);
+	if (imageExtensions.has(ext)) {
+		const dimensions = imageSizeRegex.exec(alias ?? '');
+		const properties = node.data.hProperties;
+		const width = dimensions?.groups?.width ?? properties?.['data-fs-width'] ?? 'auto';
+		const height = dimensions?.groups?.height ?? properties?.['data-fs-height'] ?? 'auto';
+		return {
+			type: 'image',
+			url,
+			alt: alias?.slice(0, dimensions?.index).trimEnd() ?? '',
+			data: { hProperties: { width, height } }
+		};
+	}
+	if (['.mp4', '.webm', '.ogv', '.mov', '.mkv'].includes(ext))
+		return htmlFragment(h('video', { src: url, controls: true }));
+	if (['.mp3', '.wav', '.m4a', '.ogg', '.3gp', '.flac'].includes(ext))
+		return htmlFragment(h('audio', { src: url, controls: true }));
+	if (ext === '.pdf') return htmlFragment(h('iframe.pdf', { src: url }));
+	const anchor = heading.startsWith('^') ? '#^' + hashedAnchor.slice(1) : hashedAnchor;
+	return transclusion(url, anchor, alias);
 }
 
 /** ![[video.mp4]] markdown-image-with-video-extension -> <video> (enableVideoEmbed) */
@@ -382,10 +312,7 @@ export function ofmVideoEmbed() {
 	return (tree: Root) => {
 		visit(tree, 'image', (node, index, parent) => {
 			if (parent && index != undefined && videoExtensionRegex.test(node.url)) {
-				const newNode: Html = {
-					type: 'html',
-					value: `<video controls src="${node.url}"></video>`
-				};
+				const newNode = htmlFragment(h('video', { controls: true, src: node.url }));
 
 				parent.children.splice(index, 1, newNode);
 				return SKIP;
@@ -433,20 +360,7 @@ export function ofmCallouts() {
 						...restOfTitle
 					]
 				};
-				const title = mdastToHtml(titleNode);
-
-				const toggleIcon = `<div class="fold-callout-icon"></div>`;
-
-				const titleHtml: Html = {
-					type: 'html',
-					value: `<div
-                  class="callout-title"
-                >
-                  <div class="callout-icon"></div>
-                  <div class="callout-title-inner">${title}</div>
-                  ${collapse ? toggleIcon : ''}
-                </div>`
-				};
+				const titleHtml = calloutTitleHtml(titleNode, collapse);
 
 				const blockquoteContent: (BlockContent | DefinitionContent)[] = [titleHtml];
 				if (remainingText.length > 0) {

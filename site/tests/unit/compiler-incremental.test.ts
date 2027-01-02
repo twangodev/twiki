@@ -562,17 +562,44 @@ test('new/deleted/renamed paths and transclusion changes preserve full compiler 
 test('edition policies invalidate cached public bodies and cannot reuse full private output', async () => {
 	const f = fixture();
 	try {
+		f.write('private.avif', 'image');
+		f.write('unrelated.html', 'private');
+		f.write('target.html', 'private');
+		f.write('Makefile', 'all:');
+		f.write('Makefile.md', '# Build instructions');
+		f.write(
+			'source.md',
+			'# Source\n\n[[private.avif|Diagram]] [[unrelated|]] [[Makefile]] [[target.md]]\n\n![[unrelated|]]\n'
+		);
+		f.git(
+			f.course,
+			'add',
+			'private.avif',
+			'unrelated.html',
+			'target.html',
+			'Makefile',
+			'Makefile.md'
+		);
 		await f.run(true, false);
 		await f.run(true, true);
 		expect(await f.run(true, true)).toContain(
 			'incremental resolution, 0 dirty bodies, 0 ASTs loaded'
 		);
-		f.write('publish.yaml', 'include:\n  - "**"\nexclude:\n  - target.md\n');
+		f.write(
+			'publish.yaml',
+			'include:\n  - "**"\nexclude:\n  - target.md\n  - private.avif\n  - unrelated.html\n  - target.html\n'
+		);
 		expect(await f.run(true, true)).toContain('full resolution fallback');
 		const locked = JSON.parse(f.pages()['course/target.json']);
 		expect(locked.locked).toBe(true);
 		expect(locked.html).toBe('');
 		expect(locked.markdown).toBeUndefined();
+		const { html } = JSON.parse(f.pages()['course/source.json']);
+		expect(html).toContain('href="/course/files/private.avif"');
+		expect(html).toContain('href="/course/unrelated"');
+		expect(html).toContain('href="/course/target"');
+		expect(html).toContain('href="/course/files/Makefile"');
+		expect(html).toContain('Unchanged content.');
 		await f.reference(true);
 		await f.run(true, false);
 		await f.reference(false);

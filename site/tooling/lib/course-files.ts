@@ -19,10 +19,9 @@ import { courseFingerprint, readCourseCache, saveCourseCache } from './course-ca
 import { publicationFilter, courseLicenseResolver } from './publishing';
 import { buildRmdPreviews } from './rmd-previews';
 import { setDevRmdPreviews } from './rmd-preview-cache';
-import { browsablePath } from './file-policy';
+import { browsablePath, courseFileBlobSuffix, inlineImageExtensions } from './file-policy';
 import { courseFileState, courseNoteKey } from './course-file-state';
 export { browsablePath, fileHistoryPolicyKey } from './file-policy';
-const inlineImages = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
 export const assetLimit = 25 * 1024 * 1024;
 
 export function previewText(bytes: Uint8Array): { text: string } | undefined {
@@ -204,7 +203,7 @@ export async function buildCourseFiles(
 		if (size > assetLimit) continue;
 		const bytes = readFileSync(source);
 		const hash = createHash('sha256').update(bytes).digest('hex');
-		const suffix = extension === 'pdf' ? 'pdf' : inlineImages.has(extension) ? extension : 'bin';
+		const suffix = courseFileBlobSuffix(extension);
 		const blob = `${hash}.${suffix}`;
 		file.download = `/_files/blobs/${blob}`;
 		retain(course, path.join(output, 'blobs', blob));
@@ -212,7 +211,7 @@ export async function buildCourseFiles(
 		if (!deferOutputValidation || !existsSync(path.join(output, 'blobs', blob)))
 			writeChanged(path.join(output, 'blobs', blob), bytes);
 		if (suffix === 'pdf') file.kind = 'pdf';
-		else if (inlineImages.has(suffix)) file.kind = 'image';
+		else if (inlineImageExtensions.has(suffix)) file.kind = 'image';
 		else if (previewText(bytes)) file.kind = 'text';
 		file.history =
 			development && !publicEdition && declared.has(course)

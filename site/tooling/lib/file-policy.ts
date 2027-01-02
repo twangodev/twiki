@@ -1,7 +1,22 @@
 import { createHash } from 'node:crypto';
 
-export const imageExtensions = new Set(['.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp']);
+export const inlineImageExtensions = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
+export const imageExtensions = new Set(
+	[...inlineImageExtensions, 'svg', 'bmp'].map((ext) => `.${ext}`)
+);
 export const assetExtensions = new Set([...imageExtensions, '.pdf', '.html']);
+
+export function courseFileBlobSuffix(extension: string) {
+	return extension === 'pdf' || inlineImageExtensions.has(extension) ? extension : 'bin';
+}
+
+const blobPattern = `blobs/(?<sha256>[a-f0-9]{64})[.](?:bin|pdf|${[...inlineImageExtensions].join('|')})`;
+const courseFileBlobName = new RegExp(`^${blobPattern}$`);
+export const courseFileBlobDownload = new RegExp(`^/_files/${blobPattern}$`);
+
+export function courseFileBlobHash(path: string) {
+	return courseFileBlobName.exec(path)?.groups?.sha256;
+}
 
 const excludedDirectories = new Set([
 	'node_modules',

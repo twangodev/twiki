@@ -4,13 +4,12 @@ import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import type { CourseFile } from '../../src/lib/files';
 import { writeChanged } from './output';
-import { browsablePath } from './file-policy';
+import { browsablePath, courseFileBlobHash } from './file-policy';
 
 const digest = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const sha = /^[a-f0-9]{64}$/;
 const courseName = /^[\w-]+$/;
 const historyName = /^[a-f0-9]{64}(?:\.json|-blame\.json|-[a-f0-9]{40,64}\.diff)$/;
-const blobName = /^blobs\/[a-f0-9]{64}\.(?:bin|pdf|png|jpg|jpeg|gif|webp|avif)$/;
 type Origin =
 	| { kind: 'index' }
 	| { kind: 'source'; path: string }
@@ -159,8 +158,7 @@ export function parseCourseCache(value: unknown, course: string): CourseCacheRec
 		} else if (output.origin.kind === 'source') {
 			const source = output.origin.path;
 			if (
-				!blobName.test(output.path) ||
-				output.path.slice(6, 70) !== output.sha256 ||
+				courseFileBlobHash(output.path) !== output.sha256 ||
 				typeof source !== 'string' ||
 				!browsablePath(source) ||
 				!saved.files.some(

@@ -1,5 +1,18 @@
 import type { NoteProperty, NotePropertyValue } from '../../src/lib/types';
-import { wikilinkRegex } from './ofm';
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import { remarkWikiLinks, wikiAlias, prepareWikiLinks } from '../../src/lib/wikilink.ts';
+
+const propertyParser = unified().use(remarkParse).use(remarkWikiLinks);
+
+function parseWikiLinkLiteral(text: string) {
+	if (!text.startsWith('[[') || !text.endsWith(']]')) return;
+	const { children } = propertyParser.parse(prepareWikiLinks(text));
+	const [paragraph] = children;
+	if (children.length !== 1 || paragraph.type !== 'paragraph') return;
+	const [link] = paragraph.children;
+	if (paragraph.children.length === 1 && link.type === 'wikiLink') return link;
+}
 
 const reserved = new Set([
 	'title',
@@ -37,13 +50,12 @@ function propertyValue(value: unknown, resolveWikilink: ResolveWikilink): NotePr
 		const href = webUrl(text);
 		if (href) return { kind: 'link', href, label: text };
 
-		const match = text.matchAll(wikilinkRegex).next().value;
-		if (match?.[0] === text && text.startsWith('[[')) {
-			const file = match[1]?.trim() ?? '';
-			const anchor = match[2]?.trim() ?? '';
-			const label = match[3]?.replace(/^\\?\|/, '').trim() || file || anchor;
-			const external = webUrl(file + anchor);
-			const target = external ? { href: external } : resolveWikilink(file + anchor);
+		const wiki = parseWikiLinkLiteral(text);
+		if (wiki) {
+			const destination = wiki.data.path;
+			const label = wikiAlias(wiki) || destination.split('#', 1)[0] || destination;
+			const external = webUrl(destination);
+			const target = external ? { href: external } : resolveWikilink(destination);
 			if (target && label) {
 				const { href, isAsset } = target;
 				return { kind: 'link', href, label, ...(isAsset && { isAsset }) };

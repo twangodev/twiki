@@ -185,12 +185,28 @@ test('plain vault folders expose public file catalogs without Git history', asyn
 		writeFileSync(path.join(root, 'notes/guides/intro.md'), '# Introduction');
 		writeFileSync(path.join(root, 'notes/guides/example.txt'), 'example');
 		writeFileSync(path.join(root, 'notes/guides/.env'), 'secret');
+		for (const ext of ['AVIF', 'bmp', 'svg', 'tiff'])
+			writeFileSync(path.join(root, 'notes/guides', `photo.${ext}`), 'image');
 		process.env.VITE_PUBLIC_EDITION = 'true';
 		await buildCourseFiles(site, new Set(['guides/intro']));
 		const catalog: CourseFile[] = JSON.parse(
 			readFileSync(path.join(site, 'build/generated/public-files/index/guides.json'), 'utf8')
 		);
-		expect(catalog.map((file) => file.path).sort()).toEqual(['example.txt', 'intro.md']);
+		expect(catalog.map((file) => file.path).sort()).toEqual([
+			'example.txt',
+			'intro.md',
+			'photo.AVIF',
+			'photo.bmp',
+			'photo.svg',
+			'photo.tiff'
+		]);
+		const photo = (ext: string) => catalog.find((file) => file.path === `photo.${ext}`)!;
+		expect(photo('AVIF').kind).toBe('image');
+		expect(photo('AVIF').download).toEndWith('.avif');
+		for (const ext of ['bmp', 'svg', 'tiff']) {
+			expect(photo(ext).kind).not.toBe('image');
+			expect(photo(ext).download).toEndWith('.bin');
+		}
 		expect(catalog.every((file) => !file.history)).toBe(true);
 	} finally {
 		if (previous === undefined) delete process.env.VITE_PUBLIC_EDITION;
