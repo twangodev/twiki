@@ -63,20 +63,20 @@ export function restoreCopyValidation(
 	observed: Readonly<BigIntStats>,
 	read: SourceReader
 ) {
-	if (copy.output === copyStamp(observed)) {
+	if (copy.output === regularFileStamp(observed)) {
 		const { destination, ...identity } = copy;
 		copiedOutputs.set(destination, { ...identity, read });
 	}
 }
 
-function copyStamp(stat: Readonly<BigIntStats> | undefined) {
+export function regularFileStamp(stat: Readonly<BigIntStats> | undefined) {
 	return stat?.isFile()
 		? [stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
 		: undefined;
 }
 
 function fileStamp(file: string) {
-	return copyStamp(statSync(file, { bigint: true, throwIfNoEntry: false }));
+	return regularFileStamp(statSync(file, { bigint: true, throwIfNoEntry: false }));
 }
 
 /** Restore only copies proven by validated source AND output snapshots, using their original observations. */
@@ -87,8 +87,8 @@ export function restoreCopy(
 	outputStat: Readonly<BigIntStats>,
 	read: SourceReader = readFileSync
 ) {
-	const input = copyStamp(sourceStat);
-	const output = copyStamp(outputStat);
+	const input = regularFileStamp(sourceStat);
+	const output = regularFileStamp(outputStat);
 	if (input && output) copiedOutputs.set(destination, { source, input, output, read });
 }
 
@@ -146,7 +146,7 @@ export function copyChanged(
 			previous.input === input
 		) {
 			const output = statSync(file, { bigint: true, throwIfNoEntry: false });
-			if (output && previous.output === copyStamp(output)) {
+			if (output && previous.output === regularFileStamp(output)) {
 				recordOutput(file, output);
 				size = Number(output.size);
 				continue;

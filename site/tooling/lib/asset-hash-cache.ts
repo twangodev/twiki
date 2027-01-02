@@ -1,116 +1,171 @@
-import { lstatSync, readFileSync, realpathSync, mkdirSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { wranglerAssetHash } from './deployment-manifest';
+import {
+	ASSET_HASH,
+	SHA256,
+	WRANGLER_ASSET_HASH_VERSION,
+	wranglerAssetHash
+} from './deployment-manifest';
 import { sha256 } from './deployment-config';
-import { writeChanged } from './output';
+import { regularFileStamp, writeChanged } from './output';
 
-export const assetHashAlgorithmVersion = 'wrangler-4.100-blake3-base64-extension-v1';
 export interface AssetHashes {
 	hash: string;
 	sha256: string;
 	size: number;
 }
 type Record = AssetHashes & { stamp: string; extension: string };
-const inventories = new Map<string, Map<string, Record>>();
-const digest = /^[a-f0-9]{64}$/;
-const assetDigest = /^[a-f0-9]{32}$/;
-function inventory(site: string) {
-	const root = path.resolve(site);
-	let value = inventories.get(root);
-	if (!value) {
-		value = new Map();
-		try {
-			const saved = JSON.parse(
-				readFileSync(path.join(root, 'build/generated/cache/deployment-hashes.json'), 'utf8')
-			);
-			if (
-				saved.schema === 1 &&
-				saved.algorithm === assetHashAlgorithmVersion &&
-				Array.isArray(saved.entries)
-			) {
-				for (const [file, record] of saved.entries) {
-					if (
-						typeof file === 'string' &&
-						file.startsWith(root + path.sep) &&
-						valid(record) &&
-						typeof record.stamp === 'string' &&
-						typeof record.extension === 'string'
-					)
-						value.set(file, record);
-				}
+type Inventory = { previous: Map<string, Record>; current: Map<string, Record> };
+const staticRoots = ['static', 'build/generated/public-static'];
+const inventories = new Map<string, Map<string | undefined, Inventory>>();
+
+function cacheFile(site: string, directory: string) {
+	return path.join(
+		site,
+		'build/generated/cache',
+		`deployment-hashes-v2-${staticRoots.includes(directory) ? path.basename(directory) : 'prepared'}.json`
+	);
+}
+function readInventory(site: string, directory: string) {
+	const records = new Map<string, Record>();
+	const prefix = path.resolve(site, directory) + path.sep;
+	try {
+		const saved = JSON.parse(readFileSync(cacheFile(site, directory), 'utf8'));
+		if (
+			saved.schema === 2 &&
+			saved.algorithm === WRANGLER_ASSET_HASH_VERSION &&
+			Array.isArray(saved.entries)
+		) {
+			for (const [file, record] of saved.entries) {
+				if (
+					typeof file === 'string' &&
+					file.startsWith(prefix) &&
+					path.resolve(file) === file &&
+					valid(record) &&
+					typeof record.stamp === 'string' &&
+					typeof record.extension === 'string'
+				)
+					records.set(file, record);
 			}
-		} catch {}
-		inventories.set(root, value);
+		}
+	} catch {}
+	return records;
+}
+function inventory(site: string, file: string, deploymentRoot?: string) {
+	const root = path.resolve(site);
+	let scopes = inventories.get(root);
+	if (!scopes) {
+		scopes = new Map();
+		inventories.set(root, scopes);
+	}
+	const directory =
+		deploymentRoot ?? staticRoots.find((name) => file.startsWith(path.join(root, name) + path.sep));
+	let value = scopes.get(directory);
+	if (!value) {
+		value = {
+			previous: directory ? readInventory(root, directory) : new Map(),
+			current: new Map()
+		};
+		scopes.set(directory, value);
 	}
 	return value;
 }
 function valid(value: AssetHashes) {
 	return (
 		value &&
-		digest.test(value.sha256) &&
-		assetDigest.test(value.hash) &&
+		SHA256.test(value.sha256) &&
+		ASSET_HASH.test(value.hash) &&
 		Number.isSafeInteger(value.size) &&
 		value.size >= 0
 	);
 }
-function fileStamp(site: string, file: string) {
-	const absolute = path.resolve(file);
+function observeAsset(site: string, absolute: string) {
 	if (!absolute.startsWith(path.resolve(site) + path.sep) || realpathSync(absolute) !== absolute)
 		throw new Error('Asset hashing requires an owned regular file');
 	const stat = lstatSync(absolute, { bigint: true });
-	if (!stat.isFile()) throw new Error('Asset hashing requires a regular file');
-	return JSON.stringify(
-		[stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].map(String)
-	);
+	const stamp = regularFileStamp(stat);
+	if (!stamp) throw new Error('Asset hashing requires a regular file');
+	const stableBefore = BigInt(Date.now() - 1000) * 1_000_000n;
+	return {
+		stamp,
+		size: Number(stat.size),
+		stable: stat.mtimeNs < stableBefore && stat.ctimeNs < stableBefore
+	};
 }
-/** Local acceleration only. This file/stamp inventory must never be transported. */
-export function cachedAssetHashes(site: string, file: string): AssetHashes | undefined {
+
+function lookupAsset(
+	inventory: Inventory,
+	absolute: string,
+	observed: ReturnType<typeof observeAsset>
+) {
+	if (!observed.stable) return;
+	const record = inventory.current.get(absolute) ?? inventory.previous.get(absolute);
+	if (
+		!record ||
+		record.extension !== path.extname(absolute) ||
+		record.size !== observed.size ||
+		record.stamp !== observed.stamp
+	)
+		return;
+	inventory.current.set(absolute, record);
+	return { hash: record.hash, sha256: record.sha256, size: record.size };
+}
+
+export function cachedAssetHashes(
+	site: string,
+	file: string,
+	deploymentRoot?: string
+): AssetHashes | undefined {
 	try {
 		const absolute = path.resolve(file);
-		const record = inventory(site).get(absolute);
-		// Some Linux filesystems coalesce timestamp updates within a kernel tick,
-		// even when stat exposes nanoseconds. Never reuse recently written files.
-		const stat = lstatSync(absolute, { bigint: true });
-		const newest = stat.mtimeNs > stat.ctimeNs ? stat.mtimeNs : stat.ctimeNs;
-		if (BigInt(Date.now()) * 1_000_000n - newest < 1_000_000_000n) return;
-		if (
-			record &&
-			record.extension === path.extname(absolute) &&
-			record.stamp === fileStamp(site, absolute)
-		)
-			return { hash: record.hash, sha256: record.sha256, size: record.size };
+		return lookupAsset(
+			inventory(site, absolute, deploymentRoot),
+			absolute,
+			observeAsset(site, absolute)
+		);
 	} catch {}
 }
-/** Caller has verified these hashes against an authenticated product's actual bytes. */
-export function rememberVerifiedAsset(site: string, file: string, hashes: AssetHashes) {
-	if (!valid(hashes)) throw new Error('Invalid verified asset hashes');
+
+export function captureAssetHashes(
+	site: string,
+	file: string,
+	deploymentRoot?: string
+): AssetHashes {
 	const absolute = path.resolve(file);
-	if (lstatSync(absolute).size !== hashes.size) throw new Error('Verified asset size changed');
-	inventory(site).set(absolute, {
-		...hashes,
-		stamp: fileStamp(site, absolute),
-		extension: path.extname(absolute)
-	});
-}
-export function captureAssetHashes(site: string, file: string): AssetHashes {
-	const cached = cachedAssetHashes(site, file);
+	const assets = inventory(site, absolute, deploymentRoot);
+	const before = observeAsset(site, absolute);
+	const cached = lookupAsset(assets, absolute, before);
 	if (cached) return cached;
-	const before = fileStamp(site, file);
-	const bytes = readFileSync(file);
-	const value = { hash: wranglerAssetHash(bytes, file), sha256: sha256(bytes), size: bytes.length };
-	if (before !== fileStamp(site, file)) throw new Error('Asset changed while hashing');
-	rememberVerifiedAsset(site, file, value);
+	const bytes = readFileSync(absolute);
+	const value = {
+		hash: wranglerAssetHash(bytes, absolute),
+		sha256: sha256(bytes),
+		size: bytes.length
+	};
+	if (before.size !== bytes.length || before.stamp !== observeAsset(site, absolute).stamp)
+		throw new Error('Asset changed while hashing');
+	if (before.stable)
+		assets.current.set(absolute, {
+			...value,
+			stamp: before.stamp,
+			extension: path.extname(absolute)
+		});
 	return value;
 }
 export function flushAssetHashCache(site: string) {
-	const file = path.join(path.resolve(site), 'build/generated/cache/deployment-hashes.json');
-	mkdirSync(path.dirname(file), { recursive: true });
-	writeChanged(
-		file,
-		JSON.stringify({
-			schema: 1,
-			algorithm: assetHashAlgorithmVersion,
-			entries: [...inventory(site)]
-		})
-	);
+	const root = path.resolve(site);
+	const scopes = inventories.get(root);
+	if (!scopes) return;
+	inventories.delete(root);
+	for (const [directory, { current }] of scopes) {
+		if (!directory) continue;
+		writeChanged(
+			cacheFile(root, directory),
+			JSON.stringify({
+				schema: 2,
+				algorithm: WRANGLER_ASSET_HASH_VERSION,
+				entries: [...current]
+			})
+		);
+	}
 }

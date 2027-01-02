@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -11,13 +11,24 @@ import {
 test('asset cache detects edits and never accepts a redirected source', async () => {
 	const site = mkdtempSync(path.join(tmpdir(), 'wisconsin-asset-hashes-'));
 	try {
-		const file = path.join(site, 'note.json');
+		const file = path.join(site, 'static/note.json');
+		mkdirSync(path.dirname(file));
 		writeFileSync(file, 'first');
+		const prepared = path.join(site, 'build/.svelte-kit/cloudflare');
+		const output = path.join(prepared, 'note.json');
+		mkdirSync(prepared, { recursive: true });
+		writeFileSync(output, 'first');
 		const old = captureAssetHashes(site, file);
 		expect(cachedAssetHashes(site, file)).toBeUndefined();
 		await Bun.sleep(1100);
+		expect(cachedAssetHashes(site, file)).toBeUndefined();
+		expect(captureAssetHashes(site, file)).toEqual(old);
+		expect(captureAssetHashes(site, output, prepared)).toEqual(old);
 		expect(cachedAssetHashes(site, file)).toEqual(old);
 		flushAssetHashCache(site);
+		expect(cachedAssetHashes(site, output)).toBeUndefined();
+		expect(cachedAssetHashes(site, output, prepared)).toEqual(old);
+		expect(cachedAssetHashes(site, file)).toEqual(old);
 		writeFileSync(file, 'other'); // Equal length must still invalidate the old product.
 		expect(cachedAssetHashes(site, file)).toBeUndefined();
 		const next = captureAssetHashes(site, file);
