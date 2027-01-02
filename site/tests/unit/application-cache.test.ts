@@ -86,6 +86,20 @@ test('application identity ignores generated content and edition selection, but 
 	);
 });
 
+test.skipIf(process.platform === 'win32')(
+	'application identity follows the Node version selected by a shim',
+	() => {
+		const site = fixture();
+		write(site, 'bin/node', '#!/bin/sh\necho "$SHIM_NODE_VERSION"\n');
+		fs.chmodSync(path.join(site, 'bin/node'), 0o755);
+		const identityFor = (version: string) =>
+			applicationCacheIdentity(site, { PATH: path.join(site, 'bin'), SHIM_NODE_VERSION: version });
+		const previous = identityFor('v22.0.0');
+		expect(previous.runtime.node).toBe('v22.0.0');
+		expect(identityFor('v24.0.0').identity).not.toBe(previous.identity);
+	}
+);
+
 test('prepared application can be verified and independently staged with generated types intact', () => {
 	const site = fixture();
 	const identity = applicationCacheIdentity(site, {});

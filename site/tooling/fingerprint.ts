@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { createRequire, isBuiltin } from 'node:module';
 import path from 'node:path';
 import { rolldown } from 'rolldown';
-import { nodeRuntimeVersion } from './lib/node-runtime';
+import { isolatedNodeEnvironment, nodeRuntimeVersion } from './lib/node-runtime';
 
 const site = path.resolve(import.meta.dirname, '..');
 const socialAssets = ['assets/fonts/OverusedGrotesk-SemiBold.ttf', 'assets/social-background.svg'];
@@ -41,7 +41,7 @@ export const stages = {
 export type Stage = keyof typeof stages;
 
 function tikzRuntime(root: string, required: boolean) {
-	const hash = createHash('sha256').update(nodeRuntimeVersion());
+	const hash = createHash('sha256').update(nodeRuntimeVersion(isolatedNodeEnvironment()));
 	let entry: string;
 	try {
 		entry = createRequire(realpathSync(path.join(root, tikzWorker))).resolve('node-tikzjax');

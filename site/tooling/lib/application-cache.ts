@@ -82,7 +82,7 @@ export function applicationCacheIdentity(
 			}
 		});
 	const runtime = {
-		node: nodeRuntimeVersion(selected.PATH, site),
+		node: nodeRuntimeVersion(selected, site),
 		bun: process.versions.bun ?? 'missing',
 		platform: process.platform,
 		architecture: process.arch,
