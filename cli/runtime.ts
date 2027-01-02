@@ -6,6 +6,7 @@ import {
   readdirSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -224,6 +225,10 @@ export function wranglerConfiguration(project: ResolvedProject) {
 }
 /** Copies maintained engine code; package installation and source vault remain read-only. */
 export function prepareProject(options: PrepareOptions = {}): PreparedProject {
+  using session = openProject(options);
+  return session.project;
+}
+export function openProject(options: PrepareOptions = {}) {
   const environment = options.environment ?? process.env;
   const projectRoot = realpathSync(
     path.resolve(
@@ -259,10 +264,11 @@ export function prepareProject(options: PrepareOptions = {}): PreparedProject {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "EEXIST")
       throw new Error(
-        "Another Twiki command is preparing this project; retry when it finishes",
+        "Another Twiki command is using this project. Retry when it finishes.",
       );
     throw error;
   }
+  const release = () => rmdirSync(lock);
   try {
     const source = realpathSync(
       options.engineDirectory ?? path.join(packageRoot, "site"),
@@ -339,7 +345,7 @@ export function prepareProject(options: PrepareOptions = {}): PreparedProject {
       "engine.json",
       JSON.stringify({ schema: 1, files }, null, 2) + "\n",
     );
-    return {
+    const prepared: PreparedProject = {
       projectRoot,
       workDir,
       outputDir: path.join(state, "output"),
@@ -352,8 +358,10 @@ export function prepareProject(options: PrepareOptions = {}): PreparedProject {
         TWIKI_DEPENDENCY_PATHS: JSON.stringify([modules]),
       },
     };
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
+    return { project: prepared, [Symbol.dispose]: release };
+  } catch (error) {
+    release();
+    throw error;
   }
 }
 /** A stable output alias avoids copying every asset after an already successful build. */

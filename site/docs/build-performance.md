@@ -126,8 +126,9 @@ tree under the authenticated tree's `_published`, and promotes the complete
 output with rollback on rename failure. Source/content invariant checks reject
 mixed snapshots. Child failures terminate and await siblings, remove only
 owned scratch directories, and preserve the previous completed output.
-Use one writer for canonical generated output; run a concurrent dev server in
-another worktree. Separate `build:all` invocations do not share a lock.
+The CLI holds the project lock from preparation through output publication.
+Run concurrent commands in separate worktrees. Direct engine scripts bypass
+the CLI and require an exclusive checkout.
 
 Parser, social-card and history selection limits accumulated generations;
 complete R render records are conservatively retained. Portable history
